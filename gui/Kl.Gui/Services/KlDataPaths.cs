@@ -9,7 +9,9 @@ public sealed class KlDataPaths
 
     public static KlDataPaths Default { get; } = new(
         ResolveKlHome(),
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData));
+        string.Equals(Environment.GetEnvironmentVariable("KL_GUI_SMOKE_EXIT"), "1", StringComparison.Ordinal)
+            ? Path.Combine(ResolveKlHome(), ".localappdata")
+            : Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData));
 
     public KlDataPaths(string homeDirectory, string localApplicationDataDirectory)
     {
@@ -57,9 +59,12 @@ public sealed class KlDataPaths
             Directory.CreateDirectory(GuiDirectory);
             Directory.CreateDirectory(PluginsDirectoryPath);
             Directory.CreateDirectory(CredentialsDirectoryPath);
-            MigrateGuiPluginsDirectory();
-            MigrateLegacyHarnessData();
-            MigrateLegacyKlData();
+            if (!string.Equals(Environment.GetEnvironmentVariable("KL_GUI_SMOKE_EXIT"), "1", StringComparison.Ordinal))
+            {
+                MigrateGuiPluginsDirectory();
+                MigrateLegacyHarnessData();
+                MigrateLegacyKlData();
+            }
             _initialized = true;
         }
     }

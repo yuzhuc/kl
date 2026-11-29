@@ -156,6 +156,13 @@ internal sealed class FakeCoreSessionService : ICoreSessionService
     public List<string> DeleteCalls { get; } = [];
     public List<(string SessionId, string Name)> RenameCalls { get; } = [];
     public Exception? RenameFailure { get; set; }
+    public Func<string, Exception>? RequestFailure { get; set; }
+    public Func<string, Exception>? GatedRequestFailure { get; set; }
+    public Func<string, object?, JsonElement>? RequestHandler { get; set; }
+    public Func<JsonElement, Exception>? AgentConfigFailure { get; set; }
+    public TaskCompletionSource<bool>? SnapshotGate { get; set; }
+    public TaskCompletionSource? ReasoningGate { get; set; }
+    public TaskCompletionSource? AgentConfigRelease { get; set; }
     public List<(string ApprovalId, string Decision)> ApprovalDecisions { get; } = [];
     public List<(string Workspace, string Prompt)> EphemeralRequests { get; } = [];
     public int SnapshotCalls { get; private set; }
@@ -275,7 +282,11 @@ internal sealed class FakeCoreSessionService : ICoreSessionService
     public Task<string> GetReasoningEffortAsync(CancellationToken cancellationToken)
     {
         ReasoningGetCalls++;
-        return Task.FromResult(ReasoningEffort);
+        return ReasoningGate is null
+            ? Task.FromResult(ReasoningEffort)
+            : ReasoningGate.Task.ContinueWith(
+                _ => ReasoningEffort, CancellationToken.None,
+                TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
     }
 
     public Task<string> SetReasoningEffortAsync(string effort, CancellationToken cancellationToken)
@@ -298,11 +309,19 @@ internal sealed class FakeCoreSessionService : ICoreSessionService
     public Task<JsonElement> GetAgentConfigAsync(CancellationToken cancellationToken) =>
         Task.FromResult(TestData.Json(AgentConfigJson));
 
-    public Task<JsonElement> SetAgentConfigAsync(object parameters, CancellationToken cancellationToken)
+    public async Task<JsonElement> SetAgentConfigAsync(object parameters, CancellationToken cancellationToken)
     {
         var element = JsonSerializer.SerializeToElement(parameters);
         AgentConfigSets.Add(element);
-        return Task.FromResult(element);
+        if (AgentConfigRelease is { } release)
+        {
+            await release.Task.ConfigureAwait(false);
+        }
+        if (AgentConfigFailure?.Invoke(element) is { } failure)
+        {
+            throw failure;
+        }
+        return element;
     }
 
     public string ReviewResultJson { get; set; } = """
@@ -327,7 +346,11 @@ internal sealed class FakeCoreSessionService : ICoreSessionService
     public Task<CoreCatalogSnapshot> LoadSnapshotAsync(CancellationToken cancellationToken)
     {
         SnapshotCalls++;
-        return Task.FromResult(Snapshot);
+        return SnapshotGate is null
+            ? Task.FromResult(Snapshot)
+            : SnapshotGate.Task.ContinueWith(
+                _ => Snapshot, CancellationToken.None,
+                TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
     }
 
     public string RequestJson { get; set; } = "{}";
@@ -464,6 +487,7 @@ internal sealed class FakeCoreSessionService : ICoreSessionService
     public int AuditLimit { get; set; }
 
     public TaskCompletionSource<bool>? ProviderUpsertGate { get; set; }
+    public TaskCompletionSource<bool>? PermissionsSetGate { get; set; }
 
     public async Task<JsonElement> RequestAsync(
         string method,
@@ -471,13 +495,31 @@ internal sealed class FakeCoreSessionService : ICoreSessionService
         CancellationToken cancellationToken)
     {
         Requests.Add((method, parameters));
+        var gated = method == Protocol.ProviderUpsert && ProviderUpsertGate is not null
+            || method == Protocol.PermissionsSet && PermissionsSetGate is not null;
+        var startFailure = RequestFailure?.Invoke(method);
+        if (!gated && startFailure is not null)
+        {
+            throw startFailure;
+        }
         if (method == Protocol.ProviderUpsert && ProviderUpsertGate is not null)
         {
             await ProviderUpsertGate.Task.ConfigureAwait(false);
         }
+        if (method == Protocol.PermissionsSet && PermissionsSetGate?.Task is { } permissionGate)
+        {
+            await permissionGate.ConfigureAwait(false);
+        }
+        var completionFailure = gated
+            ? GatedRequestFailure?.Invoke(method)
+            : startFailure;
+        if (completionFailure is not null)
+        {
+            throw completionFailure;
+        }
 
         var json = RequestResponses.TryGetValue(method, out var response) ? response : RequestJson;
-        return TestData.Json(json);
+        return RequestHandler?.Invoke(method, parameters) ?? TestData.Json(json);
     }
 
     public Task<TurnOutcome> RunTurnAsync(

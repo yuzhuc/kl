@@ -1,4 +1,4 @@
-using System.Collections.Specialized;
+﻿using System.Collections.Specialized;
 using Avalonia;
 using System.Diagnostics;
 using System.ComponentModel;
@@ -53,7 +53,7 @@ public partial class MainWindow : Window
     {
         _moreMenuHovered = true;
         _moreMenuCloseTimer.Stop();
-        if (!_moreMenuPinned && !MorePopup.IsOpen)
+        if (!_moreMenuPinned && !IsPopupOpen(MorePopup))
         {
             _moreMenuOpenTimer.Start();
         }
@@ -92,7 +92,7 @@ public partial class MainWindow : Window
         _moreMenuCloseTimer.Stop();
         if (!_moreMenuPinned && !_moreMenuHovered)
         {
-            MorePopup.IsOpen = false;
+            ClosePopup(MorePopup);
         }
     }
 
@@ -103,7 +103,7 @@ public partial class MainWindow : Window
         if (_moreMenuPinned)
         {
             _moreMenuPinned = false;
-            MorePopup.IsOpen = false;
+            ClosePopup(MorePopup);
             return;
         }
 
@@ -197,14 +197,14 @@ public partial class MainWindow : Window
 
     private void OpenMoreMenu()
     {
-        if (MorePopup.IsOpen)
+        if (IsPopupOpen(MorePopup))
         {
             return;
         }
 
         MoreMenuCard.Opacity = 0;
         SetMoreMenuSlide(-3);
-        MorePopup.IsOpen = true;
+        OpenPopup(MorePopup);
     }
 
     private void SetMoreMenuSlide(double x)
@@ -221,7 +221,7 @@ public partial class MainWindow : Window
         _moreMenuCloseTimer.Stop();
         _moreMenuPinned = false;
         _moreMenuHovered = false;
-        MorePopup.IsOpen = false;
+        ClosePopup(MorePopup);
     }
 
     private void HideMoreMenu()
@@ -331,6 +331,39 @@ public partial class MainWindow : Window
         }
     }
 
+    internal async void OnSessionTabClicked(object? sender, RoutedEventArgs eventArgs)
+    {
+        if (sender is not Button { Tag: SessionItemViewModel session })
+        {
+            return;
+        }
+
+        _viewModel.CloseSettings();
+        _viewModel.Navigate(AppSection.Chat);
+        if (!session.IsSelected)
+        {
+            await _viewModel.ActivateSessionTabAsync(session);
+        }
+
+        FocusComposer();
+    }
+
+    internal async void OnSessionTabCloseClicked(object? sender, RoutedEventArgs eventArgs)
+    {
+        if (sender is not Button { Tag: SessionItemViewModel session })
+        {
+            return;
+        }
+
+        if (session.IsSelected)
+        {
+            _viewModel.Navigate(AppSection.Chat);
+        }
+
+        await _viewModel.CloseSessionTabAsync(session);
+        FocusComposer();
+    }
+
     private async void OnWorkspaceClicked(object? sender, RoutedEventArgs eventArgs)
     {
         if (_pinnedDragSkipClick)
@@ -351,7 +384,7 @@ public partial class MainWindow : Window
     {
         if (sender is Button { DataContext: WorkspaceItemViewModel workspace })
         {
-            WorkspaceMenuPopup.IsOpen = false;
+            ClosePopup(WorkspaceMenuPopup);
             _viewModel.Navigate(AppSection.Chat);
             await _viewModel.SelectWorkspaceAsync(workspace);
             await _viewModel.NewSessionAsync();
@@ -369,7 +402,7 @@ public partial class MainWindow : Window
 
         WorkspaceMenuPopup.DataContext = workspace;
         WorkspaceMenuPopup.PlacementTarget = anchor;
-        WorkspaceMenuPopup.IsOpen = !WorkspaceMenuPopup.IsOpen;
+        TogglePopup(WorkspaceMenuPopup);
         eventArgs.Handled = true;
     }
 
@@ -381,7 +414,7 @@ public partial class MainWindow : Window
             return;
         }
 
-        WorkspaceMenuPopup.IsOpen = false;
+        ClosePopup(WorkspaceMenuPopup);
         _viewModel.BeginRenameWorkspace(workspace);
         Dispatcher.UIThread.Post(() =>
         {
@@ -397,7 +430,7 @@ public partial class MainWindow : Window
             _viewModel.ToggleWorkspacePinned(workspace);
         }
 
-        WorkspaceMenuPopup.IsOpen = false;
+        ClosePopup(WorkspaceMenuPopup);
     }
 
     private void OnRenameWorkspaceClicked(object? sender, RoutedEventArgs eventArgs)
@@ -407,7 +440,7 @@ public partial class MainWindow : Window
             return;
         }
 
-        WorkspaceMenuPopup.IsOpen = false;
+        ClosePopup(WorkspaceMenuPopup);
         _viewModel.BeginRenameWorkspace(workspace);
         Dispatcher.UIThread.Post(() =>
         {
@@ -418,7 +451,7 @@ public partial class MainWindow : Window
 
     private void OnWorkspaceAgentsClicked(object? sender, RoutedEventArgs eventArgs)
     {
-        WorkspaceMenuPopup.IsOpen = false;
+        ClosePopup(WorkspaceMenuPopup);
         if (WorkspaceMenuPopup.DataContext is WorkspaceItemViewModel workspace)
         {
             _viewModel.OpenProjectAgentsEditor(workspace);
@@ -432,7 +465,7 @@ public partial class MainWindow : Window
             _viewModel.ArchiveWorkspaceChats(workspace);
         }
 
-        WorkspaceMenuPopup.IsOpen = false;
+        ClosePopup(WorkspaceMenuPopup);
     }
 
     private void OnWorkspacePinMenuClicked(object? sender, RoutedEventArgs eventArgs)
@@ -466,7 +499,7 @@ public partial class MainWindow : Window
             _viewModel.RemoveWorkspace(workspace);
         }
 
-        WorkspaceMenuPopup.IsOpen = false;
+        ClosePopup(WorkspaceMenuPopup);
     }
 
     private void OnProjectSectionMoreClicked(object? sender, RoutedEventArgs eventArgs)
@@ -502,19 +535,19 @@ public partial class MainWindow : Window
         }
 
         PinnedSectionMenuPopup.PlacementTarget = anchor;
-        PinnedSectionMenuPopup.IsOpen = !PinnedSectionMenuPopup.IsOpen;
+        TogglePopup(PinnedSectionMenuPopup);
         eventArgs.Handled = true;
     }
 
     private void OnPinnedSortRecentClicked(object? sender, RoutedEventArgs eventArgs)
     {
         _viewModel.SetPinnedSortMode("recent");
-        PinnedSectionMenuPopup.IsOpen = false;
+        ClosePopup(PinnedSectionMenuPopup);
     }
 
     private void OnPinnedSortManualClicked(object? sender, RoutedEventArgs eventArgs)
     {
         _viewModel.SetPinnedSortMode("manual");
-        PinnedSectionMenuPopup.IsOpen = false;
+        ClosePopup(PinnedSectionMenuPopup);
     }
 }

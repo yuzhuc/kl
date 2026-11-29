@@ -1,4 +1,4 @@
-using System.Collections.ObjectModel;
+﻿using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Globalization;
 using System.Text.Json;
@@ -350,6 +350,10 @@ public sealed partial class MainWindowViewModel : ObservableObject
     /// <summary>Writes the detail page's protocol URLs without changing its models.</summary>
     public async Task SaveProviderConnectionAsync()
     {
+        if (!EnsureCanWriteCore())
+        {
+            return;
+        }
         var provider = _detailProvider;
         if (provider is null)
         {
@@ -458,6 +462,10 @@ public sealed partial class MainWindowViewModel : ObservableObject
     /// <summary>Removes the provider from the UI immediately, then confirms with Core.</summary>
     public async Task ConfirmDeleteProviderAsync()
     {
+        if (!EnsureCanWriteCore())
+        {
+            return;
+        }
         if (_detailProvider is null || !IsProviderDeleteConfirmOpen)
         {
             return;
@@ -1019,6 +1027,10 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
     public async Task SaveProviderModelAsync()
     {
+        if (!EnsureCanWriteCore())
+        {
+            return;
+        }
         var id = ProviderModelDraftId.Trim();
         if (id.Length == 0)
         {
@@ -1142,6 +1154,10 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
     public async Task DeleteProviderModelAsync(ProviderModelRow model)
     {
+        if (!EnsureCanWriteCore())
+        {
+            return;
+        }
         var index = ProviderModels.IndexOf(model);
         if (index < 0)
         {
@@ -1159,6 +1175,10 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
     public async Task SetProviderModelEnabledAsync(ProviderModelRow model, bool enabled)
     {
+        if (!EnsureCanWriteCore())
+        {
+            return;
+        }
         model.Enabled = enabled;
         if (!await SaveProviderModelsAsync().ConfigureAwait(true))
         {
@@ -1268,6 +1288,10 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
     public async Task SaveProviderDetailApiKeyAsync()
     {
+        if (!EnsureCanWriteCore())
+        {
+            return;
+        }
         var provider = _detailProvider;
         if (provider is null)
         {
@@ -1320,6 +1344,10 @@ public sealed partial class MainWindowViewModel : ObservableObject
     /// <summary>Persists a provider's enabled flag through Core.</summary>
     public async Task SetProviderEnabledAsync(ProviderCardRow provider, bool enabled)
     {
+        if (!EnsureCanWriteCore())
+        {
+            return;
+        }
         if (!_providerTogglesInFlight.Add(provider.Id))
         {
             return;
@@ -1435,6 +1463,10 @@ public sealed partial class MainWindowViewModel : ObservableObject
     /// <summary>Writes a provider (and optional key) into Core config.</summary>
     public async Task SaveProviderAsync()
     {
+        if (!EnsureCanWriteCore())
+        {
+            return;
+        }
         if (_providerSaveInFlight)
         {
             return;

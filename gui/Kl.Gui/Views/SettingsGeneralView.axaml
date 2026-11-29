@@ -5,28 +5,41 @@
              x:Class="Kl.Gui.Views.SettingsGeneralView"
              x:DataType="vm:MainWindowViewModel">
     <StackPanel>
-                            <StackPanel IsVisible="{Binding IsSettingsGeneral}" Spacing="50" Classes="settings-pane">
+                            <StackPanel IsVisible="{Binding IsSettingsGeneral}" Tag="General" Spacing="50" Classes="settings-pane">
                             <StackPanel Spacing="0">
-                            <TextBlock Classes="settings-heading" Text="{DynamicResource S.978cbca6}" />
+                            <controls:HighlightTextBlock Classes="settings-heading" Text="{DynamicResource S.978cbca6}" />
                             <Border Classes="settings-card" Margin="0,17,0,0">
                             <StackPanel>
                             <Grid ColumnDefinitions="*,Auto" Margin="16,12,16,11">
                             <StackPanel Spacing="3" VerticalAlignment="Center">
-                            <TextBlock Classes="settings-title" Text="{DynamicResource S.3f8f3ea0}" />
+                            <controls:HighlightTextBlock Classes="settings-title" Text="{DynamicResource S.3f8f3ea0}" />
                             <TextBlock Classes="settings-desc" HorizontalAlignment="Left" MaxWidth="600" Text="{DynamicResource S.cab9e0fa}" />
                             </StackPanel>
-                            <ToggleSwitch Grid.Column="1" Classes="setting" IsChecked="{Binding SettingsFullAccess, Mode=TwoWay}" VerticalAlignment="Center" />
+                            <ToggleSwitch Grid.Column="1" Classes="setting" IsChecked="{Binding SettingsFullAccess, Mode=TwoWay}" IsEnabled="{Binding CanWriteCore}" AutomationProperties.AutomationId="Setting.SettingsFullAccess" VerticalAlignment="Center" />
                             </Grid>
                             </StackPanel>
                             </Border>
                             </StackPanel>
                             <StackPanel Spacing="0">
-                            <TextBlock Classes="settings-heading" Text="{DynamicResource S.40fae00b}" />
+                            <controls:HighlightTextBlock Classes="settings-heading" Text="{DynamicResource S.40fae00b}" />
                             <Border Classes="settings-card" Margin="0,17,0,0">
                             <StackPanel>
                             <Grid ColumnDefinitions="*,Auto" Margin="16,12,16,11">
                             <StackPanel Spacing="3" VerticalAlignment="Center">
-                            <TextBlock Classes="settings-title" Text="{DynamicResource S.7349a15b}" />
+                            <controls:HighlightTextBlock Classes="settings-title" Text="{DynamicResource S.9f6fee1a}" />
+                            <TextBlock Classes="settings-desc" Text="{DynamicResource S.66da6751}" HorizontalAlignment="Left" MaxWidth="650" />
+                            </StackPanel>
+                            <ComboBox x:Name="LanguageSelect" Grid.Column="1" Classes="settings-select" MinWidth="140" VerticalAlignment="Center"
+                                      SelectedIndex="{Binding LanguageIndex, Mode=TwoWay}">
+                            <ComboBoxItem Content="{DynamicResource S.217cfe7d}" />
+                            <ComboBoxItem Content="{DynamicResource S.9937e365}" />
+                            <ComboBoxItem Content="English" />
+                            </ComboBox>
+                            </Grid>
+                            <Border Classes="settings-divider" />
+                            <Grid ColumnDefinitions="*,Auto" Margin="16,12,16,11">
+                            <StackPanel Spacing="3" VerticalAlignment="Center">
+                            <controls:HighlightTextBlock Classes="settings-title" Text="{DynamicResource S.7349a15b}" />
                             <TextBlock Classes="settings-desc" Text="{DynamicResource S.408ce7af}" HorizontalAlignment="Left" MaxWidth="650" />
                             </StackPanel>
                             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
@@ -37,7 +50,7 @@
                             <Border Classes="settings-divider" />
                             <Grid ColumnDefinitions="*,Auto" Margin="16,12,16,11">
                             <StackPanel Spacing="3" VerticalAlignment="Center">
-                            <TextBlock Classes="settings-title" Text="{DynamicResource S.e367e163}" />
+                            <controls:HighlightTextBlock Classes="settings-title" Text="{DynamicResource S.e367e163}" />
                             <TextBlock Classes="settings-desc" Text="{DynamicResource S.4871613a}" HorizontalAlignment="Left" MaxWidth="650" />
                             </StackPanel>
                             <ComboBox Grid.Column="1" Classes="settings-select" VerticalAlignment="Center" SelectedIndex="{Binding FileOpenTargetIndex, Mode=TwoWay}">
@@ -48,7 +61,7 @@
                             <Border Classes="settings-divider" />
                             <Grid ColumnDefinitions="*,Auto" Margin="16,12,16,11">
                             <StackPanel Spacing="3" VerticalAlignment="Center">
-                            <TextBlock Classes="settings-title" Text="{DynamicResource S.7005deaf}" />
+                            <controls:HighlightTextBlock Classes="settings-title" Text="{DynamicResource S.7005deaf}" />
                             <TextBlock Classes="settings-desc" Text="{DynamicResource S.ee609787}" HorizontalAlignment="Left" MaxWidth="650" />
                             </StackPanel>
                             <ComboBox Grid.Column="1" Classes="settings-select" VerticalAlignment="Center" SelectedIndex="{Binding TerminalShellIndex, Mode=TwoWay}">
@@ -59,7 +72,7 @@
                             </Grid>
                             <Grid ColumnDefinitions="*,Auto" Margin="16,12,16,11">
                             <StackPanel Spacing="3" VerticalAlignment="Center">
-                            <TextBlock Classes="settings-title" Text="{DynamicResource S.fc88eb78}" />
+                            <controls:HighlightTextBlock Classes="settings-title" Text="{DynamicResource S.fc88eb78}" />
                             <TextBlock Classes="settings-desc" Text="{DynamicResource S.07cea44b}" HorizontalAlignment="Left" MaxWidth="650" />
                             </StackPanel>
                             <ComboBox Grid.Column="1" Classes="settings-select" VerticalAlignment="Center" SelectedIndex="{Binding CloseWindowActionIndex, Mode=TwoWay}">
@@ -70,7 +83,7 @@
                             </Grid>
                             <Grid ColumnDefinitions="*,Auto" Margin="16,12,16,11">
                             <StackPanel Spacing="3" VerticalAlignment="Center">
-                            <TextBlock Classes="settings-title" Text="{DynamicResource S.0716a5f3}" />
+                            <controls:HighlightTextBlock Classes="settings-title" Text="{DynamicResource S.0716a5f3}" />
                             <TextBlock Classes="settings-desc" Text="{DynamicResource S.9eaa4ecd}" HorizontalAlignment="Left" MaxWidth="650" />
                             <TextBlock Text="{Binding LaunchAtLoginStatus}" IsVisible="{Binding HasLaunchAtLoginStatus}"
                                        FontSize="11.5" Foreground="{DynamicResource TextCaption}" TextWrapping="Wrap" />
@@ -80,15 +93,7 @@
                             <Border Classes="settings-divider" />
                             <Grid ColumnDefinitions="*,Auto" Margin="16,12,16,11">
                             <StackPanel Spacing="3" VerticalAlignment="Center">
-                            <TextBlock Classes="settings-title" Text="{DynamicResource S.e02966b3}" />
-                            <TextBlock Classes="settings-desc" Text="{DynamicResource S.97617a49}" HorizontalAlignment="Left" MaxWidth="650" />
-                            </StackPanel>
-                            <ToggleSwitch Grid.Column="1" Classes="setting" IsChecked="{Binding RestoreLastSession, Mode=TwoWay}" VerticalAlignment="Center" />
-                            </Grid>
-                            <Border Classes="settings-divider" />
-                            <Grid ColumnDefinitions="*,Auto" Margin="16,12,16,11">
-                            <StackPanel Spacing="3" VerticalAlignment="Center">
-                            <TextBlock Classes="settings-title" Text="{DynamicResource S.d2e45c95}" />
+                            <controls:HighlightTextBlock Classes="settings-title" Text="{DynamicResource S.d2e45c95}" />
                             <TextBlock Classes="settings-desc" Text="{DynamicResource S.238eb1d9}" HorizontalAlignment="Left" MaxWidth="650" />
                             </StackPanel>
                             <ToggleSwitch Grid.Column="1" Classes="setting" IsChecked="{Binding ShowTerminalPanelControl, Mode=TwoWay}" VerticalAlignment="Center" />
@@ -96,7 +101,7 @@
                             <Border Classes="settings-divider" />
                             <Grid ColumnDefinitions="*,Auto" Margin="16,12,16,11">
                             <StackPanel Spacing="3" VerticalAlignment="Center">
-                            <TextBlock Classes="settings-title" Text="{DynamicResource S.2cd1f341}" />
+                            <controls:HighlightTextBlock Classes="settings-title" Text="{DynamicResource S.2cd1f341}" />
                             <TextBlock Classes="settings-desc" Text="{DynamicResource S.20f0def4}" HorizontalAlignment="Left" MaxWidth="650" />
                             </StackPanel>
                             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="14" VerticalAlignment="Center">
@@ -107,7 +112,7 @@
                             <Border Classes="settings-divider" />
                             <Grid ColumnDefinitions="*,Auto" Margin="16,12,16,11">
                             <StackPanel Spacing="3" VerticalAlignment="Center">
-                            <TextBlock Classes="settings-title" Text="{DynamicResource S.3c026145}" />
+                            <controls:HighlightTextBlock Classes="settings-title" Text="{DynamicResource S.3c026145}" />
                             <TextBlock Classes="settings-desc" Text="{DynamicResource S.b7803384}" HorizontalAlignment="Left" MaxWidth="650" />
                             </StackPanel>
                             <ComboBox Grid.Column="1" Classes="settings-select" VerticalAlignment="Center" SelectedIndex="{Binding AutoArchiveIndex, Mode=TwoWay}">
@@ -119,7 +124,7 @@
                             <Border Classes="settings-divider" />
                             <Grid ColumnDefinitions="*,Auto" Margin="16,12,16,11">
                             <StackPanel Spacing="3" VerticalAlignment="Center">
-                            <TextBlock Classes="settings-title" Text="{DynamicResource S.3537d57d}" />
+                            <controls:HighlightTextBlock Classes="settings-title" Text="{DynamicResource S.3537d57d}" />
                             <TextBlock Classes="settings-desc" Text="{DynamicResource S.ace4ea4b}" HorizontalAlignment="Left" MaxWidth="650" />
                             </StackPanel>
                             <ToggleSwitch Grid.Column="1" Classes="setting" IsChecked="{Binding CompressHistory, Mode=TwoWay}" VerticalAlignment="Center" />
@@ -127,28 +132,28 @@
                             <Border Classes="settings-divider" />
                             <Grid ColumnDefinitions="*,Auto" Margin="16,12,16,11">
                             <StackPanel Spacing="3" VerticalAlignment="Center">
-                            <TextBlock Classes="settings-title" Text="{DynamicResource S.6cda64b3}" />
+                            <controls:HighlightTextBlock Classes="settings-title" Text="{DynamicResource S.6cda64b3}" />
                             <TextBlock Classes="settings-desc" Text="{DynamicResource S.67b8f642}" HorizontalAlignment="Left" MaxWidth="650" />
                             </StackPanel>
                             <Button Grid.Column="1" Classes="secondary settings-button" Content="{DynamicResource S.bb6d9957}" VerticalAlignment="Center" Click="OnOpenModelsSettingsClicked" />
                             </Grid>
                             <Grid ColumnDefinitions="*,Auto" Margin="16,12,16,11">
                             <StackPanel Spacing="3" VerticalAlignment="Center">
-                            <TextBlock Classes="settings-title" Text="{DynamicResource S.e806fbbe}" />
+                            <controls:HighlightTextBlock Classes="settings-title" Text="{DynamicResource S.e806fbbe}" />
                             <TextBlock Classes="settings-desc" Text="{DynamicResource S.651d71ae}" HorizontalAlignment="Left" MaxWidth="650" />
                             </StackPanel>
-                            <ToggleSwitch Grid.Column="1" Classes="setting" IsChecked="{Binding PluginsEnabled, Mode=TwoWay}" VerticalAlignment="Center" />
+                            <ToggleSwitch Grid.Column="1" Classes="setting" IsChecked="{Binding PluginsEnabled, Mode=TwoWay}" IsEnabled="{Binding CanWriteCore}" VerticalAlignment="Center" AutomationProperties.AutomationId="Setting.PluginsEnabled" />
                             </Grid>
                             </StackPanel>
                             </Border>
                             </StackPanel>
                             <StackPanel Spacing="0">
-                            <TextBlock Classes="settings-heading" Text="{DynamicResource S.3b7f5965}" />
+                            <controls:HighlightTextBlock Classes="settings-heading" Text="{DynamicResource S.3b7f5965}" />
                             <Border Classes="settings-card" Margin="0,17,0,0">
                             <StackPanel>
                             <Grid ColumnDefinitions="*,Auto" Margin="16,12,16,11">
                             <StackPanel Spacing="3" VerticalAlignment="Center">
-                            <TextBlock Classes="settings-title" Text="{DynamicResource S.78040844}" />
+                            <controls:HighlightTextBlock Classes="settings-title" Text="{DynamicResource S.78040844}" />
                             <TextBlock Classes="settings-desc" Text="{DynamicResource S.c2dbfda5}" HorizontalAlignment="Left" MaxWidth="650" />
                             </StackPanel>
                             <ToggleSwitch Grid.Column="1" Classes="setting" IsChecked="{Binding ShowContextUsage, Mode=TwoWay}" VerticalAlignment="Center" />
@@ -156,7 +161,7 @@
                             <Border Classes="settings-divider" />
                             <Grid ColumnDefinitions="*,Auto" Margin="16,12,16,11">
                             <StackPanel Spacing="3" VerticalAlignment="Center">
-                            <TextBlock Classes="settings-title" Text="{DynamicResource S.5a29940b}" />
+                            <controls:HighlightTextBlock Classes="settings-title" Text="{DynamicResource S.5a29940b}" />
                             <TextBlock Classes="settings-desc" Text="{DynamicResource S.8ba59ae0}" HorizontalAlignment="Left" MaxWidth="650" />
                             </StackPanel>
                             <ComboBox Grid.Column="1" Classes="settings-select" VerticalAlignment="Center" SelectedIndex="{Binding SendShortcutIndex, Mode=TwoWay}">
@@ -167,7 +172,7 @@
                             <Border Classes="settings-divider" />
                             <Grid ColumnDefinitions="*,Auto" Margin="16,12,16,11">
                             <StackPanel Spacing="3" VerticalAlignment="Center">
-                            <TextBlock Classes="settings-title" Text="{DynamicResource S.c8a5fb8e}" />
+                            <controls:HighlightTextBlock Classes="settings-title" Text="{DynamicResource S.c8a5fb8e}" />
                             <TextBlock Classes="settings-desc" Text="{DynamicResource S.242f705b}" HorizontalAlignment="Left" MaxWidth="650" />
                             </StackPanel>
                             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="14" VerticalAlignment="Center">
@@ -180,14 +185,14 @@
                             </Border>
                             </StackPanel>
                             </StackPanel>
-                            <StackPanel IsVisible="{Binding IsSettingsNotifications}" Spacing="50" Classes="settings-pane">
+                            <StackPanel IsVisible="{Binding IsSettingsNotifications}" Tag="Notifications" Spacing="50" Classes="settings-pane">
                             <StackPanel Spacing="0">
-                            <TextBlock Classes="settings-heading" Text="{DynamicResource S.4b6ded8a}" />
+                            <controls:HighlightTextBlock Classes="settings-heading" Text="{DynamicResource S.4b6ded8a}" />
                             <Border Classes="settings-card" Margin="0,17,0,0">
                             <StackPanel>
                             <Grid ColumnDefinitions="*,Auto" Margin="16,12,16,11">
                             <StackPanel Spacing="3" VerticalAlignment="Center">
-                            <TextBlock Classes="settings-title" Text="{DynamicResource S.9238a5be}" />
+                            <controls:HighlightTextBlock Classes="settings-title" Text="{DynamicResource S.9238a5be}" />
                             <TextBlock Classes="settings-desc" Text="{DynamicResource S.9fedfb54}" HorizontalAlignment="Left" MaxWidth="650" />
                             </StackPanel>
                             <ComboBox Grid.Column="1" Classes="settings-select" VerticalAlignment="Center" SelectedIndex="{Binding TurnNotificationIndex, Mode=TwoWay}">
@@ -199,7 +204,7 @@
                             <Border Classes="settings-divider" />
                             <Grid ColumnDefinitions="*,Auto" Margin="16,12,16,11">
                             <StackPanel Spacing="3" VerticalAlignment="Center">
-                            <TextBlock Classes="settings-title" Text="{DynamicResource S.7017ff8d}" />
+                            <controls:HighlightTextBlock Classes="settings-title" Text="{DynamicResource S.7017ff8d}" />
                             <TextBlock Classes="settings-desc" Text="{DynamicResource S.c5f9bd71}" HorizontalAlignment="Left" MaxWidth="650" />
                             </StackPanel>
                             <ToggleSwitch Grid.Column="1" Classes="setting" IsChecked="{Binding ApprovalNotifications, Mode=TwoWay}" VerticalAlignment="Center" />
@@ -207,7 +212,7 @@
                             <Border Classes="settings-divider" />
                             <Grid ColumnDefinitions="*,Auto" Margin="16,12,16,11">
                             <StackPanel Spacing="3" VerticalAlignment="Center">
-                            <TextBlock Classes="settings-title" Text="{DynamicResource S.34fe78ad}" />
+                            <controls:HighlightTextBlock Classes="settings-title" Text="{DynamicResource S.34fe78ad}" />
                             <TextBlock Classes="settings-desc" Text="{DynamicResource S.b47874e0}" HorizontalAlignment="Left" MaxWidth="650" />
                             </StackPanel>
                             <ToggleSwitch Grid.Column="1" Classes="setting" IsChecked="{Binding QuestionNotifications, Mode=TwoWay}" VerticalAlignment="Center" />
@@ -215,7 +220,7 @@
                             <Border Classes="settings-divider" />
                             <Grid ColumnDefinitions="*,Auto" Margin="16,12,16,11">
                             <StackPanel Spacing="3" VerticalAlignment="Center">
-                            <TextBlock Classes="settings-title" Text="{DynamicResource S.55920a97}" />
+                            <controls:HighlightTextBlock Classes="settings-title" Text="{DynamicResource S.55920a97}" />
                             <TextBlock Classes="settings-desc" Text="{DynamicResource S.20f7682e}" HorizontalAlignment="Left" MaxWidth="650" />
                             </StackPanel>
                             <ComboBox Grid.Column="1" Classes="settings-select" VerticalAlignment="Center" SelectedIndex="{Binding NotificationSoundIndex, Mode=TwoWay}">
@@ -227,14 +232,14 @@
                             </Border>
                             </StackPanel>
                             </StackPanel>
-                            <StackPanel IsVisible="{Binding IsSettingsImport}" Spacing="50" Classes="settings-pane">
+                            <StackPanel IsVisible="{Binding IsSettingsImport}" Tag="Import" Spacing="50" Classes="settings-pane">
                             <Border IsVisible="{Binding IsRemoteCore}" Classes="settings-card" Margin="0,0,0,0">
                             <TextBlock Text="{Binding RemoteCoreNotice}" FontSize="12"
                                        Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap"
                                        Margin="16,12" />
                             </Border>
                                                         <StackPanel Spacing="0">
-                            <TextBlock Classes="settings-heading" Text="{DynamicResource S.18042e31}" />
+                            <controls:HighlightTextBlock Classes="settings-heading" Text="{DynamicResource S.18042e31}" />
                             <TextBlock Classes="settings-desc" Text="{DynamicResource S.005a7747}" HorizontalAlignment="Left" MaxWidth="650" />
                             <Border Classes="settings-card" Margin="0,17,0,0">
                             <StackPanel>
@@ -266,14 +271,14 @@
                             </Border>
                             </StackPanel>
                             </StackPanel>
-                            <StackPanel IsVisible="{Binding IsSettingsAppearance}" Spacing="50" Classes="settings-pane">
+                            <StackPanel IsVisible="{Binding IsSettingsAppearance}" Tag="Appearance" Spacing="50" Classes="settings-pane">
                             <StackPanel Spacing="0">
-                            <TextBlock Classes="settings-heading" Text="{DynamicResource S.106de8b9}" />
+                            <controls:HighlightTextBlock Classes="settings-heading" Text="{DynamicResource S.106de8b9}" />
                             <Border Classes="settings-card" Margin="0,17,0,0">
                             <StackPanel>
                             <Grid ColumnDefinitions="*,Auto" Margin="16,9,16,10">
                             <StackPanel Spacing="3" VerticalAlignment="Center">
-                            <TextBlock Classes="settings-title" Text="{DynamicResource S.47a27008}" />
+                            <controls:HighlightTextBlock Classes="settings-title" Text="{DynamicResource S.47a27008}" />
                             </StackPanel>
                             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="16" VerticalAlignment="Center">
 <Border Width="80" Height="58" CornerRadius="8" Classes="settings-mode-card" Tag="system" BorderBrush="#606ACC" BorderThickness="2" ClipToBounds="True" Background="#1A1A1D">
@@ -293,41 +298,28 @@
                             <StackPanel>
                             <Grid ColumnDefinitions="*,Auto" Height="43" Margin="16,0,16,0">
                             <StackPanel Spacing="3" VerticalAlignment="Center">
-                            <TextBlock Classes="settings-title" Text="{DynamicResource S.9f6fee1a}" />
-                            <TextBlock Classes="settings-desc" Text="{DynamicResource S.66da6751}" HorizontalAlignment="Left" MaxWidth="650" />
-                            </StackPanel>
-                            <ComboBox Grid.Column="1" Classes="settings-select" MinWidth="140" Margin="0,0,16,0" VerticalAlignment="Center"
-                                      SelectedIndex="{Binding LanguageIndex, Mode=TwoWay}">
-                            <ComboBoxItem Content="{DynamicResource S.217cfe7d}" />
-                            <ComboBoxItem Content="{DynamicResource S.9937e365}" />
-                            <ComboBoxItem Content="English" />
-                            </ComboBox>
-                            </Grid>
-                            <Border Classes="settings-divider" />
-                            <Grid ColumnDefinitions="*,Auto" Height="43" Margin="16,0,16,0">
-                            <StackPanel Spacing="3" VerticalAlignment="Center">
-                            <TextBlock Classes="settings-title" Text="{DynamicResource S.f84e0542}" />
+                            <controls:HighlightTextBlock Classes="settings-title" Text="{DynamicResource S.f84e0542}" />
                             </StackPanel>
                             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center" Margin="0,0,16,0"><ComboBox MinWidth="80" Classes="settings-select flat-select recessed-select settings-pill" SelectedIndex="{Binding AccentColorIndex, Mode=TwoWay}"><ComboBoxItem><StackPanel Orientation="Horizontal" Spacing="8"><Border Width="13" Height="13" CornerRadius="6.5" Background="#4D9FFF" /><TextBlock Text="{DynamicResource S.844b8cc8}" VerticalAlignment="Center" /></StackPanel></ComboBoxItem><ComboBoxItem><StackPanel Orientation="Horizontal" Spacing="8"><Border Width="13" Height="13" CornerRadius="6.5" Background="#3566F0" /><TextBlock Text="{DynamicResource S.67035e6b}" VerticalAlignment="Center" /></StackPanel></ComboBoxItem><ComboBoxItem><StackPanel Orientation="Horizontal" Spacing="8"><Border Width="13" Height="13" CornerRadius="6.5" Background="#179E8A" /><TextBlock Text="{DynamicResource S.30c83dc2}" VerticalAlignment="Center" /></StackPanel></ComboBoxItem><ComboBoxItem><StackPanel Orientation="Horizontal" Spacing="8"><Border Width="13" Height="13" CornerRadius="6.5" Background="#FFCC38" /><TextBlock Text="{DynamicResource S.d451c07d}" VerticalAlignment="Center" /></StackPanel></ComboBoxItem><ComboBoxItem><StackPanel Orientation="Horizontal" Spacing="8"><Border Width="13" Height="13" CornerRadius="6.5" Background="#FA70AB" /><TextBlock Text="{DynamicResource S.dbd379b3}" VerticalAlignment="Center" /></StackPanel></ComboBoxItem><ComboBoxItem><StackPanel Orientation="Horizontal" Spacing="8"><Border Width="13" Height="13" CornerRadius="6.5" Background="#FF8066" /><TextBlock Text="{DynamicResource S.aa1e899d}" VerticalAlignment="Center" /></StackPanel></ComboBoxItem><ComboBoxItem><StackPanel Orientation="Horizontal" Spacing="8"><Border Width="13" Height="13" CornerRadius="6.5" Background="#A25BFF" /><TextBlock Text="{DynamicResource S.2ed9c6fa}" VerticalAlignment="Center" /></StackPanel></ComboBoxItem><ComboBoxItem><StackPanel Orientation="Horizontal" Spacing="8"><Border Width="13" Height="13" CornerRadius="6.5" Background="#FFFFFF" /><TextBlock Text="{DynamicResource S.f56e7eff}" VerticalAlignment="Center" /></StackPanel></ComboBoxItem></ComboBox><Border Classes="color-value"><StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center"><Border Width="14" Height="14" CornerRadius="7" Background="{Binding AccentColorBrush}" /><TextBlock Text="{Binding AccentColorHex}" FontSize="12" Foreground="#C6C7C9" VerticalAlignment="Center" /></StackPanel></Border></StackPanel>
                             </Grid>
                             <Border Classes="settings-divider" />
                             <Grid ColumnDefinitions="*,Auto" Height="43" Margin="16,0,16,0">
                             <StackPanel Spacing="3" VerticalAlignment="Center">
-                            <TextBlock Classes="settings-title" Text="{DynamicResource S.f4b669c5}" />
+                            <controls:HighlightTextBlock Classes="settings-title" Text="{DynamicResource S.f4b669c5}" />
                             </StackPanel>
                             <Border Grid.Column="1" Classes="color-value" Margin="0,0,16,0"><StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center"><Border Width="14" Height="14" CornerRadius="7" Background="{DynamicResource BgBase}" BorderBrush="{DynamicResource Line}" BorderThickness="1" /><TextBlock Classes="settings-value" Text="{Binding ThemeBackgroundHex}" Foreground="#C6C7C9" VerticalAlignment="Center" /></StackPanel></Border>
                             </Grid>
                             <Border Classes="settings-divider" />
                             <Grid ColumnDefinitions="*,Auto" Height="43" Margin="16,0,16,0">
                             <StackPanel Spacing="3" VerticalAlignment="Center">
-                            <TextBlock Classes="settings-title" Text="{DynamicResource S.62cf3dd7}" />
+                            <controls:HighlightTextBlock Classes="settings-title" Text="{DynamicResource S.62cf3dd7}" />
                             </StackPanel>
                             <Border Grid.Column="1" Classes="color-value" Margin="0,0,16,0"><StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center"><Border Width="14" Height="14" CornerRadius="7" Background="{DynamicResource TextPrimary}" BorderBrush="{DynamicResource Line}" BorderThickness="1" /><TextBlock Classes="settings-value" Text="{Binding ThemeForegroundHex}" Foreground="#C6C7C9" VerticalAlignment="Center" /></StackPanel></Border>
                             </Grid>
                             <Border Classes="settings-divider" />
                             <Grid ColumnDefinitions="*,Auto" Height="44" Margin="16,0,16,0">
                             <StackPanel Spacing="3" VerticalAlignment="Center">
-                            <TextBlock Classes="settings-title" Text="{DynamicResource S.078838da}" />
+                            <controls:HighlightTextBlock Classes="settings-title" Text="{DynamicResource S.078838da}" />
                             </StackPanel>
                             <ComboBox Width="66" MinWidth="0" MinHeight="26" Padding="6,2,2,2" Grid.Column="1" Classes="settings-select settings-pill" VerticalAlignment="Center" SelectedIndex="{Binding UiFontIndex, Mode=TwoWay}">
                             <ComboBoxItem Content="Inter" />
@@ -353,7 +345,7 @@
                             <StackPanel>
                             <Grid ColumnDefinitions="*,Auto" Margin="16,10,16,9">
                             <StackPanel Spacing="2" VerticalAlignment="Center">
-                            <TextBlock Classes="settings-title" Text="{DynamicResource S.6089721b}" />
+                            <controls:HighlightTextBlock Classes="settings-title" Text="{DynamicResource S.6089721b}" />
                             <TextBlock Classes="settings-desc" Text="{DynamicResource S.d778caa9}" HorizontalAlignment="Left" MaxWidth="650" />
                             </StackPanel>
                             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
@@ -365,7 +357,7 @@
                             <Border Classes="settings-divider" />
                             <Grid ColumnDefinitions="*,Auto" Margin="16,10,16,9">
                             <StackPanel Spacing="2" VerticalAlignment="Center">
-                            <TextBlock Classes="settings-title" Text="{DynamicResource S.978c4c44}" />
+                            <controls:HighlightTextBlock Classes="settings-title" Text="{DynamicResource S.978c4c44}" />
                             <TextBlock Classes="settings-desc" Text="{DynamicResource S.0d57c4ea}" HorizontalAlignment="Left" MaxWidth="650" />
                             </StackPanel>
                             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
@@ -380,7 +372,7 @@
                             <StackPanel>
                             <Grid ColumnDefinitions="*,Auto" Margin="16,10,16,9">
                             <StackPanel Spacing="2" VerticalAlignment="Center">
-                            <TextBlock Classes="settings-title" Text="{DynamicResource S.7a56d47c}" />
+                            <controls:HighlightTextBlock Classes="settings-title" Text="{DynamicResource S.7a56d47c}" />
                             <TextBlock Classes="settings-desc" Text="{DynamicResource S.a5447ecd}" HorizontalAlignment="Left" MaxWidth="650" />
                             </StackPanel>
                             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
@@ -392,7 +384,7 @@
                             <Border Classes="settings-divider" />
                             <Grid ColumnDefinitions="*,Auto" Margin="16,10,16,9">
                             <StackPanel Spacing="2" VerticalAlignment="Center">
-                            <TextBlock Classes="settings-title" Text="{DynamicResource S.1fb60559}" />
+                            <controls:HighlightTextBlock Classes="settings-title" Text="{DynamicResource S.1fb60559}" />
                             <TextBlock Classes="settings-desc" Text="{DynamicResource S.5dae076a}" HorizontalAlignment="Left" MaxWidth="650" />
                             </StackPanel>
                             <ToggleSwitch Grid.Column="1" Classes="setting" IsChecked="{Binding SeparateThemeSettings, Mode=TwoWay}" VerticalAlignment="Center" />
@@ -402,7 +394,7 @@
                             <Border Classes="settings-card">
                             <StackPanel>
                             <Grid ColumnDefinitions="*,Auto" Height="34" Margin="16,0,16,0">
-                            <TextBlock Classes="settings-title" Text="{DynamicResource S.6fba6dde}" VerticalAlignment="Center" />
+                            <controls:HighlightTextBlock Classes="settings-title" Text="{DynamicResource S.6fba6dde}" VerticalAlignment="Center" />
                             <ComboBox Grid.Column="1" Width="84" Classes="settings-select flat-select settings-pill" VerticalAlignment="Center" SelectedIndex="{Binding UiFontWeightIndex, Mode=TwoWay}">
                             <ComboBoxItem Content="{DynamicResource S.40fae00b}" />
                             <ComboBoxItem Content="{DynamicResource S.c7092c51}" />
@@ -411,7 +403,7 @@
                             </Grid>
                             <Border Classes="settings-divider" />
                             <Grid ColumnDefinitions="*,Auto" Height="34" Margin="16,0,16,0">
-                            <TextBlock Classes="settings-title" Text="{DynamicResource S.206eaa9c}" VerticalAlignment="Center" />
+                            <controls:HighlightTextBlock Classes="settings-title" Text="{DynamicResource S.206eaa9c}" VerticalAlignment="Center" />
                             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                             <ComboBox Classes="settings-select flat-select settings-pill" VerticalAlignment="Center" SelectedIndex="{Binding ContentFontIndex, Mode=TwoWay}">
                             <ComboBoxItem Content="{DynamicResource S.d675d622}" />
@@ -427,7 +419,7 @@
                             </Grid>
                             <Border Classes="settings-divider" />
                             <Grid ColumnDefinitions="*,Auto" Height="34" Margin="16,0,16,0">
-                            <TextBlock Classes="settings-title" Text="{DynamicResource S.e4210733}" VerticalAlignment="Center" />
+                            <controls:HighlightTextBlock Classes="settings-title" Text="{DynamicResource S.e4210733}" VerticalAlignment="Center" />
                             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                             <ComboBox Classes="settings-select flat-select settings-pill" VerticalAlignment="Center" SelectedIndex="{Binding CodeFontIndex, Mode=TwoWay}">
                             <ComboBoxItem Content="Geist Mono" />
@@ -443,12 +435,12 @@
                             </Grid>
                             <Border Classes="settings-divider" />
                             <Grid ColumnDefinitions="*,Auto" Height="34" Margin="16,0,16,0">
-                            <TextBlock Classes="settings-title" Text="{DynamicResource S.5c4d9677}" VerticalAlignment="Center" />
+                            <controls:HighlightTextBlock Classes="settings-title" Text="{DynamicResource S.5c4d9677}" VerticalAlignment="Center" />
                             <ToggleSwitch Grid.Column="1" Classes="setting" IsChecked="{Binding TranslucentSidebar, Mode=TwoWay}" VerticalAlignment="Center" />
                             </Grid>
                             <Border Classes="settings-divider" />
                             <Grid ColumnDefinitions="*,Auto" Height="44" Margin="16,0,16,0">
-                            <TextBlock Classes="settings-title" Text="{DynamicResource S.4cbc7532}" VerticalAlignment="Center" />
+                            <controls:HighlightTextBlock Classes="settings-title" Text="{DynamicResource S.4cbc7532}" VerticalAlignment="Center" />
                             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
                             <Slider x:Name="ContrastSlider" Width="140" Minimum="0" Maximum="100" Value="{Binding Contrast, Mode=TwoWay}"
                                      PointerReleased="OnContrastCommitted" KeyUp="OnContrastKeyUp" LostFocus="OnContrastLostFocus" IsSnapToTickEnabled="True" TickFrequency="1" VerticalAlignment="Center" />
@@ -461,7 +453,7 @@
                             <StackPanel>
                             <Grid ColumnDefinitions="*,Auto" Margin="16,10,16,9">
                             <StackPanel Spacing="2" VerticalAlignment="Center">
-                            <TextBlock Classes="settings-title" Text="{DynamicResource S.6a904ba4}" />
+                            <controls:HighlightTextBlock Classes="settings-title" Text="{DynamicResource S.6a904ba4}" />
                             <TextBlock Classes="settings-desc" Text="{DynamicResource S.ed68ea17}" HorizontalAlignment="Left" MaxWidth="650" />
                             </StackPanel>
                             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
@@ -472,7 +464,7 @@
                             <Border Classes="settings-divider" />
                             <Grid ColumnDefinitions="*,Auto" Margin="16,10,16,9">
                             <StackPanel Spacing="2" VerticalAlignment="Center">
-                            <TextBlock Classes="settings-title" Text="{DynamicResource S.bf508fed}" />
+                            <controls:HighlightTextBlock Classes="settings-title" Text="{DynamicResource S.bf508fed}" />
                             <TextBlock Classes="settings-desc" Text="{DynamicResource S.000b5761}" HorizontalAlignment="Left" MaxWidth="650" />
                             </StackPanel>
                             <ToggleSwitch Grid.Column="1" Classes="setting" IsChecked="{Binding UsePointerCursor, Mode=TwoWay}" VerticalAlignment="Center" />
@@ -482,9 +474,9 @@
                             </StackPanel>
                             </StackPanel>
                             </StackPanel>
-                            <StackPanel IsVisible="{Binding IsSettingsArchived}" Spacing="50" Classes="settings-pane">
+                            <StackPanel IsVisible="{Binding IsSettingsArchived}" Tag="Archived" Spacing="50" Classes="settings-pane">
                                                                                                                                                                                                                                                                                             <StackPanel Spacing="0">
-                                                                                                                                                                                                                                                                                                <TextBlock Classes="settings-heading" Text="{DynamicResource S.e821845e}" />
+                                                                                                                                                                                                                                                                                                <controls:HighlightTextBlock Classes="settings-heading" Text="{DynamicResource S.e821845e}" />
                                                                                                                                                                                                                                                                                                 <TextBlock Classes="settings-desc" Margin="0,6,0,10"
                                                                                                                                                                                                                                                                                                            Text="{DynamicResource S.ec25ed49}" />
                                                                                                                                                                                                                                                                                                 <Border Classes="settings-card">
@@ -528,9 +520,9 @@
                                                                                                                                                                                                                                                                                                 </Border>
                                                                                                                                                                                                                                                                                             </StackPanel>
                                                                                                                                                                                                                                                                                         </StackPanel>
-                            <StackPanel IsVisible="{Binding IsSettingsStorage}" Spacing="50" Classes="settings-pane">
+                            <StackPanel IsVisible="{Binding IsSettingsStorage}" Tag="Storage" Spacing="50" Classes="settings-pane">
                             <StackPanel Spacing="0">
-                            <TextBlock Classes="settings-heading" Text="{DynamicResource S.625644b3}" />
+                            <controls:HighlightTextBlock Classes="settings-heading" Text="{DynamicResource S.625644b3}" />
                             <TextBlock Classes="settings-desc" Text="{DynamicResource S.7885e0c5}" HorizontalAlignment="Left" Margin="0,6,0,0" MaxWidth="620" />
                             <TextBlock Text="{Binding StorageScopeText}" IsVisible="{Binding HasStorageScopeText}" FontSize="12" Foreground="{DynamicResource WarningAccent}" Margin="0,6,0,0" MaxWidth="620" TextWrapping="Wrap" />
                             <StackPanel Spacing="0" Margin="0,12,0,-14">
@@ -547,10 +539,10 @@
                             </StackPanel>
                             </StackPanel>
                             <StackPanel Spacing="0">
-                            <TextBlock Classes="settings-heading" Text="{DynamicResource S.486670c1}" />
+                            <controls:HighlightTextBlock Classes="settings-heading" Text="{DynamicResource S.486670c1}" />
                             <Border Classes="settings-card" Margin="0,17,0,0">
                             <StackPanel>
-                            <Grid ColumnDefinitions="*,Auto" Margin="16,12,16,11"><StackPanel Spacing="3"><TextBlock Classes="settings-title" Text="{DynamicResource S.c5a93ed9}" /><SelectableTextBlock Text="{Binding StateDirectory}" FontSize="11.5" Foreground="{DynamicResource TextCaption}" HorizontalAlignment="Left" /></StackPanel><StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center"><TextBlock Text="{Binding StorageStatusText}" FontSize="11.5" Foreground="{DynamicResource TextCaption}" /><Button Classes="secondary settings-button" Click="OnCopyStatePathClicked" Content="{DynamicResource S.63d90d97}" /><Button Classes="secondary settings-button" Click="OnOpenStateDirectoryClicked" Content="{DynamicResource S.a8c81f93}" /></StackPanel></Grid>
+                            <Grid ColumnDefinitions="*,Auto" Margin="16,12,16,11"><StackPanel Spacing="3"><controls:HighlightTextBlock Classes="settings-title" Text="{DynamicResource S.c5a93ed9}" /><SelectableTextBlock Text="{Binding StateDirectory}" FontSize="11.5" Foreground="{DynamicResource TextCaption}" HorizontalAlignment="Left" /></StackPanel><StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center"><TextBlock Text="{Binding StorageStatusText}" FontSize="11.5" Foreground="{DynamicResource TextCaption}" /><Button Classes="secondary settings-button" Click="OnCopyStatePathClicked" Content="{DynamicResource S.63d90d97}" /><Button Classes="secondary settings-button" Click="OnOpenStateDirectoryClicked" Content="{DynamicResource S.a8c81f93}" /></StackPanel></Grid>
                             <Border Classes="settings-divider" />
                             <ItemsControl ItemsSource="{Binding StorageFolders}">
                                 <ItemsControl.ItemTemplate>
@@ -566,21 +558,21 @@
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
                             <Border Classes="settings-divider" />
-                            <Grid ColumnDefinitions="*,Auto" Margin="16,12,16,11"><StackPanel Spacing="3"><TextBlock Classes="settings-title" Text="{DynamicResource S.a707d646}" /><TextBlock Classes="settings-desc" Text="{DynamicResource S.3501a70d}" /></StackPanel><Button Grid.Column="1" Classes="secondary settings-button" Content="{DynamicResource S.db8db053}" Click="OnOpenCleanupClicked" /></Grid>
+                            <Grid ColumnDefinitions="*,Auto" Margin="16,12,16,11"><StackPanel Spacing="3"><controls:HighlightTextBlock Classes="settings-title" Text="{DynamicResource S.a707d646}" /><TextBlock Classes="settings-desc" Text="{DynamicResource S.3501a70d}" /></StackPanel><Button Grid.Column="1" Classes="secondary settings-button" Content="{DynamicResource S.db8db053}" Click="OnOpenCleanupClicked" /></Grid>
                             <Border Classes="settings-divider" />
-                            <Grid ColumnDefinitions="*,Auto" Margin="16,12,16,11"><StackPanel Spacing="3"><TextBlock Classes="settings-title" Text="{DynamicResource S.936ed875}" /><TextBlock Classes="settings-desc" Text="{DynamicResource S.a332b694}" /></StackPanel><Button Grid.Column="1" Classes="secondary settings-button" Content="{DynamicResource S.bb6d9957}" Click="OnOpenWorktreesSettingsClicked" /></Grid>
+                            <Grid ColumnDefinitions="*,Auto" Margin="16,12,16,11"><StackPanel Spacing="3"><controls:HighlightTextBlock Classes="settings-title" Text="{DynamicResource S.936ed875}" /><TextBlock Classes="settings-desc" Text="{DynamicResource S.a332b694}" /></StackPanel><Button Grid.Column="1" Classes="secondary settings-button" Content="{DynamicResource S.bb6d9957}" Click="OnOpenWorktreesSettingsClicked" /></Grid>
                             <Border Classes="settings-divider" />
-                            <Grid ColumnDefinitions="*,Auto" Margin="16,12,16,11"><StackPanel Spacing="3"><TextBlock Classes="settings-title" Text="{DynamicResource S.e821845e}" /><TextBlock Classes="settings-desc" Text="{DynamicResource S.97e2f946}" /></StackPanel><Button Grid.Column="1" Classes="secondary settings-button" Click="OnSettingsNavClicked" Tag="Archived" Content="{DynamicResource S.bb6d9957}" /></Grid>
+                            <Grid ColumnDefinitions="*,Auto" Margin="16,12,16,11"><StackPanel Spacing="3"><controls:HighlightTextBlock Classes="settings-title" Text="{DynamicResource S.e821845e}" /><TextBlock Classes="settings-desc" Text="{DynamicResource S.97e2f946}" /></StackPanel><Button Grid.Column="1" Classes="secondary settings-button" Click="OnSettingsNavClicked" Tag="Archived" Content="{DynamicResource S.bb6d9957}" /></Grid>
                             </StackPanel>
                             </Border>
                             </StackPanel>
                             <StackPanel Spacing="0">
-                            <TextBlock Classes="settings-heading" Text="{DynamicResource S.6beda481}" />
+                            <controls:HighlightTextBlock Classes="settings-heading" Text="{DynamicResource S.6beda481}" />
                             <TextBlock Classes="settings-desc" Text="{DynamicResource S.abc1e01b}" HorizontalAlignment="Left" Margin="0,6,0,0" MaxWidth="620" />
                             <Border Classes="settings-card" Margin="0,17,0,0">
                             <StackPanel>
                             <Grid ColumnDefinitions="*,Auto" Margin="16,12,16,11">
-                            <StackPanel Spacing="3" VerticalAlignment="Center"><TextBlock Classes="settings-title" Text="{DynamicResource S.7c3708f6}" /><TextBlock Classes="settings-desc" Text="{DynamicResource S.a2c1be71}" /></StackPanel>
+                            <StackPanel Spacing="3" VerticalAlignment="Center"><controls:HighlightTextBlock Classes="settings-title" Text="{DynamicResource S.7c3708f6}" /><TextBlock Classes="settings-desc" Text="{DynamicResource S.a2c1be71}" /></StackPanel>
                             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center"><Button Classes="secondary settings-button" Click="OnExportStateBackupClicked" Content="{DynamicResource S.bc132600}" /><Button Classes="secondary settings-button" Click="OnImportStateBackupClicked" Content="{DynamicResource S.86bbe690}" /></StackPanel>
                             </Grid>
                             <Border Classes="settings-divider" IsVisible="{Binding HasBackupStatus}" />
@@ -589,9 +581,9 @@
                             </Border>
                             </StackPanel>
                             </StackPanel>
-                            <StackPanel IsVisible="{Binding IsSettingsConfig}" Spacing="50" Classes="settings-pane">
+                            <StackPanel IsVisible="{Binding IsSettingsConfig}" Tag="Config" Spacing="50" Classes="settings-pane">
                             <StackPanel Spacing="0">
-                            <TextBlock Classes="settings-heading" Text="{DynamicResource S.3cc810d8}" />
+                            <controls:HighlightTextBlock Classes="settings-heading" Text="{DynamicResource S.3cc810d8}" />
                             <Grid ColumnDefinitions="*,Auto" Margin="0,17,0,24">
                             <TextBlock Text="{Binding ActiveWorkspace.Name}" FontSize="12.5" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center" />
                             <Button Grid.Column="1" Classes="subtle" Click="OnOpenCoreConfigClicked" Content="{DynamicResource S.0736cf4b}" />
@@ -600,10 +592,12 @@
                             <StackPanel>
                             <Grid ColumnDefinitions="*,Auto" Margin="16,12,16,11">
                             <StackPanel Spacing="3" VerticalAlignment="Center">
-                            <TextBlock Classes="settings-title" Text="{DynamicResource S.8f5a2a45}" />
+                            <controls:HighlightTextBlock Classes="settings-title" Text="{DynamicResource S.8f5a2a45}" />
                             <TextBlock Classes="settings-desc" HorizontalAlignment="Left" MaxWidth="650" Text="{DynamicResource S.b5588001}" />
                             </StackPanel>
                             <ComboBox Grid.Column="1" Classes="settings-select" VerticalAlignment="Center"
+                                      AutomationProperties.AutomationId="Setting.ApprovalModeIndex"
+                                      IsEnabled="{Binding CanWriteCore}"
                                       SelectedIndex="{Binding ApprovalModeIndex, Mode=TwoWay}">
                             <ComboBoxItem Content="{DynamicResource S.20505064}" />
                             <ComboBoxItem Content="{DynamicResource S.79f1c34b}" />
@@ -613,7 +607,7 @@
                             <Border Classes="settings-divider" />
                             <Grid ColumnDefinitions="*,Auto" Margin="16,12,16,11">
                             <StackPanel Spacing="3" VerticalAlignment="Center">
-                            <TextBlock Classes="settings-title" Text="{DynamicResource S.ea58d1c4}" />
+                            <controls:HighlightTextBlock Classes="settings-title" Text="{DynamicResource S.ea58d1c4}" />
                             <TextBlock Classes="settings-desc" HorizontalAlignment="Left" MaxWidth="650" Text="{DynamicResource S.89e47a19}" />
                             </StackPanel>
                             <TextBlock Grid.Column="1" Classes="settings-value" VerticalAlignment="Center"
@@ -622,26 +616,26 @@
                             <Border Classes="settings-divider" />
                             <Grid ColumnDefinitions="*,Auto" Margin="16,12,16,11">
                             <StackPanel Spacing="3" VerticalAlignment="Center">
-                            <TextBlock Classes="settings-title" Text="{DynamicResource S.d36b3a9b}" />
+                            <controls:HighlightTextBlock Classes="settings-title" Text="{DynamicResource S.d36b3a9b}" />
                             <TextBlock Classes="settings-desc" Text="{DynamicResource S.0bcdbb24}" HorizontalAlignment="Left" MaxWidth="650" />
                             </StackPanel>
-                            <ToggleSwitch Grid.Column="1" Classes="setting" IsChecked="{Binding NetworkAccess, Mode=TwoWay}" VerticalAlignment="Center" />
+                            <ToggleSwitch Grid.Column="1" Classes="setting" IsChecked="{Binding NetworkAccess, Mode=TwoWay}" IsEnabled="{Binding CanWriteCore}" VerticalAlignment="Center" AutomationProperties.AutomationId="Setting.NetworkAccess" />
                             </Grid>
                             <Border Classes="settings-divider" />
                             <Grid ColumnDefinitions="*,Auto" Margin="16,12,16,11">
                             <StackPanel Spacing="3" VerticalAlignment="Center">
-                            <TextBlock Classes="settings-title" Text="{DynamicResource S.e369180d}" />
+                            <controls:HighlightTextBlock Classes="settings-title" Text="{DynamicResource S.e369180d}" />
                             <TextBlock Classes="settings-desc" HorizontalAlignment="Left" MaxWidth="650" Text="{DynamicResource S.8c62901a}" />
                             </StackPanel>
-                            <ToggleSwitch Grid.Column="1" Classes="setting" IsChecked="{Binding WebSearch, Mode=TwoWay}" VerticalAlignment="Center" />
+                            <ToggleSwitch Grid.Column="1" Classes="setting" IsChecked="{Binding WebSearch, Mode=TwoWay}" IsEnabled="{Binding CanWriteCore}" VerticalAlignment="Center" AutomationProperties.AutomationId="Setting.WebSearch" />
                             </Grid>
                             <Border Classes="settings-divider" />
                             <Grid ColumnDefinitions="*,Auto" Margin="16,12,16,11">
                             <StackPanel Spacing="3" VerticalAlignment="Center">
-                            <TextBlock Classes="settings-title" Text="{DynamicResource S.14987f14}" />
+                            <controls:HighlightTextBlock Classes="settings-title" Text="{DynamicResource S.14987f14}" />
                             <TextBlock Classes="settings-desc" HorizontalAlignment="Left" MaxWidth="650" Text="{DynamicResource S.affb6f10}" />
                             </StackPanel>
-                            <ComboBox Grid.Column="1" Classes="settings-select" VerticalAlignment="Center" SelectedIndex="{Binding OutputVerbosityIndex, Mode=TwoWay}">
+                            <ComboBox Grid.Column="1" Classes="settings-select" VerticalAlignment="Center" SelectedIndex="{Binding OutputVerbosityIndex, Mode=TwoWay}" IsEnabled="{Binding CanWriteCore}" AutomationProperties.AutomationId="Setting.OutputVerbosityIndex">
                             <ComboBoxItem Content="{DynamicResource S.9a36b187}" />
                             <ComboBoxItem Content="{DynamicResource S.aa55960e}" />
                             <ComboBoxItem Content="{DynamicResource S.ca3634c7}" />
@@ -650,10 +644,10 @@
                             <Border Classes="settings-divider" />
                             <Grid ColumnDefinitions="*,Auto" Margin="16,12,16,11">
                             <StackPanel Spacing="3" VerticalAlignment="Center">
-                            <TextBlock Classes="settings-title" Text="{DynamicResource S.c2bf03dd}" />
+                            <controls:HighlightTextBlock Classes="settings-title" Text="{DynamicResource S.c2bf03dd}" />
                             <TextBlock Classes="settings-desc" HorizontalAlignment="Left" MaxWidth="650" Text="{DynamicResource S.f744db20}" />
                             </StackPanel>
-                            <ComboBox Grid.Column="1" Classes="settings-select" VerticalAlignment="Center" SelectedIndex="{Binding ReasoningSummaryIndex, Mode=TwoWay}">
+                            <ComboBox Grid.Column="1" Classes="settings-select" VerticalAlignment="Center" SelectedIndex="{Binding ReasoningSummaryIndex, Mode=TwoWay}" IsEnabled="{Binding CanWriteCore}" AutomationProperties.AutomationId="Setting.ReasoningSummaryIndex">
                             <ComboBoxItem Content="{DynamicResource S.7eb336e4}" />
                             <ComboBoxItem Content="{DynamicResource S.3fd47edc}" />
                             <ComboBoxItem Content="{DynamicResource S.ca3634c7}" />
@@ -663,19 +657,19 @@
                             </Border>
                             </StackPanel>
                             <StackPanel Spacing="0">
-                            <TextBlock Classes="settings-heading" Text="{DynamicResource S.a153567f}" />
+                            <controls:HighlightTextBlock Classes="settings-heading" Text="{DynamicResource S.a153567f}" />
                             <Border Classes="settings-card" Margin="0,17,0,0">
                             <StackPanel>
                             <Grid ColumnDefinitions="*,Auto" Margin="16,12,16,11">
                             <StackPanel Spacing="3" VerticalAlignment="Center">
-                            <TextBlock Classes="settings-title" Text="{DynamicResource S.3717a020}" />
+                            <controls:HighlightTextBlock Classes="settings-title" Text="{DynamicResource S.3717a020}" />
                             <TextBlock Classes="settings-desc" Text="{DynamicResource S.f715ee48}" HorizontalAlignment="Left" MaxWidth="650" />
                             </StackPanel>
                             <Button Grid.Column="1" Classes="secondary settings-button" Content="{DynamicResource S.40ff6300}" VerticalAlignment="Center" Click="OnRunDoctorClicked" />
                             </Grid>
                             <Grid ColumnDefinitions="*,Auto" Margin="16,12,16,11">
                             <StackPanel Spacing="3" VerticalAlignment="Center">
-                            <TextBlock Classes="settings-title" Text="{DynamicResource S.837bc957}" />
+                            <controls:HighlightTextBlock Classes="settings-title" Text="{DynamicResource S.837bc957}" />
                             </StackPanel>
                             <TextBlock Grid.Column="1" Classes="settings-value" Text="{Binding CoreVersionText}" MaxWidth="420" TextAlignment="Right" VerticalAlignment="Center" />
                             </Grid>
@@ -684,14 +678,14 @@
                             </StackPanel>
                             <StackPanel Spacing="0">
                             <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,6">
-                            <TextBlock Classes="settings-heading" Text="{DynamicResource S.8b22196b}" />
+                            <controls:HighlightTextBlock Classes="settings-heading" Text="{DynamicResource S.8b22196b}" />
                             <Button Grid.Column="1" Classes="secondary settings-button" Content="{DynamicResource S.aee88743}" Click="OnRefreshConfigClicked" />
                             </Grid>
                             <TextBlock Text="{Binding ConfigStatusText}" Classes="settings-desc" HorizontalAlignment="Left" MaxWidth="650" />
                             <Border Classes="settings-card" Margin="0,17,0,0">
                             <StackPanel>
                             <Grid ColumnDefinitions="Auto,*" Margin="16,12,16,11" ColumnSpacing="16">
-                            <TextBlock Classes="settings-title" Text="{DynamicResource S.1d27f02e}" />
+                            <controls:HighlightTextBlock Classes="settings-title" Text="{DynamicResource S.1d27f02e}" />
                             <TextBlock Grid.Column="1" Text="{Binding ConfigPathText}" Classes="settings-value"
                                        TextAlignment="Right" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
                             </Grid>
@@ -725,15 +719,15 @@
                             </Border>
                             </StackPanel>
                             </StackPanel>
-                            <StackPanel IsVisible="{Binding IsSettingsPersonalization}" Spacing="50" Classes="settings-pane">
+                            <StackPanel IsVisible="{Binding IsSettingsPersonalization}" Tag="Personalization" Spacing="50" Classes="settings-pane">
                             <StackPanel Spacing="0">
-                            <TextBlock Classes="settings-heading" Text="{DynamicResource S.74f72b91}" />
+                            <controls:HighlightTextBlock Classes="settings-heading" Text="{DynamicResource S.74f72b91}" />
                             <TextBlock Classes="settings-desc" Text="{DynamicResource S.3ce32715}" Margin="0,6,0,0" HorizontalAlignment="Left" MaxWidth="650" />
                             <Border Classes="settings-card" Margin="0,17,0,0">
                             <StackPanel>
                             <Grid ColumnDefinitions="*,Auto" Margin="16,12,16,11">
                             <StackPanel Spacing="3" VerticalAlignment="Center">
-                            <TextBlock Classes="settings-title" Text="{DynamicResource S.b9673097}" />
+                            <controls:HighlightTextBlock Classes="settings-title" Text="{DynamicResource S.b9673097}" />
                             <TextBlock Classes="settings-desc" Text="{DynamicResource S.77e46f43}" HorizontalAlignment="Left" MaxWidth="650" />
                             </StackPanel>
                             <Button Grid.Column="1" Classes="secondary settings-button" Content="{DynamicResource S.bb6d9957}" VerticalAlignment="Center" Click="OnOpenMemorySettingsClicked" />
@@ -749,30 +743,30 @@
                             <StackPanel>
                             <Grid ColumnDefinitions="*,Auto" Margin="16,12,16,11">
                             <StackPanel Spacing="3" VerticalAlignment="Center">
-                            <TextBlock Classes="settings-title" Text="{DynamicResource S.ffa0a402}" />
+                            <controls:HighlightTextBlock Classes="settings-title" Text="{DynamicResource S.ffa0a402}" />
                             <TextBlock Classes="settings-desc" Text="{DynamicResource S.d3f55af5}" HorizontalAlignment="Left" MaxWidth="650" />
                             </StackPanel>
-                            <ToggleSwitch Grid.Column="1" Classes="setting" IsChecked="{Binding MemoryEnabled, Mode=TwoWay}" VerticalAlignment="Center" />
+                            <ToggleSwitch Grid.Column="1" Classes="setting" IsChecked="{Binding MemoryEnabled, Mode=TwoWay}" IsEnabled="{Binding CanWriteCore}" VerticalAlignment="Center" AutomationProperties.AutomationId="Setting.MemoryEnabled" />
                             </Grid>
                             <Grid ColumnDefinitions="*,Auto" Margin="16,12,16,11">
                             <StackPanel Spacing="3" VerticalAlignment="Center">
-                            <TextBlock Classes="settings-title" Text="{DynamicResource S.d86d4d5c}" />
+                            <controls:HighlightTextBlock Classes="settings-title" Text="{DynamicResource S.d86d4d5c}" />
                             <TextBlock Classes="settings-desc" Text="{DynamicResource S.a35df9be}" HorizontalAlignment="Left" MaxWidth="650" />
                             </StackPanel>
-                            <Button Grid.Column="1" Classes="danger" Content="{DynamicResource S.2f9daa82}" Click="OnDeleteAllMemoriesClicked" />
+                            <Button Grid.Column="1" Classes="danger" Content="{DynamicResource S.2f9daa82}" Click="OnDeleteAllMemoriesClicked" IsEnabled="{Binding CanWriteCore}" />
                             </Grid>
                             </StackPanel>
                             </Border>
                             </StackPanel>
                             <StackPanel Spacing="0">
-                            <TextBlock Classes="settings-heading" Text="{DynamicResource S.d63307a8}" />
+                            <controls:HighlightTextBlock Classes="settings-heading" Text="{DynamicResource S.d63307a8}" />
                             <Border Classes="settings-card" Margin="0,17,0,0">
                             <StackPanel>
                             <Grid ColumnDefinitions="*,Auto" Margin="16,12,16,11">
                             <StackPanel Spacing="3" VerticalAlignment="Center">
-                            <TextBlock Classes="settings-title" Text="{DynamicResource S.d63307a8}" />
+                            <controls:HighlightTextBlock Classes="settings-title" Text="{DynamicResource S.d63307a8}" />
                             </StackPanel>
-                            <ComboBox Grid.Column="1" Classes="settings-select" VerticalAlignment="Center" SelectedIndex="{Binding PersonalStyleIndex, Mode=TwoWay}">
+                            <ComboBox Grid.Column="1" Classes="settings-select" VerticalAlignment="Center" SelectedIndex="{Binding PersonalStyleIndex, Mode=TwoWay}" IsEnabled="{Binding CanWriteCore}" AutomationProperties.AutomationId="Setting.PersonalStyleIndex">
                             <ComboBoxItem Content="{DynamicResource S.844b8cc8}" />
                             <ComboBoxItem Content="{DynamicResource S.d37bab70}" />
                             <ComboBoxItem Content="{DynamicResource S.349b21c0}" />
@@ -781,9 +775,9 @@
                             <Border Classes="settings-divider" />
                             <Grid ColumnDefinitions="*,Auto" Margin="16,12,16,11">
                             <StackPanel Spacing="3" VerticalAlignment="Center">
-                            <TextBlock Classes="settings-title" Text="{DynamicResource S.c191d033}" />
+                            <controls:HighlightTextBlock Classes="settings-title" Text="{DynamicResource S.c191d033}" />
                             </StackPanel>
-                            <ComboBox Grid.Column="1" Classes="settings-select" VerticalAlignment="Center" SelectedIndex="{Binding WarmthIndex, Mode=TwoWay}">
+                            <ComboBox Grid.Column="1" Classes="settings-select" VerticalAlignment="Center" SelectedIndex="{Binding WarmthIndex, Mode=TwoWay}" IsEnabled="{Binding CanWriteCore}" AutomationProperties.AutomationId="Setting.WarmthIndex">
                             <ComboBoxItem Content="{DynamicResource S.844b8cc8}" />
                             <ComboBoxItem Content="{DynamicResource S.aa9e366f}" />
                             <ComboBoxItem Content="{DynamicResource S.b1c27820}" />
@@ -792,9 +786,9 @@
                             <Border Classes="settings-divider" />
                             <Grid ColumnDefinitions="*,Auto" Margin="16,12,16,11">
                             <StackPanel Spacing="3" VerticalAlignment="Center">
-                            <TextBlock Classes="settings-title" Text="{DynamicResource S.4f31cc18}" />
+                            <controls:HighlightTextBlock Classes="settings-title" Text="{DynamicResource S.4f31cc18}" />
                             </StackPanel>
-                            <ComboBox Grid.Column="1" Classes="settings-select" VerticalAlignment="Center" SelectedIndex="{Binding EnthusiasmIndex, Mode=TwoWay}">
+                            <ComboBox Grid.Column="1" Classes="settings-select" VerticalAlignment="Center" SelectedIndex="{Binding EnthusiasmIndex, Mode=TwoWay}" IsEnabled="{Binding CanWriteCore}" AutomationProperties.AutomationId="Setting.EnthusiasmIndex">
                             <ComboBoxItem Content="{DynamicResource S.844b8cc8}" />
                             <ComboBoxItem Content="{DynamicResource S.aa9e366f}" />
                             <ComboBoxItem Content="{DynamicResource S.b1c27820}" />
@@ -803,9 +797,9 @@
                             <Border Classes="settings-divider" />
                             <Grid ColumnDefinitions="*,Auto" Margin="16,12,16,11">
                             <StackPanel Spacing="3" VerticalAlignment="Center">
-                            <TextBlock Classes="settings-title" Text="{DynamicResource S.4186bf69}" />
+                            <controls:HighlightTextBlock Classes="settings-title" Text="{DynamicResource S.4186bf69}" />
                             </StackPanel>
-                            <ComboBox Grid.Column="1" Classes="settings-select" VerticalAlignment="Center" SelectedIndex="{Binding EmojiIndex, Mode=TwoWay}">
+                            <ComboBox Grid.Column="1" Classes="settings-select" VerticalAlignment="Center" SelectedIndex="{Binding EmojiIndex, Mode=TwoWay}" IsEnabled="{Binding CanWriteCore}" AutomationProperties.AutomationId="Setting.EmojiIndex">
                             <ComboBoxItem Content="{DynamicResource S.844b8cc8}" />
                             <ComboBoxItem Content="{DynamicResource S.185161ee}" />
                             <ComboBoxItem Content="{DynamicResource S.123321c4}" />
@@ -814,9 +808,9 @@
                             <Border Classes="settings-divider" />
                             <Grid ColumnDefinitions="*,Auto" Margin="16,12,16,11">
                             <StackPanel Spacing="3" VerticalAlignment="Center">
-                            <TextBlock Classes="settings-title" Text="{DynamicResource S.f46202db}" />
+                            <controls:HighlightTextBlock Classes="settings-title" Text="{DynamicResource S.f46202db}" />
                             </StackPanel>
-                            <ComboBox Grid.Column="1" Classes="settings-select" VerticalAlignment="Center" SelectedIndex="{Binding VisualAnswersIndex, Mode=TwoWay}">
+                            <ComboBox Grid.Column="1" Classes="settings-select" VerticalAlignment="Center" SelectedIndex="{Binding VisualAnswersIndex, Mode=TwoWay}" IsEnabled="{Binding CanWriteCore}" AutomationProperties.AutomationId="Setting.VisualAnswersIndex">
                             <ComboBoxItem Content="{DynamicResource S.844b8cc8}" />
                             <ComboBoxItem Content="{DynamicResource S.3fd47edc}" />
                             <ComboBoxItem Content="{DynamicResource S.8da97ddd}" />
@@ -825,9 +819,9 @@
                             <Border Classes="settings-divider" />
                             <Grid ColumnDefinitions="*,Auto" Margin="16,12,16,11">
                             <StackPanel Spacing="3" VerticalAlignment="Center">
-                            <TextBlock Classes="settings-title" Text="{DynamicResource S.6fbb8dd8}" />
+                            <controls:HighlightTextBlock Classes="settings-title" Text="{DynamicResource S.6fbb8dd8}" />
                             </StackPanel>
-                            <ComboBox Grid.Column="1" Classes="settings-select" VerticalAlignment="Center" SelectedIndex="{Binding HeadingStyleIndex, Mode=TwoWay}">
+                            <ComboBox Grid.Column="1" Classes="settings-select" VerticalAlignment="Center" SelectedIndex="{Binding HeadingStyleIndex, Mode=TwoWay}" IsEnabled="{Binding CanWriteCore}" AutomationProperties.AutomationId="Setting.HeadingStyleIndex">
                             <ComboBoxItem Content="{DynamicResource S.844b8cc8}" />
                             <ComboBoxItem Content="{DynamicResource S.aa55960e}" />
                             <ComboBoxItem Content="{DynamicResource S.ca3634c7}" />
@@ -837,12 +831,12 @@
                             </Border>
                             </StackPanel>
                             <StackPanel Spacing="0">
-                            <TextBlock Classes="settings-heading" Text="{DynamicResource S.d4991789}" />
+                            <controls:HighlightTextBlock Classes="settings-heading" Text="{DynamicResource S.d4991789}" />
                             <Border Classes="settings-card" Margin="0,17,0,0">
                             <StackPanel>
                             <Grid ColumnDefinitions="*,Auto" Margin="16,12,16,11">
                             <StackPanel Spacing="3" VerticalAlignment="Center">
-                            <TextBlock Classes="settings-title" Text="AGENTS.md" />
+                            <controls:HighlightTextBlock Classes="settings-title" Text="AGENTS.md" />
                             <TextBlock Classes="settings-desc" Text="{DynamicResource S.c20560ad}" HorizontalAlignment="Left" MaxWidth="650" />
                             </StackPanel>
                             <Button Grid.Column="1" Classes="subtle" Width="26" Height="26" Padding="0" HorizontalContentAlignment="Center" VerticalContentAlignment="Center" Click="OnEditAgentsClicked" ToolTip.Tip="{DynamicResource S.550575d3}">
@@ -858,10 +852,10 @@
                             </Border>
                             </StackPanel>
                             </StackPanel>
-                            <StackPanel IsVisible="{Binding IsSettingsMemory}" Spacing="50" Classes="settings-pane">
+                            <StackPanel IsVisible="{Binding IsSettingsMemory}" Tag="Memory" Spacing="50" Classes="settings-pane">
                             <StackPanel Spacing="0">
                             <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,6">
-                            <TextBlock Classes="settings-heading" Text="{DynamicResource S.1c21bf72}" />
+                            <controls:HighlightTextBlock Classes="settings-heading" Text="{DynamicResource S.1c21bf72}" />
                             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
                             <Button Classes="segment" Classes.active="{Binding IsMemoryScopeUser}" Click="OnMemoryScopeUserClicked" Content="{DynamicResource S.0d0e1a86}" />
                             <Button Classes="segment" Classes.active="{Binding IsMemoryScopeWorkspace}" Click="OnMemoryScopeWorkspaceClicked" Content="{DynamicResource S.37979829}" />
@@ -896,7 +890,7 @@
                             </Border>
                             </StackPanel>
                             <StackPanel Spacing="0">
-                            <TextBlock Classes="settings-heading" Text="{DynamicResource S.2d8c7359}" />
+                            <controls:HighlightTextBlock Classes="settings-heading" Text="{DynamicResource S.2d8c7359}" />
                             <Border Classes="settings-card" Margin="0,17,0,0">
                             <StackPanel Spacing="10" Margin="16,12,16,11">
                             <TextBox Classes="settings-input" Text="{Binding MemoryName, Mode=TwoWay}" PlaceholderText="{DynamicResource S.85e5ec26}" />
@@ -904,14 +898,14 @@
                                      AcceptsReturn="True" Height="170" TextWrapping="Wrap"
                                      PlaceholderText="{DynamicResource S.a1e87f0e}" />
                             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
-                            <Button Classes="danger" Content="{DynamicResource S.81385c38}" Click="OnDeleteMemoryClicked" />
+                            <Button Classes="danger" Content="{DynamicResource S.81385c38}" Click="OnDeleteMemoryClicked" IsEnabled="{Binding CanWriteCore}" />
                             <Button Classes="primary" Content="{DynamicResource S.a3030bf8}" Click="OnSaveMemoryClicked" IsEnabled="{Binding CanSaveMemory}" />
                             </StackPanel>
                             </StackPanel>
                             </Border>
                             </StackPanel>
                             </StackPanel>
-                            <StackPanel IsVisible="{Binding IsSettingsShortcuts}" Spacing="50" Classes="settings-pane">
+                            <StackPanel IsVisible="{Binding IsSettingsShortcuts}" Tag="Shortcuts" Spacing="50" Classes="settings-pane">
                             <Border Classes="search-field" Margin="0,6,0,0">
                             <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
                             <Path Width="13" Height="13" Data="{DynamicResource SearchIcon}" Stretch="Uniform" Stroke="{DynamicResource TextTertiary}" StrokeThickness="1.35" StrokeLineCap="Round" StrokeJoin="Round" VerticalAlignment="Center" />
@@ -919,12 +913,12 @@
                             </Grid>
                             </Border>
                             <StackPanel Spacing="0">
-                            <TextBlock Classes="settings-heading" Text="{DynamicResource S.40b5f61c}" />
+                            <controls:HighlightTextBlock Classes="settings-heading" Text="{DynamicResource S.40b5f61c}" />
                             <Border Classes="settings-card" Margin="0,17,0,0">
                             <StackPanel>
                             <Grid ColumnDefinitions="*,Auto" Margin="16,12,16,11">
                             <StackPanel Spacing="3" VerticalAlignment="Center">
-                            <TextBlock Classes="settings-title" Text="{DynamicResource S.40b5f61c}" />
+                            <controls:HighlightTextBlock Classes="settings-title" Text="{DynamicResource S.40b5f61c}" />
                             <TextBlock Classes="settings-desc" Text="{DynamicResource S.672c0fa9}" />
                             </StackPanel>
                             <ComboBox Grid.Column="1" Classes="settings-select" SelectedIndex="{Binding NumberShortcutsIndex, Mode=TwoWay}">
@@ -939,7 +933,7 @@
                             <StackPanel Margin="16,12,16,12" Spacing="6">
                             <Grid ColumnDefinitions="*,Auto">
                             <StackPanel Spacing="3">
-                            <TextBlock Text="{Binding ShortcutCaptureTitle}" Classes="settings-title" />
+                            <controls:HighlightTextBlock Text="{Binding ShortcutCaptureTitle}" Classes="settings-title" />
                             <TextBlock Text="{DynamicResource S.5e992fd1}" Classes="settings-desc" HorizontalAlignment="Left" MaxWidth="600" TextWrapping="Wrap" />
                             </StackPanel>
                             <Button Grid.Column="1" Classes="subtle" Content="{DynamicResource S.2cd0f3be}" Click="OnCancelShortcutCaptureClicked" VerticalAlignment="Top" />
@@ -948,7 +942,7 @@
                             </StackPanel>
                             </Border>
                             <StackPanel Spacing="0">
-                            <TextBlock Classes="settings-heading" Text="{DynamicResource S.5dc52ea7}" />
+                            <controls:HighlightTextBlock Classes="settings-heading" Text="{DynamicResource S.5dc52ea7}" />
                             <Border Classes="settings-card" Margin="0,17,0,0">
                             <StackPanel>
                             <ItemsControl ItemsSource="{Binding ShortcutRows}">
@@ -957,7 +951,7 @@
                             <StackPanel IsVisible="{Binding IsVisible}">
                             <Grid ColumnDefinitions="*,Auto,Auto,Auto" Margin="16,12,16,11" ColumnSpacing="10">
                             <StackPanel Spacing="3" VerticalAlignment="Center">
-                            <TextBlock Classes="settings-title" Text="{Binding Title}" />
+                            <controls:HighlightTextBlock Classes="settings-title" Text="{Binding Title}" />
                             <TextBlock Classes="settings-desc" Text="{Binding Description}" HorizontalAlignment="Left" MaxWidth="620" TextWrapping="Wrap" />
                             </StackPanel>
                             <Border Grid.Column="1" Background="#2A2A2D" CornerRadius="6" Padding="7,2" VerticalAlignment="Center" IsVisible="{Binding HasGesture}">

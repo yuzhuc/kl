@@ -15,6 +15,11 @@ sessions and automations that run as throwaway Core sessions. The GUI settings
 page shows Core runtime information read-only; provider, model and API keys are
 configured in `~/.kl/config.toml`, `~/.kl/providers/` and `~/.kl/credentials/`.
 
+The right-hand Codex-style panel is a mixed browser/terminal panel. Browser
+tabs use the Microsoft Edge WebView2 Runtime (preinstalled on Windows 11) and
+keep their profile under `~/.kl/gui/webview2`, separate from the user's Edge
+profile; terminal tabs keep the existing local ConPTY lifecycle.
+
 GUI state (workspaces, layout, automations, per-model reasoning effort) lives
 under `~/.kl/gui`; KL sessions and events are owned by Core under
 `~/.kl/sessions`. The GUI binary looks for `kl-core` next to itself, in

@@ -32,7 +32,8 @@ public sealed class TerminalSettingsTests
         Assert.True(reloaded.IsTerminalRight);
         Assert.False(reloaded.IsTerminalBottom);
         Assert.False(reloaded.ShowTerminalPanelControl);
-        Assert.True(reloaded.IsTerminalPanelOpen);
+        Assert.False(reloaded.IsTerminalPanelOpen);
+        Assert.Empty(reloaded.RightPanelTabs);
         Assert.Equal(340, reloaded.TerminalPanelSize);
     }
 

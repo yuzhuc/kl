@@ -1,5 +1,9 @@
+﻿using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Input;
 using Avalonia.LogicalTree;
+using Avalonia.VisualTree;
 using Avalonia.Threading;
 using Kl.Gui.Tests;
 using Kl.Gui.ViewModels;
@@ -74,6 +78,124 @@ public sealed class MainWindowHeadlessTests
     });
 
     [Fact]
+    public void SettingsSearchJumpsToPaneWithMatch() => _avalonia.Run(() =>
+    {
+        using var temp = new TempDirectory();
+        var store = temp.CreateStore();
+        TestData.Seed(store, temp.Path);
+        var vm = TestData.CreateViewModel(temp, store, new FakeCoreSessionService());
+        var window = new MainWindow(vm);
+        window.Show();
+        Dispatcher.UIThread.RunJobs();
+        vm.OpenSettings(SettingsPane.General);
+        Dispatcher.UIThread.RunJobs();
+
+        var auditPane = window.GetLogicalDescendants().OfType<StackPanel>()
+            .Single(panel => panel.Classes.Contains("settings-pane") && Equals(panel.Tag, "Audit"));
+        var probe = new Kl.Gui.Controls.HighlightTextBlock { Text = "mock-settings-hit" };
+        auditPane.Children.Add(new Border { Child = probe });
+
+        var search = window.FindControl<TextBox>("SettingsSearchBox")!;
+        search.Text = "mock-settings-hit";
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.Equal(SettingsPane.Audit, vm.ActiveSettingsPane);
+        Assert.False(window.FindControl<TextBlock>("SettingsNoMatch")!.IsVisible);
+        Assert.Equal("mock-settings-hit", probe.HighlightQuery);
+        Assert.NotNull(probe.Inlines);
+
+        // Class styles must reach the derived control, or labels lose their typography.
+        var heading = window.GetLogicalDescendants().OfType<Kl.Gui.Controls.HighlightTextBlock>()
+            .First(block => block.Classes.Contains("settings-heading"));
+        Assert.Equal(16, heading.FontSize);
+        var title = window.GetLogicalDescendants().OfType<Kl.Gui.Controls.HighlightTextBlock>()
+            .First(block => block.Classes.Contains("settings-title"));
+        Assert.Equal(13, title.FontSize);
+
+        window.Close();
+        Dispatcher.UIThread.RunJobs();
+    });
+
+    [Fact]
+    public void LanguageSelectIsInGeneralPane() => _avalonia.Run(() =>
+    {
+        using var temp = new TempDirectory();
+        var store = temp.CreateStore();
+        TestData.Seed(store, temp.Path);
+        var vm = TestData.CreateViewModel(temp, store, new FakeCoreSessionService());
+        var window = new MainWindow(vm);
+        window.Show();
+        Dispatcher.UIThread.RunJobs();
+        vm.OpenSettings(SettingsPane.General);
+        Dispatcher.UIThread.RunJobs();
+
+        var select = window.GetVisualDescendants().OfType<ComboBox>()
+            .Single(control => control.Name == "LanguageSelect");
+        Assert.True(select.IsEffectivelyVisible);
+        var generalPane = window.GetVisualDescendants().OfType<StackPanel>()
+            .Single(panel => panel.Classes.Contains("settings-pane") && Equals(panel.Tag, "General"));
+        Assert.Contains(select, generalPane.GetVisualDescendants().OfType<ComboBox>());
+
+        window.Close();
+        Dispatcher.UIThread.RunJobs();
+    });
+
+    [Fact]
+    public void SettingsSearchFindsLanguage() => _avalonia.Run(() =>
+    {
+        using var temp = new TempDirectory();
+        var store = temp.CreateStore();
+        TestData.Seed(store, temp.Path);
+        var vm = TestData.CreateViewModel(temp, store, new FakeCoreSessionService());
+        var window = new MainWindow(vm);
+        window.Show();
+        Dispatcher.UIThread.RunJobs();
+        vm.OpenSettings(SettingsPane.General);
+        Dispatcher.UIThread.RunJobs();
+
+        var search = window.FindControl<TextBox>("SettingsSearchBox")!;
+        search.Text = "语言";
+        Dispatcher.UIThread.RunJobs();
+        window.UpdateLayout();
+
+        var select = window.GetVisualDescendants().OfType<ComboBox>()
+            .Single(control => control.Name == "LanguageSelect");
+        Assert.True(select.IsEffectivelyVisible);
+        Assert.False(window.FindControl<TextBlock>("SettingsNoMatch")!.IsVisible);
+
+        window.Close();
+        Dispatcher.UIThread.RunJobs();
+    });
+
+    [Fact]
+    public void LanguageChangeClearsSearchQuery() => _avalonia.Run(() =>
+    {
+        using var temp = new TempDirectory();
+        var store = temp.CreateStore();
+        TestData.Seed(store, temp.Path);
+        var vm = TestData.CreateViewModel(temp, store, new FakeCoreSessionService());
+        var window = new MainWindow(vm);
+        window.Show();
+        Dispatcher.UIThread.RunJobs();
+        vm.OpenSettings(SettingsPane.General);
+        Dispatcher.UIThread.RunJobs();
+
+        var search = window.FindControl<TextBox>("SettingsSearchBox")!;
+        search.Text = "语言";
+        Dispatcher.UIThread.RunJobs();
+
+        vm.LanguageIndex = 2;
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.Equal(string.Empty, search.Text);
+        Assert.False(window.FindControl<TextBlock>("SettingsNoMatch")!.IsVisible);
+
+        vm.LanguageIndex = 0;
+        window.Close();
+        Dispatcher.UIThread.RunJobs();
+    });
+
+    [Fact]
     public void LanguageSwitchUpdatesXamlAndCachedLabels() => _avalonia.Run(() =>
     {
         using var temp = new TempDirectory();
@@ -119,4 +241,55 @@ public sealed class MainWindowHeadlessTests
         window.Close();
         Dispatcher.UIThread.RunJobs();
     });
+
+    [Fact]
+    public void SettingsRendersAsAPage() => _avalonia.Run(() =>
+    {
+        using var temp = new TempDirectory();
+        var store = temp.CreateStore();
+        TestData.Seed(store, temp.Path);
+        var vm = TestData.CreateViewModel(temp, store, new FakeCoreSessionService());
+        var window = new MainWindow(vm);
+        window.Show();
+        Dispatcher.UIThread.RunJobs();
+        vm.OpenSettings(SettingsPane.General);
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.True(vm.IsSettingsPage);
+        Assert.False(window.FindControl<Grid>("ContentHost")!.IsEnabled);
+        Assert.False(window.FindControl<Border>("SidebarPanelBorder")!.IsEnabled);
+        // The page starts after the rail, so the rail stays visible and usable.
+        Assert.Equal(new Thickness(52, 0, 0, 0), window.FindControl<Grid>("SettingsHost")!.Margin);
+        Assert.Contains("active", window.FindControl<Button>("SettingsRailButton")!.Classes);
+
+        window.Close();
+        Dispatcher.UIThread.RunJobs();
+    });
+
+    [Fact]
+    public void EscapeClosesSettingsPageAndRestoresPreviousPage() => _avalonia.Run(() =>
+    {
+        using var temp = new TempDirectory();
+        var store = temp.CreateStore();
+        TestData.Seed(store, temp.Path);
+        var vm = TestData.CreateViewModel(temp, store, new FakeCoreSessionService());
+        var window = new MainWindow(vm);
+        window.Show();
+        Dispatcher.UIThread.RunJobs();
+        vm.Navigate(AppSection.Library);
+        vm.OpenSettings(SettingsPane.General);
+        Dispatcher.UIThread.RunJobs();
+
+        window.KeyPressQwerty(PhysicalKey.Escape, RawInputModifiers.None);
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.False(vm.IsSettingsOpen);
+        Assert.False(vm.IsSettingsPage);
+        Assert.True(vm.IsLibraryPage);
+        Assert.True(window.FindControl<Grid>("ContentHost")!.IsEnabled);
+
+        window.Close();
+        Dispatcher.UIThread.RunJobs();
+    });
+
 }

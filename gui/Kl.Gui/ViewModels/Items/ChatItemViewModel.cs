@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.Text.Json;
 using Kl.Gui.Models;
 using Avalonia;
@@ -24,6 +24,12 @@ public sealed class ChatItemViewModel : ObservableObject
     private bool _isJumpHighlighted;
     private bool _isExpanded;
     private long? _seq;
+    private string? _approvalId;
+    private bool _isApprovalPending;
+    private string _approvalAction = string.Empty;
+    private string _approvalResource = string.Empty;
+    private string _approvalReason = string.Empty;
+    private string _approvalArgs = string.Empty;
 
     private ChatItemViewModel(
         ChatItemKind kind,
@@ -267,6 +273,64 @@ public sealed class ChatItemViewModel : ObservableObject
     }
 
     public bool ShowExpanded => IsActivity && IsExpanded;
+
+    /// <summary>Inline approval shown under the tool row until Core resolves it.</summary>
+    public string? ApprovalId => _approvalId;
+
+    public bool IsApprovalPending
+    {
+        get => _isApprovalPending;
+        private set => SetProperty(ref _isApprovalPending, value);
+    }
+
+    public string ApprovalAction
+    {
+        get => _approvalAction;
+        private set => SetProperty(ref _approvalAction, value);
+    }
+
+    public string ApprovalResource
+    {
+        get => _approvalResource;
+        private set => SetProperty(ref _approvalResource, value);
+    }
+
+    public string ApprovalReason
+    {
+        get => _approvalReason;
+        private set => SetProperty(ref _approvalReason, value);
+    }
+
+    public string ApprovalArgs
+    {
+        get => _approvalArgs;
+        private set
+        {
+            if (SetProperty(ref _approvalArgs, value))
+            {
+                OnPropertyChanged(nameof(HasApprovalArgs));
+            }
+        }
+    }
+
+    public bool HasApprovalArgs => !string.IsNullOrWhiteSpace(_approvalArgs);
+
+    public void BeginApproval(string approvalId, string action, string resource, string reason, string args)
+    {
+        _approvalId = approvalId;
+        ApprovalAction = action;
+        ApprovalResource = resource;
+        ApprovalReason = reason;
+        ApprovalArgs = args;
+        IsExpanded = true;
+        IsApprovalPending = true;
+    }
+
+    public void ResolveApproval()
+    {
+        _approvalId = null;
+        IsApprovalPending = false;
+    }
 
     public string CollapsedText
     {

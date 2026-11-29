@@ -30,6 +30,39 @@ public partial class MainWindow : Window
 
     // ---- Codex-style interactive ruler: content-generated ticks, hover previews, click jumps ----
 
+    private int _rulerKeyboardIndex = -1;
+
+    private void OnRulerKeyDown(object? sender, KeyEventArgs eventArgs)
+    {
+        if (_rulerTickTargets.Count == 0)
+        {
+            return;
+        }
+
+        if (eventArgs.Key is Key.Up or Key.Left or Key.Down or Key.Right)
+        {
+            _rulerKeyboardIndex = eventArgs.Key is Key.Up or Key.Left
+                ? Math.Max(0, _rulerKeyboardIndex - 1)
+                : Math.Min(_rulerTickTargets.Count - 1, _rulerKeyboardIndex + 1);
+            UpdateRulerPreview(_rulerTickYs[_rulerKeyboardIndex], _rulerKeyboardIndex);
+            eventArgs.Handled = true;
+        }
+        else if (eventArgs.Key is Key.Enter or Key.Space)
+        {
+            if (_rulerKeyboardIndex >= 0)
+            {
+                JumpToRulerTick(_rulerKeyboardIndex);
+                HideRulerPreview();
+            }
+            eventArgs.Handled = true;
+        }
+        else if (eventArgs.Key is Key.Escape)
+        {
+            HideRulerPreview();
+            eventArgs.Handled = true;
+        }
+    }
+
     private void OnRulerPointerMoved(object? sender, PointerEventArgs eventArgs)
     {
         var position = eventArgs.GetPosition(RulerTicksPanel);
@@ -58,11 +91,21 @@ public partial class MainWindow : Window
             return;
         }
 
+        JumpToRulerTick(index);
+        HideRulerPreview();
+    }
+
+    internal void JumpToRulerTick(int index)
+    {
+        if (index < 0 || index >= _rulerTickTargets.Count)
+        {
+            return;
+        }
+
         var extent = TranscriptScroller.Extent.Height;
         var viewport = TranscriptScroller.Viewport.Height;
         var target = Math.Clamp(_rulerTickTargets[index].Top - 12, 0, Math.Max(0, extent - viewport));
         TranscriptScroller.Offset = new Vector(0, target);
-        HideRulerPreview();
     }
 
     private void UpdateRulerPreview(double pointerY, int index)
@@ -153,6 +196,7 @@ public partial class MainWindow : Window
         _rulerTicks.Clear();
         _rulerTickYs.Clear();
         _rulerTickTargets.Clear();
+        _rulerKeyboardIndex = -1;
         _rulerWaveIndex = -1;
         _selectedRulerTickIndex = -1;
         _currentRulerTickIndex = -1;
@@ -162,28 +206,34 @@ public partial class MainWindow : Window
             return;
         }
 
+        // The transcript is intentionally non-virtualized for stable streaming;
+        // unmeasured items still use average-height estimates until realized.
+        // shortcut: estimated tops can drift, switch to an extent cache if exact
+        // mapping becomes required.
+        foreach (var container in TranscriptItems.GetRealizedContainers())
+        {
+            var index = TranscriptItems.IndexFromContainer(container);
+            if (index >= 0 && container.Bounds.Height > 0)
+            {
+                _itemHeights[index] = container.Bounds.Height;
+            }
+        }
+        if (_itemHeights.Count > 0)
+        {
+            _averageItemHeight = _itemHeights.Values.Average();
+        }
+
         var turns = new List<(ChatItemViewModel Item, double Top)>();
+        var top = 0d;
         for (var index = 0; index < _viewModel.Messages.Count; index++)
         {
             var item = _viewModel.Messages[index];
-            if (!item.IsUser)
+            if (item.IsUser)
             {
-                continue;
+                turns.Add((item, top));
             }
 
-            var container = TranscriptItems.ContainerFromIndex(index);
-            if (container is null)
-            {
-                continue;
-            }
-
-            var point = container.TranslatePoint(new Point(0, 0), TranscriptScroller);
-            if (point is null)
-            {
-                continue;
-            }
-
-            turns.Add((item, TranscriptScroller.Offset.Y + point.Value.Y));
+            top += _itemHeights.TryGetValue(index, out var measured) ? measured : _averageItemHeight;
         }
 
         if (turns.Count == 0)
@@ -200,6 +250,10 @@ public partial class MainWindow : Window
         {
             var y = startY + (index * pitch);
             var tick = CreateRulerTick();
+            if (_viewModel.ReduceMotion)
+            {
+                tick.ClearValue(Animatable.TransitionsProperty);
+            }
             Canvas.SetTop(tick, y - 1);
             Canvas.SetLeft(tick, 0);
             RulerTicksPanel.Children.Add(tick);
@@ -213,7 +267,7 @@ public partial class MainWindow : Window
         UpdateCurrentRulerTick();
     }
 
-    private static Border CreateRulerTick()
+    private Border CreateRulerTick()
     {
         var tick = new Border
         {
@@ -223,20 +277,23 @@ public partial class MainWindow : Window
             HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Left,
             RenderTransformOrigin = new RelativePoint(0, 0.5, RelativeUnit.Relative)
         };
-        tick.Transitions = new Transitions
+        if (!_viewModel.ReduceMotion)
         {
-            new TransformOperationsTransition
+            tick.Transitions = new Transitions
             {
-                Property = RenderTransformProperty,
-                Duration = TimeSpan.FromMilliseconds(110),
-                Easing = new CubicEaseOut()
-            },
-            new BrushTransition
-            {
-                Property = BackgroundProperty,
-                Duration = TimeSpan.FromMilliseconds(120)
-            }
-        };
+                new TransformOperationsTransition
+                {
+                    Property = RenderTransformProperty,
+                    Duration = TimeSpan.FromMilliseconds(110),
+                    Easing = new CubicEaseOut()
+                },
+                new BrushTransition
+                {
+                    Property = BackgroundProperty,
+                    Duration = TimeSpan.FromMilliseconds(120)
+                }
+            };
+        }
         return tick;
     }
 

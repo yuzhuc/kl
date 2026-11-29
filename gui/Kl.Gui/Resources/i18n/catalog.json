@@ -95,6 +95,10 @@
     "zh": "打开 config.toml ↗",
     "en": "Open config.toml ↗"
   },
+  "S.077a6d37": {
+    "zh": "已删除",
+    "en": "Deleted"
+  },
   "S.078838da": {
     "zh": "字体",
     "en": "Font"
@@ -343,6 +347,10 @@
     "zh": "正在从 /models 获取模型…",
     "en": "Fetching models from /models…"
   },
+  "S.156ed6ef": {
+    "zh": "内置浏览器初始化失败：{0}",
+    "en": "Built-in browser failed to start: {0}"
+  },
   "S.15dec507": {
     "zh": "个人",
     "en": "Personal"
@@ -547,6 +555,10 @@
     "zh": "内容字体",
     "en": "Content font"
   },
+  "S.209d4faf": {
+    "zh": "设置已在本机保存，但审批模式未能同步到 KL Core：{0}",
+    "en": "Settings saved locally, but the approval mode could not be synced to KL Core: {0}"
+  },
   "S.20cd211f": {
     "zh": "和 kl 一起工作",
     "en": "Work with kl"
@@ -710,6 +722,10 @@
   "S.2c4149be": {
     "zh": "打开此页时读取当前项目的 Git 状态。",
     "en": "Reads the current project's Git status when this page opens."
+  },
+  "S.2c90632d": {
+    "zh": "无法启动内置浏览器：未找到 Microsoft Edge WebView2 运行时。",
+    "en": "Couldn't start the built-in browser: Microsoft Edge WebView2 Runtime is missing."
   },
   "S.2cbc6d61": {
     "zh": "导出会话失败：{0}",
@@ -1147,6 +1163,10 @@
     "zh": "已创建工作树 {0}（分支 {1}）。",
     "en": "Created worktree {0} (branch {1})."
   },
+  "S.4927a53b": {
+    "zh": "加载中…",
+    "en": "Loading…"
+  },
   "S.49504fdf": {
     "zh": "搜索快捷键",
     "en": "Search shortcuts"
@@ -1254,6 +1274,10 @@
   "S.519648d3": {
     "zh": "工作区干净",
     "en": "Working tree clean"
+  },
+  "S.51b72143": {
+    "zh": "本地终端",
+    "en": "local terminal"
   },
   "S.522e55a5": {
     "zh": "无法复制代码块：{0}",
@@ -1510,6 +1534,10 @@
   "S.5f2e2920": {
     "zh": "获取模型列表失败：{0}",
     "en": "Could not fetch models: {0}"
+  },
+  "S.5f36cf1b": {
+    "zh": "打开 {0}",
+    "en": "Open {0}"
   },
   "S.5f64610f": {
     "zh": "重命名会话",
@@ -1887,6 +1915,10 @@
     "zh": "项目指令会附加到 {0} 的每次请求中，保存后下一个回合生效。",
     "en": "Project instructions are added to every request for {0} and apply from the next turn after saving."
   },
+  "S.766957e8": {
+    "zh": "无法加载页面。",
+    "en": "Couldn't load the page."
+  },
   "S.769c4f86": {
     "zh": "保存信息",
     "en": "Save"
@@ -2058,6 +2090,10 @@
   "S.81ac24ca": {
     "zh": "远程 KL Core：Git、worktree、导入和插件导入只会在本机执行，已禁用；请在 Core 所在机器上操作。",
     "en": "Remote KL Core: Git, worktrees, imports and plugin imports run only on this machine and are disabled here; use the machine running Core."
+  },
+  "S.81ce4f7c": {
+    "zh": "在系统浏览器打开",
+    "en": "Open in system browser"
   },
   "S.81fb42e5": {
     "zh": "正在测试 KL Core 连接…",
@@ -2259,6 +2295,10 @@
     "zh": "当前项目路径不可用。",
     "en": "The current project path is unavailable."
   },
+  "S.8c7f4de7": {
+    "zh": "终端按钮",
+    "en": "terminal button"
+  },
   "S.8c8762a4": {
     "zh": "无法定位这条回复对应的用户记录（可能已被压缩、来自 fork 或导入）。",
     "en": "Could not locate the user record for this reply (it may have been compacted, forked or imported)."
@@ -2403,10 +2443,6 @@
     "zh": "远程 KL Core",
     "en": "Remote KL Core"
   },
-  "S.97617a49": {
-    "zh": "启动时重新打开上次退出时所在的聊天",
-    "en": "Reopen the last chat on startup"
-  },
   "S.978c4c44": {
     "zh": "代码字体大小",
     "en": "Code font size"
@@ -2506,6 +2542,10 @@
   "S.9b919de3": {
     "zh": "tls:// 地址需要服务器启动时打印的证书指纹。",
     "en": "tls:// addresses require the certificate fingerprint printed at server startup."
+  },
+  "S.9c5d3416": {
+    "zh": "新标签页",
+    "en": "New tab"
   },
   "S.9d223b2d": {
     "zh": "KL Core 执行所有模型调用；这里只保存默认选择和凭据。",
@@ -2926,6 +2966,10 @@
   "S.b5141d3d": {
     "zh": "是",
     "en": "Yes"
+  },
+  "S.b525fa11": {
+    "zh": "搜索“{0}”",
+    "en": "Search for “{0}”"
   },
   "S.b5588001": {
     "zh": "选择 KL 何时请求批准",
@@ -3383,6 +3427,10 @@
     "zh": "选择项目进入对话",
     "en": "Choose a project to start chatting"
   },
+  "S.cfb3350d": {
+    "zh": "对话标尺",
+    "en": "Conversation ruler"
+  },
   "S.d03438b7": {
     "zh": "未命名条目",
     "en": "Untitled item"
@@ -3671,9 +3719,9 @@
     "zh": "删除工作树",
     "en": "Delete worktree"
   },
-  "S.e02966b3": {
-    "zh": "恢复上次会话",
-    "en": "Restore last session"
+  "S.e1d40ade": {
+    "zh": "审批模式未能同步到 KL Core：{0}",
+    "en": "Failed to sync approval mode to KL Core: {0}"
   },
   "S.e1fa1bf0": {
     "zh": "正在计算…",
@@ -3819,6 +3867,10 @@
     "zh": "返回列表",
     "en": "Back to list"
   },
+  "S.ea303b9a": {
+    "zh": "切换侧边面板",
+    "en": "Toggle side panel"
+  },
   "S.ea58d1c4": {
     "zh": "沙盒设置",
     "en": "Sandbox settings"
@@ -3859,6 +3911,10 @@
     "zh": "无法更新开机启动：{0}",
     "en": "Could not update launch at login: {0}"
   },
+  "S.ed31fbb4": {
+    "zh": "操作",
+    "en": "Actions"
+  },
   "S.ed59c7c0": {
     "zh": "每 6 小时",
     "en": "Every 6 hours"
@@ -3898,6 +3954,10 @@
   "S.ef48458a": {
     "zh": "每 15 分钟",
     "en": "Every 15 minutes"
+  },
+  "S.ef763cd7": {
+    "zh": "已插入输入框",
+    "en": "Inserted into composer"
   },
   "S.ef765bc7": {
     "zh": "未命名自动化",
@@ -4114,6 +4174,10 @@
   "S.fcf8b4bf": {
     "zh": "打开文件夹",
     "en": "Open folder"
+  },
+  "S.fd630e0f": {
+    "zh": "搜索或输入网址、路径",
+    "en": "Search or enter a URL or path"
   },
   "S.feb95554": {
     "zh": "搜索会话",

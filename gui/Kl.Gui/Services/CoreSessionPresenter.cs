@@ -1,4 +1,4 @@
-using System.Collections.Concurrent;
+﻿using System.Collections.Concurrent;
 using System.Threading.Channels;
 using Kl.Client;
 
@@ -52,7 +52,8 @@ public sealed class CoreSessionPresenter : ISessionPresenter, ISessionApprovalDe
             ApprovalId: request.ApprovalId,
             Action: request.Action,
             Resource: request.Resource,
-            Reason: request.Reason));
+            Reason: request.Reason,
+            CallId: request.CallId));
 
         try
         {

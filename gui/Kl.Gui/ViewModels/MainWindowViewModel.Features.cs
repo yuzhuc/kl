@@ -1,4 +1,4 @@
-using System.Collections.ObjectModel;
+﻿using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Globalization;
 using System.Text.Json;
@@ -246,6 +246,10 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
     public async Task SaveMemoryAsync()
     {
+        if (!EnsureCanWriteCore())
+        {
+            return;
+        }
         var name = MemoryName.Trim();
         if (name.Length == 0)
         {
@@ -276,6 +280,10 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
     public async Task DeleteMemoryAsync()
     {
+        if (!EnsureCanWriteCore())
+        {
+            return;
+        }
         var name = MemoryName.Trim();
         if (name.Length == 0)
         {
@@ -312,6 +320,10 @@ public sealed partial class MainWindowViewModel : ObservableObject
     /// <summary>Deletes every entry in the given scope; used by 个性化 → 删除 KL 记忆.</summary>
     public async Task DeleteAllMemoriesAsync(string scope = "user")
     {
+        if (!EnsureCanWriteCore())
+        {
+            return;
+        }
         if (!TryMemorySession(out var sessionId))
         {
             SetMemoryStatus(Loc.T("先打开一个聊天会话，然后重试。"));

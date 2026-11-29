@@ -27,5 +27,5 @@ public sealed class NotificationItemViewModel
     public string Title => Session.Title;
     public string WorkspaceName => Session.Workspace.Name;
     public string RelativeLabel => Session.RelativeLabel;
-    public string Preview => Session.State.Messages.LastOrDefault()?.Text ?? string.Empty;
+    public string Preview => Session.Preview;
 }

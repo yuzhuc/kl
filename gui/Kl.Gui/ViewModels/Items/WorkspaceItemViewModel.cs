@@ -171,7 +171,7 @@ public sealed class WorkspaceItemViewModel : ObservableObject
 
     public bool ShowSessions => IsExpanded || IsSearchActive;
 
-    public void ApplySearch(string query)
+    public void ApplySearch(string query, HashSet<SessionItemViewModel>? matches)
     {
         var workspaceMatches = query.Length == 0
             || Name.Contains(query, StringComparison.CurrentCultureIgnoreCase)
@@ -179,7 +179,7 @@ public sealed class WorkspaceItemViewModel : ObservableObject
         IsSearchActive = query.Length > 0;
         foreach (var session in Sessions)
         {
-            session.IsVisible = workspaceMatches || session.Matches(query);
+            session.IsVisible = workspaceMatches || matches is null || matches.Contains(session);
         }
         IsVisible = workspaceMatches || Sessions.Any(session => session.IsVisible);
     }

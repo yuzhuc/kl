@@ -18,14 +18,18 @@ using Avalonia.Platform.Storage;
 using Avalonia.Styling;
 using Avalonia.Threading;
 using Kl.Client;
+using Kl.Gui.Controls;
 using Kl.Gui.Services;
 using Kl.Gui.ViewModels;
+using Kl.Gui.Views;
 using Loc = Kl.Gui.Services.Localization;
 
 namespace Kl.Gui;
 
 public partial class MainWindow : Window
 {
+    private string _settingsQuery = string.Empty;
+
     private void OnNavSettingsClicked(object? sender, RoutedEventArgs eventArgs)
     {
         CloseMoreMenu();
@@ -36,16 +40,8 @@ public partial class MainWindow : Window
             return;
         }
 
+        CaptureFocusReturn(ref _settingsFocusReturn);
         _viewModel.OpenSettings();
-    }
-
-    private void OnCloseSettingsClicked(object? sender, RoutedEventArgs eventArgs) =>
-        _viewModel.CloseSettings();
-
-    private void OnOpenModelSettingsClicked(object? sender, RoutedEventArgs eventArgs)
-    {
-        HideOwnerFlyout(sender);
-        _viewModel.OpenSettings(SettingsPane.Models);
     }
 
     private void OnWorkspacePickerClicked(object? sender, RoutedEventArgs eventArgs)
@@ -332,26 +328,168 @@ public partial class MainWindow : Window
         }
     }
 
-    private void OnTerminalPanelCloseClicked(object? sender, RoutedEventArgs eventArgs) =>
-        _viewModel.IsTerminalPanelOpen = false;
+    private readonly Dictionary<TerminalTabViewModel, TerminalView> _terminalViews = [];
+    private readonly Dictionary<TerminalTabViewModel, string> _terminalViewShells = [];
+    private readonly Dictionary<BrowserTabViewModel, BrowserTabView> _browserViews = [];
+
+    private TerminalView? ActiveTerminalView =>
+        _viewModel.ActiveTerminalTab is { } tab && _terminalViews.TryGetValue(tab, out var view)
+            ? view
+            : null;
+
+    private void OnRightPanelTabsChanged(object? sender, NotifyCollectionChangedEventArgs eventArgs) =>
+        SyncRightPanelViews();
 
     private void OnTerminalClearClicked(object? sender, RoutedEventArgs eventArgs) =>
-        TerminalView.Clear();
+        ActiveTerminalView?.Clear();
 
     private void OnTerminalCopyClicked(object? sender, RoutedEventArgs eventArgs) =>
-        TerminalView.CopySelectionOrAll();
+        ActiveTerminalView?.CopySelectionOrAll();
 
-    private void OnTerminalRestartClicked(object? sender, RoutedEventArgs eventArgs) =>
-        StartTerminal(forceRestart: true);
-
-    private void StartTerminal(bool forceRestart = false)
+    private void OnTerminalRestartClicked(object? sender, RoutedEventArgs eventArgs)
     {
-        if (!_viewModel.IsTerminalPanelOpen)
+        if (_viewModel.ActiveTerminalTab is { } tab)
+        {
+            SyncTerminalViews(tab);
+        }
+    }
+
+    private void OnNewPanelTabClicked(object? sender, RoutedEventArgs eventArgs) =>
+        _viewModel.OpenBrowserTab();
+
+    private void OnNewTerminalTabClicked(object? sender, RoutedEventArgs eventArgs) =>
+        _viewModel.OpenTerminalTab();
+
+    private void OnPanelTabClicked(object? sender, RoutedEventArgs eventArgs)
+    {
+        if (sender is Control { Tag: RightPanelTabViewModel tab })
+        {
+            _viewModel.ActivateRightPanelTab(tab);
+        }
+    }
+
+    private void OnPanelTabCloseClicked(object? sender, RoutedEventArgs eventArgs)
+    {
+        if (sender is Control { Tag: RightPanelTabViewModel tab })
+        {
+            eventArgs.Handled = true;
+            _viewModel.CloseRightPanelTab(tab);
+        }
+    }
+
+    private void OnTerminalShellClicked(object? sender, RoutedEventArgs eventArgs)
+    {
+        if (sender is not Control { Tag: string shell })
         {
             return;
         }
 
-        if (TerminalView.IsRunning && !forceRestart)
+        var shellChanged = _viewModel.ActiveTerminalTab?.Shell != shell;
+        var defaultMatched = _viewModel.TerminalShell == shell;
+        _viewModel.SetActiveTerminalShell(shell);
+        // A default-shell change restarts the view through TerminalShellIndex; same-default picks need this.
+        if (shellChanged && defaultMatched && _viewModel.IsTerminalPanelOpen)
+        {
+            SyncTerminalViews(_viewModel.ActiveTerminalTab);
+        }
+    }
+
+    private void OnToggleRightPanelClicked(object? sender, RoutedEventArgs eventArgs) =>
+        _viewModel.ToggleRightPanel();
+
+    private void SyncRightPanelViews(TerminalTabViewModel? restart = null)
+    {
+        SyncTerminalViews(restart);
+        SyncBrowserViews();
+        SyncBrowserSurface();
+    }
+
+    private void SyncTerminalViews(TerminalTabViewModel? restart = null)
+    {
+        var terminals = _viewModel.RightPanelTabs.OfType<TerminalTabViewModel>().ToList();
+        if (terminals.Count == 0)
+        {
+            DisposeTerminalViews();
+            return;
+        }
+
+        var live = new HashSet<TerminalTabViewModel>(terminals);
+        foreach (var pair in _terminalViews.Where(pair => !live.Contains(pair.Key)).ToList())
+        {
+            pair.Value.Dispose();
+            TerminalHost.Children.Remove(pair.Value);
+            _terminalViews.Remove(pair.Key);
+            _terminalViewShells.Remove(pair.Key);
+        }
+
+        foreach (var tab in terminals)
+        {
+            if (!_terminalViews.TryGetValue(tab, out var view))
+            {
+                view = new TerminalView();
+                _terminalViews[tab] = view;
+                _terminalViewShells[tab] = tab.Shell;
+                TerminalHost.Children.Add(view);
+                StartTerminalView(view, tab);
+            }
+            else if (ReferenceEquals(restart, tab) || _terminalViewShells[tab] != tab.Shell)
+            {
+                _terminalViewShells[tab] = tab.Shell;
+                StartTerminalView(view, tab, forceRestart: true);
+            }
+
+            view.IsVisible = ReferenceEquals(tab, _viewModel.ActiveTerminalTab);
+        }
+
+        if (_viewModel.IsTerminalPanelOpen && ActiveTerminalView is { } active)
+        {
+            Dispatcher.UIThread.Post(() => active.Focus(), DispatcherPriority.Background);
+        }
+    }
+
+    private void SyncBrowserViews()
+    {
+        var browsers = _viewModel.RightPanelTabs.OfType<BrowserTabViewModel>().ToList();
+        var live = new HashSet<BrowserTabViewModel>(browsers);
+        foreach (var pair in _browserViews.Where(pair => !live.Contains(pair.Key)).ToList())
+        {
+            pair.Value.Close();
+            BrowserHost.Children.Remove(pair.Value);
+            _browserViews.Remove(pair.Key);
+        }
+
+        foreach (var tab in browsers)
+        {
+            if (!_browserViews.TryGetValue(tab, out var view))
+            {
+                view = new BrowserTabView(tab, () => _viewModel.WorkspacePath, () => _viewModel.OpenTerminalTab());
+                _browserViews[tab] = view;
+                BrowserHost.Children.Add(view);
+            }
+
+            view.IsVisible = ReferenceEquals(tab, _viewModel.ActiveRightPanelTab);
+        }
+    }
+
+    /// <summary>WebView2 is a native child window, so it must hide under in-window overlays.</summary>
+    private void SyncBrowserSurface()
+    {
+        BrowserHost.IsVisible = _viewModel.IsTerminalPanelOpen
+            && _viewModel.IsChatPage
+            && _viewModel.IsBrowserTabActive
+            && !_viewModel.IsSearchPaletteOpen
+            && !_viewModel.IsModalDialogOpen
+            && !_viewModel.IsSettingsOpen;
+        foreach (var pair in _browserViews)
+        {
+            pair.Value.SetShown(BrowserHost.IsVisible
+                && ReferenceEquals(pair.Key, _viewModel.ActiveRightPanelTab));
+        }
+    }
+
+    private void StartTerminalView(TerminalView view, TerminalTabViewModel tab, bool forceRestart = false)
+    {
+        if (!forceRestart && view.IsRunning)
         {
             return;
         }
@@ -359,72 +497,380 @@ public partial class MainWindow : Window
         var cwd = Directory.Exists(_viewModel.WorkspacePath)
             ? _viewModel.WorkspacePath
             : Environment.CurrentDirectory;
-        TerminalView.Start(_viewModel.TerminalShell, cwd);
-        UpdateTerminalShellLabel();
+        view.Start(tab.Shell, cwd);
     }
 
-    private void UpdateTerminalShellLabel() =>
-        TerminalShellLabel.Text = _viewModel.TerminalShell switch
+    private void DisposeTerminalViews()
+    {
+        foreach (var view in _terminalViews.Values)
         {
-            "cmd" => Loc.T("命令提示符"),
-            "git-bash" => "Git Bash",
-            _ => "PowerShell"
-        };
+            view.Dispose();
+        }
 
-    private void ApplyTerminalPosition()
+        _terminalViews.Clear();
+        _terminalViewShells.Clear();
+        TerminalHost.Children.Clear();
+    }
+
+    internal void DisposeRightPanelViews()
+    {
+        CancelPanelAnimation();
+        DisposeTerminalViews();
+        foreach (var view in _browserViews.Values)
+        {
+            view.Close();
+        }
+
+        _browserViews.Clear();
+        BrowserHost.Children.Clear();
+    }
+
+    private void ApplyTerminalPosition(bool setExtent = true)
     {
         if (TerminalPanelBorder is null || TerminalSplitter is null)
         {
             return;
         }
 
+        CancelPanelAnimation();
+        SyncPanelVisibility();
         var size = _viewModel.TerminalPanelSize;
         if (_viewModel.IsTerminalRight)
         {
             Grid.SetRow(TerminalSplitter, 0);
+            Grid.SetRowSpan(TerminalSplitter, 5);
             Grid.SetColumn(TerminalSplitter, 1);
-            TerminalSplitter.Width = 6;
+            Grid.SetColumnSpan(TerminalSplitter, 1);
+            TerminalSplitter.Width = TerminalSplitterHitSize;
             TerminalSplitter.Height = double.NaN;
-            TerminalSplitter.Cursor = new Cursor(StandardCursorType.SizeWestEast);
+            TerminalSplitter.Margin = new Thickness(-2, 0, 0, 0);
             TerminalSplitterLine.Width = 1;
             TerminalSplitterLine.Height = double.NaN;
             TerminalSplitterLine.HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Center;
             TerminalSplitterLine.VerticalAlignment = Avalonia.Layout.VerticalAlignment.Stretch;
 
             Grid.SetRow(TerminalPanelBorder, 0);
+            Grid.SetRowSpan(TerminalPanelBorder, 5);
             Grid.SetColumn(TerminalPanelBorder, 2);
-            TerminalPanelBorder.Width = size;
-            TerminalPanelBorder.Height = double.NaN;
+            Grid.SetColumnSpan(TerminalPanelBorder, 1);
+            if (setExtent)
+            {
+                SetPanelExtent(_viewModel.IsTerminalPanelOpen ? size : 0);
+            }
             TerminalPanelBorder.BorderThickness = new Thickness(1, 0, 0, 0);
             return;
         }
 
-        Grid.SetRow(TerminalSplitter, 1);
+        Grid.SetRow(TerminalSplitter, 2);
+        Grid.SetRowSpan(TerminalSplitter, 1);
         Grid.SetColumn(TerminalSplitter, 0);
+        Grid.SetColumnSpan(TerminalSplitter, 1);
         TerminalSplitter.Width = double.NaN;
-        TerminalSplitter.Height = 6;
-        TerminalSplitter.Cursor = new Cursor(StandardCursorType.SizeNorthSouth);
+        TerminalSplitter.Height = TerminalSplitterHitSize;
+        TerminalSplitter.Margin = new Thickness(0, -2, 0, 0);
         TerminalSplitterLine.Width = double.NaN;
         TerminalSplitterLine.Height = 1;
         TerminalSplitterLine.HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch;
         TerminalSplitterLine.VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center;
 
-        Grid.SetRow(TerminalPanelBorder, 2);
+        Grid.SetRow(TerminalPanelBorder, 3);
+        Grid.SetRowSpan(TerminalPanelBorder, 1);
         Grid.SetColumn(TerminalPanelBorder, 0);
-        TerminalPanelBorder.Width = double.NaN;
-        TerminalPanelBorder.Height = size;
+        Grid.SetColumnSpan(TerminalPanelBorder, 1);
+        if (setExtent)
+        {
+            SetPanelExtent(_viewModel.IsTerminalPanelOpen ? size : 0);
+        }
         TerminalPanelBorder.BorderThickness = new Thickness(0, 1, 0, 0);
     }
 
-    private bool _terminalSplitterDragging;
+    private CancellationTokenSource? _panelAnimationCts;
+    private bool _rightPanePriority;
+    private double _paneBaseWidth;
+    private const double PanelAnimationDurationMilliseconds = 320;
+    private const double TerminalSplitterHitSize = 12;
+    private const double ChatPageEndMargin = 3;
+    // Codex's right-panel width module keeps max(320, workspace - 352), so the
+    // middle column always gets 352 whichever side is being dragged.
+    private const double ChatMinWidth = 352;
 
-    private void OnTerminalSplitterPressed(object? sender, PointerPressedEventArgs eventArgs)
+    private void SyncPanelVisibility()
     {
-        if (!eventArgs.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
+        // The divider stays at the edge even while closed, like the left sidebar,
+        // so a closed panel can be pulled back out.
+        TerminalSplitter.IsVisible = _viewModel.CanUseLocalTerminal;
+        TerminalPanelBorder.IsVisible = _viewModel.IsTerminalPanelOpen
+            || _panelAnimationCts is not null
+            || _terminalSplitterDragging
+            || ReadPanelExtent() > 0.5;
+    }
+
+    private double ReadPanelExtent()
+    {
+        var extent = _viewModel.IsTerminalRight
+            ? TerminalPanelBorder.Width
+            : TerminalPanelBorder.Height;
+        return double.IsNaN(extent) ? 0 : extent;
+    }
+
+    private void SetPanelExtent(double extent)
+    {
+        if (_viewModel.IsTerminalRight)
+        {
+            TerminalPanelBorder.Width = Math.Min(extent, AvailablePanelExtent());
+            TerminalPanelBorder.Height = double.NaN;
+            return;
+        }
+
+        TerminalPanelBorder.Width = double.NaN;
+        TerminalPanelBorder.Height = extent;
+    }
+
+    /// <summary>
+    /// Width the right panel may occupy: everything in the content area after the
+    /// sidebar, minus the chat page's end margin and the splitter. Like Codex, the
+    /// right pane shrinks instead of overflowing the window.
+    /// </summary>
+    private double AvailablePanelExtent()
+    {
+        if (!_viewModel.IsTerminalRight || ContentHost.Bounds.Width <= 0)
+        {
+            return MainWindowViewModel.TerminalPanelMaxSize;
+        }
+
+        return Math.Max(0, ContentHost.Bounds.Width - ChatPageEndMargin
+            - TerminalSplitterHitSize - ChatMinWidth);
+    }
+
+    private double CurrentSidebarWidth()
+    {
+        if (!_viewModel.IsSidebarVisible)
+        {
+            return 0;
+        }
+
+        var width = SidebarPanelBorder.Width;
+        return double.IsNaN(width)
+            ? Math.Clamp(_viewModel.SidebarWidth, SidebarMinWidth, SidebarMaxWidth)
+            : width;
+    }
+
+    /// <summary>Content width when the sidebar is 0 wide; the pane budget stays stable.</summary>
+    private double PaneBaseWidth() =>
+        _paneBaseWidth > 0
+            ? _paneBaseWidth
+            : ContentHost.Bounds.Width + CurrentSidebarWidth();
+
+    /// <summary>
+    /// Shrinks the sidebar visually (never its saved width) until the right panel
+    /// fits next to the reserved middle column. Returns the panel width that fits.
+    /// </summary>
+    private double SqueezeSidebarForPanel(double panelExtent)
+    {
+        var baseWidth = PaneBaseWidth();
+        if (baseWidth <= 0)
+        {
+            return panelExtent;
+        }
+
+        var savedLeft = Math.Clamp(_viewModel.SidebarWidth, SidebarMinWidth, SidebarMaxWidth);
+        var left = _viewModel.IsSidebarVisible
+            ? Math.Clamp(
+                Math.Min(savedLeft, baseWidth - panelExtent - ChatPageEndMargin
+                    - TerminalSplitterHitSize - ChatMinWidth),
+                SidebarMinWidth,
+                savedLeft)
+            : 0.0;
+        if (_viewModel.IsSidebarVisible && !_sidebarDragging && !_sidebarAnimating)
+        {
+            SidebarPanelBorder.Width = left;
+        }
+
+        return Math.Min(panelExtent, Math.Max(0, baseWidth - left - ChatPageEndMargin
+            - TerminalSplitterHitSize - ChatMinWidth));
+    }
+
+    private void ReapplyPaneWidths()
+    {
+        if (_terminalSplitterDragging || _panelAnimationCts is not null)
         {
             return;
         }
 
+        if (!_viewModel.IsTerminalRight)
+        {
+            // A bottom panel does not compete for width; give the sidebar its saved size.
+            if (_viewModel.IsSidebarVisible && !_sidebarDragging && !_sidebarAnimating)
+            {
+                SidebarPanelBorder.Width = Math.Clamp(
+                    _viewModel.SidebarWidth, SidebarMinWidth, SidebarMaxWidth);
+            }
+
+            return;
+        }
+
+        var baseWidth = PaneBaseWidth();
+        if (baseWidth <= 0)
+        {
+            return;
+        }
+
+        var savedLeft = Math.Clamp(_viewModel.SidebarWidth, SidebarMinWidth, SidebarMaxWidth);
+        var leftMin = _viewModel.IsSidebarVisible ? SidebarMinWidth : 0.0;
+        var savedRight = _viewModel.TerminalPanelSize;
+        var open = _viewModel.IsTerminalPanelOpen && _viewModel.CanUseLocalTerminal;
+        var gutter = ChatPageEndMargin + TerminalSplitterHitSize + ChatMinWidth;
+
+        if (_rightPanePriority && open)
+        {
+            var left = _viewModel.IsSidebarVisible
+                ? Math.Clamp(
+                    Math.Min(savedLeft, baseWidth - savedRight - gutter), leftMin, savedLeft)
+                : 0.0;
+            if (_viewModel.IsSidebarVisible && !_sidebarDragging && !_sidebarAnimating)
+            {
+                SidebarPanelBorder.Width = left;
+            }
+
+            TerminalPanelBorder.Width = Math.Min(savedRight, Math.Max(0, baseWidth - left - gutter));
+            TerminalPanelBorder.Height = double.NaN;
+            return;
+        }
+
+        var visibleLeft = _viewModel.IsSidebarVisible ? savedLeft : 0.0;
+        if (_viewModel.IsSidebarVisible && !_sidebarDragging && !_sidebarAnimating)
+        {
+            SidebarPanelBorder.Width = visibleLeft;
+        }
+
+        TerminalPanelBorder.Width = open
+            ? Math.Min(savedRight, Math.Max(0, baseWidth - CurrentSidebarWidth() - gutter))
+            : 0;
+        TerminalPanelBorder.Height = double.NaN;
+    }
+
+    /// <summary>Codex-style slide: the panel column tweens open/closed instead of popping.</summary>
+    private void AnimateTerminalPanel(bool open)
+    {
+        if (TerminalPanelBorder is null || TerminalSplitter is null)
+        {
+            return;
+        }
+
+        ClearResizeCursors();
+        var current = ReadPanelExtent();
+        CancelPanelAnimation();
+        ApplyTerminalPosition(setExtent: false);
+        SetPanelExtent(current);
+
+        var target = open
+            ? Math.Max(_terminalOpenTarget ?? _viewModel.TerminalPanelSize,
+                _viewModel.TerminalPanelMinExtent)
+            : 0;
+        _terminalOpenTarget = null;
+        TerminalPanelBorder.IsVisible = true;
+        TerminalSplitter.IsVisible = _viewModel.CanUseLocalTerminal;
+
+        if (_viewModel.ReduceMotion || Math.Abs(current - target) < 0.5)
+        {
+            SetPanelExtent(target);
+            TerminalPanelBorder.IsVisible = open;
+            ReapplyPaneWidths();
+            return;
+        }
+
+        _ = AnimatePanelExtentAsync(current, target, hideWhenDone: !open);
+    }
+
+    private async Task AnimatePanelExtentAsync(double from, double to, bool hideWhenDone)
+    {
+        var cts = new CancellationTokenSource();
+        _panelAnimationCts = cts;
+        if (!_terminalSplitterDragging && !TerminalSplitter.IsPointerOver)
+        {
+            TerminalSplitter.Classes.Set("suppress-hover", true);
+        }
+        var stopwatch = Stopwatch.StartNew();
+        try
+        {
+            while (!cts.IsCancellationRequested)
+            {
+                var progress = Math.Min(
+                    1, stopwatch.Elapsed.TotalMilliseconds / PanelAnimationDurationMilliseconds);
+                var eased = 1 - Math.Pow(1 - progress, 3);
+                SetPanelExtent(from + ((to - from) * eased));
+                if (progress >= 1)
+                {
+                    break;
+                }
+
+                await Task.Delay(10, cts.Token);
+            }
+
+            if (!cts.IsCancellationRequested)
+            {
+                SetPanelExtent(to);
+                if (hideWhenDone)
+                {
+                    TerminalPanelBorder.IsVisible = false;
+                }
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // Superseded by a newer animation; it continues from the current extent.
+        }
+        finally
+        {
+            if (ReferenceEquals(_panelAnimationCts, cts))
+            {
+                _panelAnimationCts = null;
+                if (!cts.IsCancellationRequested)
+                {
+                    ReapplyPaneWidths();
+                }
+            }
+
+            cts.Dispose();
+        }
+    }
+
+    private void CancelPanelAnimation()
+    {
+        _panelAnimationCts?.Cancel();
+        _panelAnimationCts = null;
+    }
+
+    private bool _terminalSplitterDragging;
+    private double _terminalDragStartExtent;
+    private Point _terminalDragStartPoint;
+    private double? _terminalOpenTarget;
+    private double? _terminalDragIntent;
+
+    private void OnTerminalSplitterPressed(object? sender, PointerPressedEventArgs eventArgs)
+    {
+        if (!_viewModel.CanUseLocalTerminal
+            || !eventArgs.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
+        {
+            return;
+        }
+
+        _rightPanePriority = true;
+        CancelPanelAnimation();
+        _terminalDragIntent = _viewModel.TerminalPanelSize;
+        var extent = ReadPanelExtent();
+        if (!_viewModel.IsTerminalPanelOpen && extent > 0.5)
+        {
+            // Grabbing a closing panel keeps it open from its visible extent; the
+            // drag owns the extent, so the reopen must not start an animation.
+            _terminalOpenTarget = extent;
+            _viewModel.IsTerminalPanelOpen = true;
+            CancelPanelAnimation();
+            SetPanelExtent(extent);
+        }
+
+        _terminalDragStartExtent = ReadPanelExtent();
+        _terminalDragStartPoint = eventArgs.GetPosition(this);
         _terminalSplitterDragging = true;
         eventArgs.Pointer.Capture(TerminalSplitter);
         eventArgs.Handled = true;
@@ -432,27 +878,108 @@ public partial class MainWindow : Window
 
     private void OnTerminalSplitterMoved(object? sender, PointerEventArgs eventArgs)
     {
+        if (sender is Control handle)
+        {
+            handle.Cursor = _viewModel.IsTerminalRight ? ColumnResizeCursor() : RowResizeCursor;
+            handle.Classes.Set("suppress-hover", false);
+        }
+
         if (!_terminalSplitterDragging
-            || !eventArgs.GetCurrentPoint(this).Properties.IsLeftButtonPressed
-            || TerminalSplitter.Parent is not Visual parent)
+            || !_viewModel.CanUseLocalTerminal
+            || !eventArgs.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
         {
             return;
         }
 
-        // Drive the size straight from the pointer so the splitter stays under the cursor.
-        var point = eventArgs.GetPosition(parent);
-        var size = _viewModel.IsTerminalRight
-            ? parent.Bounds.Width - point.X
-            : parent.Bounds.Height - point.Y;
-        _viewModel.SetTerminalPanelSize(size);
-        ApplyTerminalPosition();
+        // Anchor the drag to its starting extent so grabbing mid-animation cannot jump.
+        var point = eventArgs.GetPosition(this);
+        var delta = _viewModel.IsTerminalRight
+            ? _terminalDragStartPoint.X - point.X
+            : point.Y - _terminalDragStartPoint.Y;
+        var pointerExtent = _terminalDragStartExtent + delta;
+        var threshold = _viewModel.TerminalPanelMinExtent * 0.5;
+        if (_viewModel.IsTerminalPanelOpen)
+        {
+            if (pointerExtent < threshold)
+            {
+                // Past the collapse distance the panel closes while the pointer is down.
+                _viewModel.IsTerminalPanelOpen = false;
+            }
+            else if (_panelAnimationCts is null)
+            {
+                var intent = Math.Clamp(pointerExtent,
+                    _viewModel.TerminalPanelMinExtent,
+                    MainWindowViewModel.TerminalPanelMaxSize);
+                _terminalDragIntent = intent;
+                if (_viewModel.IsTerminalRight)
+                {
+                    TerminalPanelBorder.Width = SqueezeSidebarForPanel(intent);
+                    TerminalPanelBorder.Height = double.NaN;
+                }
+                else
+                {
+                    SetPanelExtent(intent);
+                }
+            }
+        }
+        else if (pointerExtent >= threshold)
+        {
+            // Pulling a closed panel out lands at the drag point, at least the minimum.
+            var intent = Math.Clamp(pointerExtent,
+                _viewModel.TerminalPanelMinExtent,
+                MainWindowViewModel.TerminalPanelMaxSize);
+            _terminalDragIntent = intent;
+            _terminalOpenTarget = _viewModel.IsTerminalRight
+                ? SqueezeSidebarForPanel(intent)
+                : intent;
+            _viewModel.IsTerminalPanelOpen = true;
+        }
+
         eventArgs.Handled = true;
+    }
+
+    private void OnTerminalSplitterExited(object? sender, PointerEventArgs eventArgs)
+    {
+        if (sender is Control handle)
+        {
+            handle.Cursor = Cursor.Default;
+        }
     }
 
     private void OnTerminalSplitterReleased(object? sender, PointerReleasedEventArgs eventArgs)
     {
+        if (!_terminalSplitterDragging)
+        {
+            return;
+        }
+
+        FinishTerminalSplitterDrag();
+        eventArgs.Handled = true;
+    }
+
+    private void OnTerminalSplitterCaptureLost(object? sender, PointerCaptureLostEventArgs eventArgs) =>
+        FinishTerminalSplitterDrag();
+
+    private void FinishTerminalSplitterDrag()
+    {
+        if (!_terminalSplitterDragging)
+        {
+            return;
+        }
+
         _terminalSplitterDragging = false;
-        eventArgs.Pointer.Capture(null);
+        if (_viewModel.IsTerminalPanelOpen)
+        {
+            // Persist the drag's intent, not the width clamped by the sidebar, so
+            // the panel restores once the sidebar frees the space again.
+            _viewModel.SetTerminalPanelSize(_terminalDragIntent ?? Math.Clamp(
+                ReadPanelExtent(),
+                _viewModel.TerminalPanelMinExtent,
+                MainWindowViewModel.TerminalPanelMaxSize));
+        }
+
+        _terminalDragIntent = null;
+        AnimateTerminalPanel(_viewModel.IsTerminalPanelOpen);
     }
 
     internal void OnRefreshCredentialsClicked(object? sender, RoutedEventArgs eventArgs) =>
@@ -541,6 +1068,8 @@ public partial class MainWindow : Window
         _viewModel.SelectSettingsPane(pane);
         ApplySettingsSearch();
         SettingsScroller.Offset = new Vector(0, 0);
+        _accessibleNamesPending = true;
+        _settingsTitleFocusPending = true;
     }
 
     /// <summary>Clicking blank space drops the text focus, as Codex does.</summary>
@@ -661,6 +1190,12 @@ public partial class MainWindow : Window
     {
         if (e.PropertyName is null || !e.PropertyName.StartsWith("IsSettings", StringComparison.Ordinal))
             return;
+        if (_viewModel.IsSettingsOpen)
+        {
+            // A pane switch needs a layout pass before names and title focus can be set.
+            _accessibleNamesPending = true;
+            _settingsTitleFocusPending = true;
+        }
         if (e.PropertyName is nameof(MainWindowViewModel.IsSettingsProviders)
             or nameof(MainWindowViewModel.IsSettingsOpen))
         {
@@ -740,33 +1275,81 @@ public partial class MainWindow : Window
 
     /// <summary>
     /// Settings panes are static XAML, so the search matches each card's own text
-    /// instead of duplicating a keyword list in the view model.
+    /// instead of duplicating a keyword list in the view model. A query that only
+    /// hits another pane jumps to the first pane that has a match.
     /// </summary>
     private void ApplySettingsSearch()
     {
         var query = SettingsSearchBox.Text?.Trim() ?? string.Empty;
-        var paneHasMatch = false;
+        if (query == _settingsQuery)
+        {
+            // SwitchSettingsPane re-enters with the same query; only the new pane's
+            // highlights need updating.
+            ApplySettingsHighlights(query, visibleOnly: true);
+            return;
+        }
+
+        var previous = _settingsQuery;
+        _settingsQuery = query;
+        // A card that did not match a shorter query cannot match a longer one that
+        // starts with it, so hidden cards can be skipped while typing forward.
+        var prefix = previous.Length > 0
+            && query.Length > previous.Length
+            && query.StartsWith(previous, StringComparison.OrdinalIgnoreCase);
+
+        var currentHasMatch = false;
+        StackPanel? firstMatch = null;
         foreach (var pane in SettingsPanesPanel.GetLogicalDescendants().OfType<StackPanel>()
                      .Where(pane => pane.Classes.Contains("settings-pane")))
         {
-            if (!pane.IsVisible)
-            {
-                continue;
-            }
+            var paneHasMatch = false;
             foreach (var card in pane.Children.OfType<Control>())
             {
+                var isTabPage = card.Classes.Contains("settings-tab-page");
+                if (!isTabPage && prefix && !card.IsVisible)
+                {
+                    continue;
+                }
+
                 var match = query.Length == 0
                     || card.GetLogicalDescendants().OfType<TextBlock>().Any(
                         block => block.Text?.Contains(query, StringComparison.OrdinalIgnoreCase) == true);
                 paneHasMatch |= match;
                 // Tab pages own their visibility; the search must not reveal every tab at once.
-                if (!card.Classes.Contains("settings-tab-page"))
+                if (!isTabPage)
                 {
                     card.IsVisible = match;
                 }
             }
+
+            if (paneHasMatch)
+            {
+                firstMatch ??= pane;
+                currentHasMatch |= pane.IsVisible;
+            }
         }
-        SettingsNoMatch.IsVisible = query.Length > 0 && !paneHasMatch;
+
+        if (query.Length > 0 && !currentHasMatch && firstMatch?.Tag is string tag
+            && Enum.TryParse<SettingsPane>(tag, out var target))
+        {
+            SwitchSettingsPane(target);
+        }
+
+        ApplySettingsHighlights(query, prefix);
+        SettingsNoMatch.IsVisible = query.Length > 0 && firstMatch is null;
+    }
+
+    private void ApplySettingsHighlights(string query, bool visibleOnly)
+    {
+        foreach (var label in SettingsPanesPanel.GetLogicalDescendants().OfType<Controls.HighlightTextBlock>())
+        {
+            if (visibleOnly && query.Length > 0 && !label.IsEffectivelyVisible)
+            {
+                continue;
+            }
+
+            label.HighlightQuery = query.Length == 0 ? null : query;
+        }
     }
 
     internal void OnAddWorkspaceClicked(object? sender, RoutedEventArgs eventArgs)
@@ -814,8 +1397,16 @@ public partial class MainWindow : Window
         await _viewModel.TestConnectionAsync();
     }
 
-    private void OnSaveLibraryItemClicked(object? sender, RoutedEventArgs eventArgs) =>
+    private void OnSaveLibraryItemClicked(object? sender, RoutedEventArgs eventArgs)
+    {
+        if (string.IsNullOrWhiteSpace(_viewModel.LibraryDraftContent))
+        {
+            return;
+        }
+
         _viewModel.SaveLibraryItem();
+        ShowToast(Loc.T("已保存"));
+    }
 
     private void OnLibraryItemClicked(object? sender, RoutedEventArgs eventArgs)
     {
@@ -830,6 +1421,7 @@ public partial class MainWindow : Window
         if (sender is Button { DataContext: LibraryItemViewModel item })
         {
             _viewModel.InsertLibraryItem(item);
+            ShowToast(Loc.T("已插入输入框"));
         }
     }
 
@@ -838,6 +1430,7 @@ public partial class MainWindow : Window
         if (sender is Button { DataContext: LibraryItemViewModel item })
         {
             _viewModel.DeleteLibraryItem(item);
+            ShowToast(Loc.T("已删除"));
         }
     }
 
@@ -1392,13 +1985,22 @@ public partial class MainWindow : Window
     }
 
     private async void OnApprovalAllowClicked(object? sender, RoutedEventArgs eventArgs) =>
-        await _viewModel.RespondApprovalAsync("allow");
+        await RespondApprovalAsync(sender, "allow");
 
     private async void OnApprovalAllowSessionClicked(object? sender, RoutedEventArgs eventArgs) =>
-        await _viewModel.RespondApprovalAsync("allow_session");
+        await RespondApprovalAsync(sender, "allow_session");
 
     private async void OnApprovalDenyClicked(object? sender, RoutedEventArgs eventArgs) =>
-        await _viewModel.RespondApprovalAsync("deny");
+        await RespondApprovalAsync(sender, "deny");
+
+    // Approvals are inline per tool item, so the button's DataContext names the call.
+    private async Task RespondApprovalAsync(object? sender, string decision)
+    {
+        if (sender is Control { DataContext: ChatItemViewModel item })
+        {
+            await _viewModel.RespondApprovalAsync(item, decision);
+        }
+    }
 
     internal void OnResetSettingsClicked(object? sender, RoutedEventArgs eventArgs) =>
         _viewModel.ResetSettingsDefaults();
@@ -1594,6 +2196,7 @@ public partial class MainWindow : Window
         try
         {
             await clipboard.SetTextAsync(_viewModel.StateFilePath);
+            ShowToast(Loc.T("已复制"));
         }
         catch (Exception error)
         {

@@ -38,7 +38,17 @@ public partial class MainWindow : Window
     private void RefreshLocalizedUi()
     {
         _viewModel.RefreshLocalization();
-        ApplySettingsSearch();
+        _accessibleNamesPending = true;
+        if (!string.IsNullOrEmpty(SettingsSearchBox.Text))
+        {
+            // A query typed in the old language stops matching translated labels,
+            // and would hide every card — including the language row itself.
+            SettingsSearchBox.Text = string.Empty;
+        }
+        else
+        {
+            ApplySettingsSearch();
+        }
     }
 
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs eventArgs)
@@ -56,6 +66,31 @@ public partial class MainWindow : Window
             return;
         }
 
+        if (eventArgs.PropertyName == nameof(MainWindowViewModel.ReduceMotion))
+        {
+            ApplyMotionMode();
+            if (_viewModel.ReduceMotion)
+            {
+                CancelSidebarAnimation(snapToTarget: true);
+                CancelPanelAnimation();
+                if (!_terminalSplitterDragging)
+                {
+                    SetPanelExtent(_viewModel.IsTerminalPanelOpen ? _viewModel.TerminalPanelSize : 0);
+                }
+                SyncPanelVisibility();
+                DismissToast();
+                foreach (var pulse in this.GetVisualDescendants().OfType<TextBlock>())
+                {
+                    if (pulse.Classes.Contains("running-pulse"))
+                    {
+                        pulse.SetValue(TextBlock.OpacityProperty, 1.0);
+                    }
+                }
+            }
+
+            return;
+        }
+
         if (eventArgs.PropertyName is nameof(MainWindowViewModel.IsChatPage)
             or nameof(MainWindowViewModel.IsProjectsPage)
             or nameof(MainWindowViewModel.IsPluginsPage)
@@ -66,36 +101,65 @@ public partial class MainWindow : Window
 
         if (eventArgs.PropertyName == nameof(MainWindowViewModel.IsTerminalPanelOpen))
         {
-            ApplyTerminalPosition();
-            if (_viewModel.IsTerminalPanelOpen)
+            _rightPanePriority = _viewModel.IsTerminalPanelOpen;
+            if (_viewModel.IsTerminalPanelOpen && _viewModel.IsTerminalRight)
             {
-                StartTerminal();
-                Dispatcher.UIThread.Post(() => TerminalView.Focus(), DispatcherPriority.Background);
+                // Make room for the panel by squeezing the sidebar, not the chat.
+                _terminalOpenTarget = SqueezeSidebarForPanel(
+                    _terminalOpenTarget ?? _viewModel.TerminalPanelSize);
             }
 
+            AnimateTerminalPanel(_viewModel.IsTerminalPanelOpen);
+            SyncRightPanelViews();
+            return;
+        }
+
+        if (eventArgs.PropertyName == nameof(MainWindowViewModel.CanUseLocalTerminal))
+        {
+            SyncPanelVisibility();
+            return;
+        }
+
+        if (eventArgs.PropertyName == nameof(MainWindowViewModel.ActiveRightPanelTab))
+        {
+            SyncRightPanelViews();
             return;
         }
 
         if (eventArgs.PropertyName == nameof(MainWindowViewModel.TerminalShellIndex))
         {
-            UpdateTerminalShellLabel();
+            if (_viewModel.ActiveTerminalTab is { } tab)
+            {
+                tab.Shell = _viewModel.TerminalShell;
+            }
+
             if (_viewModel.IsTerminalPanelOpen)
             {
-                StartTerminal(forceRestart: true);
+                SyncTerminalViews(_viewModel.ActiveTerminalTab);
             }
 
             return;
+        }
+
+        if (eventArgs.PropertyName is nameof(MainWindowViewModel.IsSearchPaletteOpen)
+            or nameof(MainWindowViewModel.IsModalDialogOpen)
+            or nameof(MainWindowViewModel.IsSettingsOpen)
+            or nameof(MainWindowViewModel.IsChatPage))
+        {
+            SyncBrowserSurface();
         }
 
         if (eventArgs.PropertyName is nameof(MainWindowViewModel.IsTerminalBottom)
             or nameof(MainWindowViewModel.IsTerminalRight))
         {
             ApplyTerminalPosition();
+            ReapplyPaneWidths();
             return;
         }
 
         if (eventArgs.PropertyName == nameof(MainWindowViewModel.IsSettingsOpen))
         {
+            ClearResizeCursors();
             if (_viewModel.IsSettingsOpen)
             {
                 SettingsNavPanelBorder.Width = Math.Clamp(
@@ -122,10 +186,11 @@ public partial class MainWindow : Window
 
         if (eventArgs.PropertyName == nameof(MainWindowViewModel.IsSidebarVisible))
         {
+            _rightPanePriority = false;
             if (!_viewModel.IsSidebarVisible)
             {
-                ProductMenuPopup.IsOpen = false;
-                WorkspaceMenuPopup.IsOpen = false;
+                ClosePopup(ProductMenuPopup);
+                ClosePopup(WorkspaceMenuPopup);
                 CloseProjectSectionMenus();
             }
 
@@ -167,21 +232,6 @@ public partial class MainWindow : Window
             return;
         }
 
-        if (eventArgs.PropertyName != nameof(MainWindowViewModel.IsApprovalOpen))
-        {
-            return;
-        }
-
-        if (!_viewModel.IsApprovalOpen)
-        {
-            return;
-        }
-
-        CloseMoreMenu();
-        Dispatcher.UIThread.Post(() =>
-        {
-            ApprovalAllowButton.Focus();
-        }, DispatcherPriority.Background);
     }
 
     private const double SidebarMinWidth = 238;
@@ -200,6 +250,10 @@ public partial class MainWindow : Window
     private readonly List<Border> _rulerTicks = new();
     private readonly List<double> _rulerTickYs = new();
     private readonly List<(ChatItemViewModel Item, double Top)> _rulerTickTargets = new();
+
+    // Measured heights of realized items; unmeasured ones fall back to the average.
+    private readonly Dictionary<int, double> _itemHeights = new();
+    private double _averageItemHeight = 80;
     private int _rulerWaveIndex = -1;
     private double _lastRulerExtent = -1;
     private int _rulerPreviewIndex = -1;
@@ -225,6 +279,7 @@ public partial class MainWindow : Window
     /// <summary>Codex-style slide: the sidebar column animates instead of jumping.</summary>
     private void AnimateSidebar(bool visible)
     {
+        ClearResizeCursors();
         var expandedWidth = double.IsNaN(_viewModel.SidebarWidth)
             ? SidebarMinWidth
             : Math.Clamp(_viewModel.SidebarWidth, SidebarMinWidth, SidebarMaxWidth);
@@ -264,6 +319,10 @@ public partial class MainWindow : Window
         var cts = new CancellationTokenSource();
         _sidebarAnimationCts = cts;
         _sidebarAnimating = true;
+        if (!_sidebarDragging && !SidebarResizeHandle.IsPointerOver)
+        {
+            SidebarResizeHandle.Classes.Set("suppress-hover", true);
+        }
 
         var stopwatch = Stopwatch.StartNew();
         const double durationMilliseconds = 200;
@@ -327,6 +386,8 @@ public partial class MainWindow : Window
             return;
         }
 
+        _rightPanePriority = false;
+
         if (sender is Control handle)
         {
             eventArgs.Pointer.Capture(handle);
@@ -340,6 +401,14 @@ public partial class MainWindow : Window
 
     private void OnSidebarResizeMoved(object? sender, PointerEventArgs eventArgs)
     {
+        // The resize cursor follows real pointer movement only, so a panel sliding
+        // under a stationary pointer cannot switch the cursor on its own.
+        if (sender is Control handle)
+        {
+            handle.Cursor = ColumnResizeCursor();
+            handle.Classes.Set("suppress-hover", false);
+        }
+
         if (!_sidebarDragging)
         {
             return;
@@ -442,6 +511,36 @@ public partial class MainWindow : Window
         ".........#.#....................",
     };
 
+    // Shared by every vertical splitter; bitmaps are expensive to build per layout pass.
+    private Cursor? _columnResizeCursor;
+    private static readonly Cursor RowResizeCursor = new(StandardCursorType.SizeNorthSouth);
+
+    private Cursor ColumnResizeCursor() =>
+        _columnResizeCursor ??= CreateColumnResizeCursor()
+            ?? new Cursor(StandardCursorType.SizeWestEast);
+
+    /// <summary>Drops a stale hover cursor before a layout change, so a splitter
+    /// sliding under a stationary pointer cannot flash its resize cursor.</summary>
+    private void ClearResizeCursors()
+    {
+        // A handle the pointer is actually on (hover or drag) keeps its cursor;
+        // only handles the animation is about to slide under the pointer are reset.
+        if (!_sidebarDragging && !SidebarResizeHandle.IsPointerOver)
+        {
+            SidebarResizeHandle.Cursor = Cursor.Default;
+        }
+
+        if (!_settingsNavDragging && !SettingsNavResizeHandle.IsPointerOver)
+        {
+            SettingsNavResizeHandle.Cursor = Cursor.Default;
+        }
+
+        if (!_terminalSplitterDragging && !TerminalSplitter.IsPointerOver)
+        {
+            TerminalSplitter.Cursor = Cursor.Default;
+        }
+    }
+
     private static Cursor? CreateColumnResizeCursor()
     {
         try
@@ -479,6 +578,8 @@ public partial class MainWindow : Window
             return;
         }
 
+        _rightPanePriority = false;
+
         if (sender is Control handle)
         {
             eventArgs.Pointer.Capture(handle);
@@ -490,6 +591,11 @@ public partial class MainWindow : Window
 
     private void OnSettingsNavResizeMoved(object? sender, PointerEventArgs eventArgs)
     {
+        if (sender is Control handle)
+        {
+            handle.Cursor = ColumnResizeCursor();
+        }
+
         if (!_settingsNavDragging)
         {
             return;
@@ -498,6 +604,22 @@ public partial class MainWindow : Window
         SettingsNavPanelBorder.Width = Math.Clamp(
             eventArgs.GetPosition(SettingsPanelBorder).X, SidebarMinWidth, SidebarMaxWidth);
         eventArgs.Handled = true;
+    }
+
+    private void OnSidebarResizeExited(object? sender, PointerEventArgs eventArgs)
+    {
+        if (sender is Control handle)
+        {
+            handle.Cursor = Cursor.Default;
+        }
+    }
+
+    private void OnSettingsNavResizeExited(object? sender, PointerEventArgs eventArgs)
+    {
+        if (sender is Control handle)
+        {
+            handle.Cursor = Cursor.Default;
+        }
     }
 
     private void OnSettingsNavResizeReleased(object? sender, PointerReleasedEventArgs eventArgs)
@@ -564,7 +686,7 @@ public partial class MainWindow : Window
             _transcriptPinnedToBottom = true;
         }
 
-        Dispatcher.UIThread.Post(BuildRulerTicks, DispatcherPriority.Background);
+        ScheduleRulerRebuild();
         UpdateJumpButton();
         ScrollTranscript(force: eventArgs.Action is NotifyCollectionChangedAction.Add
             or NotifyCollectionChangedAction.Reset);
@@ -582,14 +704,41 @@ public partial class MainWindow : Window
         }
     }
 
+    private bool _transcriptScrollPending;
+    private bool _rulerBuildPending;
+
+    // History load and fast turns add many items at once; one queued scroll and
+    // one ruler rebuild per batch keep the dispatcher queue from snowballing.
     private void ScrollTranscript(bool force = false)
     {
+        if (_transcriptScrollPending)
+        {
+            return;
+        }
+
+        _transcriptScrollPending = true;
         Dispatcher.UIThread.Post(() =>
         {
+            _transcriptScrollPending = false;
             if (_viewModel.IsChatPage && _viewModel.HasConversation && (force || _transcriptPinnedToBottom))
             {
                 TranscriptScroller.ScrollToEnd();
             }
+        }, DispatcherPriority.Background);
+    }
+
+    private void ScheduleRulerRebuild()
+    {
+        if (_rulerBuildPending)
+        {
+            return;
+        }
+
+        _rulerBuildPending = true;
+        Dispatcher.UIThread.Post(() =>
+        {
+            _rulerBuildPending = false;
+            BuildRulerTicks();
         }, DispatcherPriority.Background);
     }
 
@@ -606,7 +755,7 @@ public partial class MainWindow : Window
         _transcriptPinnedToBottom = distanceFromBottom <= 32;
         if (Math.Abs(TranscriptScroller.Extent.Height - _lastRulerExtent) > 0.5)
         {
-            Dispatcher.UIThread.Post(BuildRulerTicks, DispatcherPriority.Background);
+            ScheduleRulerRebuild();
         }
         else
         {

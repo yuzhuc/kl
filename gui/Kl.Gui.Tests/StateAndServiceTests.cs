@@ -12,7 +12,7 @@ namespace Kl.Gui.Tests;
 public sealed class StateAndServiceTests
 {
     [Fact]
-    public void StateStoreRoundTripsWorkspaceAndMessages()
+    public void StateStoreRoundTripsWorkspaceWithoutTranscript()
     {
         using var temp = new TempDirectory();
         var store = temp.CreateStore();
@@ -61,7 +61,31 @@ public sealed class StateAndServiceTests
         Assert.True(loaded.IsAddProjectPinned);
         Assert.True(loaded.IsCodeReviewPinned);
         Assert.Equal("持久化会话", Assert.Single(loaded.Workspaces).Sessions[0].Title);
-        Assert.Equal("你好，世界", loaded.Workspaces[0].Sessions[0].Messages[1].Text);
+        Assert.Empty(loaded.Workspaces[0].Sessions[0].Messages);
+        Assert.DoesNotContain("你好，世界", File.ReadAllText(store.Path));
+    }
+
+    [Fact]
+    public void OldStateFileWithTranscriptStillLoads()
+    {
+        using var temp = new TempDirectory();
+        var store = temp.CreateStore();
+        Directory.CreateDirectory(Path.GetDirectoryName(store.Path)!);
+        File.WriteAllText(store.Path, """
+            {
+              "Workspaces": [
+                { "Name": "旧项目", "Path": "D:/old", "Sessions": [
+                  { "Id": "s1", "Title": "旧会话", "Messages": [ { "Kind": "user", "Text": "旧正文" } ] }
+                ] }
+              ]
+            }
+            """);
+
+        var loaded = store.Load();
+
+        var session = Assert.Single(Assert.Single(loaded.Workspaces).Sessions);
+        Assert.Equal("旧会话", session.Title);
+        Assert.Empty(session.Messages);
     }
 
     [Fact]
@@ -160,7 +184,7 @@ public sealed class StateAndServiceTests
         Assert.Equal(0x8B, bytes[1]);
         var loaded = store.Load();
         Assert.Equal("压缩项目", Assert.Single(loaded.Workspaces).Name);
-        Assert.Equal("hello", Assert.Single(Assert.Single(loaded.Workspaces).Sessions).Messages[0].Text);
+        Assert.Empty(Assert.Single(Assert.Single(loaded.Workspaces).Sessions).Messages);
 
         loaded.CompressHistory = false;
         store.Save(loaded);
@@ -206,6 +230,29 @@ public sealed class StateAndServiceTests
         var json = File.ReadAllText(statePath);
         Assert.DoesNotContain("legacy", json);
         Assert.Contains("kept", json);
+    }
+
+    [Fact]
+    public void StateStoreDropsLegacyRestoreSessionPreference()
+    {
+        using var temp = new TempDirectory();
+        var statePath = Path.Combine(temp.Path, "state.json");
+        File.WriteAllText(statePath, """
+            {"RestoreLastSession":true,"Model":"kept","Workspaces":[{
+              "Id":"workspace-1","Name":"proj","Path":"D:\\ws","Sessions":[{
+                "Id":"session-1","Title":"saved"
+              }]
+            }]}
+            """);
+        var store = new StateStore(statePath);
+
+        var state = store.Load();
+        Assert.Equal("kept", state.Model);
+        Assert.Equal("saved", Assert.Single(Assert.Single(state.Workspaces).Sessions).Title);
+
+        store.Save(state);
+        Assert.DoesNotContain("RestoreLastSession", File.ReadAllText(statePath));
+        Assert.Equal("saved", Assert.Single(Assert.Single(store.Load().Workspaces).Sessions).Title);
     }
 
     [Fact]

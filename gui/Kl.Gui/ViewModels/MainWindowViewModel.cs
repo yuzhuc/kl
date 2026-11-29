@@ -1,8 +1,8 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Globalization;
-using System.Text.Json;
 using System.Runtime.CompilerServices;
+using System.Text.Json;
 using Avalonia;
 using Avalonia.Controls;
 using Kl.Client;
@@ -16,6 +16,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
 {
     /// <summary>Codex-style transcript ruler ticks down the left edge of the chat column.</summary>
     private static readonly string[] SupportedPermissionModes = ["full", "auto", "ask"];
+    private int _permissionModeVersion;
     private static readonly HashSet<string> SupportedAttachmentExtensions = new(StringComparer.OrdinalIgnoreCase)
     {
         ".txt", ".md", ".json", ".jsonl", ".cs", ".ts", ".tsx", ".js", ".jsx", ".css", ".html",
@@ -120,16 +121,14 @@ public sealed partial class MainWindowViewModel : ObservableObject
         BuildWorkspaceItems();
         _activeWorkspace = Workspaces.First(workspace => workspace.Id == _state.ActiveWorkspaceId);
         _activeWorkspace.IsSelected = true;
-        if (_state.RestoreLastSession
-            && TryFindSession(_state.ActiveSessionId, out var activeWorkspace, out var activeSession))
-        {
-            SelectSession(activeWorkspace, activeSession.State);
-        }
-        else
-        {
-            StartDraftSession();
-        }
+        StartDraftSession();
+        SeedStartupSessionTabs();
 
+        RightPanelTabs.CollectionChanged += (_, _) =>
+        {
+            OnPropertyChanged(nameof(HasTabs));
+            OnPropertyChanged(nameof(HasTerminalTabs));
+        };
         MemoryEntries.CollectionChanged += (_, _) => OnPropertyChanged(nameof(ShowMemoryEntries));
         UsageRows.CollectionChanged += (_, _) => OnPropertyChanged(nameof(ShowUsageRows));
         McpTools.CollectionChanged += (_, _) => OnPropertyChanged(nameof(ShowMcpTools));
@@ -223,7 +222,17 @@ public sealed partial class MainWindowViewModel : ObservableObject
     public bool IsSettingsOpen
     {
         get => _isSettingsOpen;
-        private set => SetProperty(ref _isSettingsOpen, value);
+        private set
+        {
+            if (SetProperty(ref _isSettingsOpen, value))
+            {
+                // Settings renders as a page over the body, so the rail and
+                // section title follow the same flag.
+                _isSettingsPage = value;
+                OnPropertyChanged(nameof(IsSettingsPage));
+                OnPropertyChanged(nameof(ShowChatPanelToggle));
+            }
+        }
     }
     public SettingsPane ActiveSettingsPane => _settingsPane;
     public bool IsSettingsGeneral => _settingsPane == SettingsPane.General;
@@ -894,7 +903,24 @@ public sealed partial class MainWindowViewModel : ObservableObject
             if (SetProperty(ref _searchText, value))
             {
                 ApplySearch();
-                OnPropertyChanged(nameof(ShowNoSessions));
+            }
+        }
+    }
+
+    /// <summary>Ctrl+K query; independent from the sidebar search.</summary>
+    public string PaletteQuery
+    {
+        get => _paletteQuery;
+        set
+        {
+            if (!SetProperty(ref _paletteQuery, value))
+            {
+                return;
+            }
+
+            OnPropertyChanged(nameof(ShowPaletteActions));
+            if (IsSearchPaletteOpen)
+            {
                 RefreshPaletteSessions();
                 RefreshPaletteFileSearch();
             }
@@ -1063,6 +1089,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
         _isSettingsPage = false;
         IsSettingsOpen = false;
         OnPropertyChanged(nameof(IsChatPage));
+        OnPropertyChanged(nameof(ShowChatPanelToggle));
         OnPropertyChanged(nameof(IsLibraryPage));
         OnPropertyChanged(nameof(IsProjectsPage));
         OnPropertyChanged(nameof(IsPluginsPage));
@@ -1194,30 +1221,33 @@ public sealed partial class MainWindowViewModel : ObservableObject
     private string _customInstructionsDraft = string.Empty;
     private bool _loadingAgentSettings;
     private CancellationTokenSource? _paletteSearchCancellation;
+    private string _paletteQuery = string.Empty;
 
     public bool IsPaletteFilterAll => _paletteFilter == "all";
     public bool IsPaletteFilterActions => _paletteFilter == "actions";
     public bool IsPaletteFilterChats => _paletteFilter == "chats";
     public bool IsPaletteFilterFiles => _paletteFilter == "files";
     public bool IsPaletteFilterText => _paletteFilter == "text";
-    public bool ShowPaletteActions => _paletteFilter is "all" or "actions";
+    public bool ShowPaletteActions =>
+        _paletteFilter == "actions"
+        || (_paletteFilter == "all" && PaletteQuery.Trim().Length == 0);
     public bool ShowPaletteChats => _paletteFilter is "all" or "chats";
     public bool ShowPaletteFiles => _paletteFilter is "all" or "files" && PaletteFiles.Count > 0;
     public bool ShowPaletteText =>
-        _paletteFilter is "all" or "text" && PaletteTextMatches.Count > 0;
+        _paletteFilter == "text" && PaletteTextMatches.Count > 0;
     public bool ShowPaletteEmpty => _paletteFilter switch
     {
         "files" => PaletteFiles.Count == 0,
         "text" => PaletteTextMatches.Count == 0,
         "actions" => false,
         "chats" => PaletteSessions.Count == 0,
-        _ => PaletteSessions.Count == 0 && PaletteFiles.Count == 0 && PaletteTextMatches.Count == 0
+        _ => PaletteSessions.Count == 0 && PaletteFiles.Count == 0
     };
 
     public string PaletteEmptyText => _paletteFilter switch
     {
-        "files" => SearchText.Trim().Length < 2 ? Loc.T("输入至少 2 个字符搜索文件") : Loc.T("没有匹配的文件"),
-        "text" => SearchText.Trim().Length < 2 ? Loc.T("输入至少 2 个字符搜索文本") : Loc.T("没有匹配的文本"),
+        "files" => PaletteQuery.Trim().Length < 2 ? Loc.T("输入至少 2 个字符搜索文件") : Loc.T("没有匹配的文件"),
+        "text" => PaletteQuery.Trim().Length < 2 ? Loc.T("输入至少 2 个字符搜索文本") : Loc.T("没有匹配的文本"),
         "actions" => string.Empty,
         _ => Loc.T("没有匹配项")
     };
@@ -1250,6 +1280,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
         OnPropertyChanged(nameof(ShowPaletteEmpty));
         OnPropertyChanged(nameof(PaletteEmptyText));
         RefreshPaletteSessions();
+        RefreshPaletteFileSearch();
     }
 
     public void ToggleNotifications()
@@ -1266,18 +1297,19 @@ public sealed partial class MainWindowViewModel : ObservableObject
     public void OpenSearchPalette()
     {
         IsNotificationsVisible = false;
-        SearchText = string.Empty;
-        SetPaletteFilter("all");
-        _historyPromptsLoaded = false;
-        RefreshPaletteSessions();
         IsSearchPaletteOpen = true;
+        PaletteQuery = string.Empty;
+        SetPaletteFilter("all");
+        OnPropertyChanged(nameof(ShowPaletteActions));
+        RefreshPaletteSessions();
+        WorkspaceFileIndex.Warm(WorkspacePath);
     }
 
     public void CloseSearchPalette()
     {
         IsSearchPaletteOpen = false;
+        // The running search observes the cancel and disposes its own CTS.
         _paletteSearchCancellation?.Cancel();
-        _paletteSearchCancellation = null;
         if (PaletteFiles.Count > 0 || PaletteTextMatches.Count > 0)
         {
             PaletteFiles.Clear();
@@ -1353,16 +1385,20 @@ public sealed partial class MainWindowViewModel : ObservableObject
         OnPropertyChanged(nameof(ShowNoNotifications));
     }
 
-    /// <summary>
-    /// Debounced file-name and file-content search for the palette. Runs off the
-    /// UI thread and only while the palette is open.
-    /// </summary>
-    public void RefreshPaletteFileSearch()
+    /// <summary>Debounced palette file search; file names first, contents only on demand.</summary>
+    public void RefreshPaletteFileSearch() => _ = RefreshPaletteFileSearchAsync();
+
+    public async Task RefreshPaletteFileSearchAsync()
     {
         var previous = _paletteSearchCancellation;
         _paletteSearchCancellation = null;
+        // Cancel only; disposing here can make the pending Task.Delay throw.
         previous?.Cancel();
-        previous?.Dispose();
+
+        if (!IsSearchPaletteOpen)
+        {
+            return;
+        }
 
         if (PaletteFiles.Count > 0 || PaletteTextMatches.Count > 0)
         {
@@ -1372,30 +1408,35 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
         RaisePaletteSearchVisibility();
 
-        var query = SearchText.Trim();
-        if (!IsSearchPaletteOpen || query.Length < 2)
+        var query = PaletteQuery.Trim();
+        if (query.Length < 2)
+        {
+            return;
+        }
+
+        var wantsNames = _paletteFilter is "all" or "files";
+        var wantsContent = _paletteFilter == "text";
+        if (!wantsNames && !wantsContent)
         {
             return;
         }
 
         var cancellation = new CancellationTokenSource();
+        // Kept until a newer search replaces it, so a late dispatch can tell it is stale.
         _paletteSearchCancellation = cancellation;
         var workspace = WorkspacePath;
-        _ = Task.Run(async () =>
+        try
         {
-            try
+            await Task.Delay(90, cancellation.Token).ConfigureAwait(false);
+            var files = WorkspaceFileIndex.Files(workspace);
+            var nameMatches = wantsNames
+                ? WorkspaceFileIndex.MatchPaths(files, query, 12)
+                : Array.Empty<string>();
+            if (!cancellation.IsCancellationRequested)
             {
-                await Task.Delay(220, cancellation.Token).ConfigureAwait(false);
-                var files = WorkspaceFileIndex.Files(workspace);
-                var nameMatches = WorkspaceFileIndex.MatchPaths(files, query, 12);
-                var textMatches = WorkspaceFileIndex.SearchContents(workspace, files, query, 6, 3);
-                if (cancellation.IsCancellationRequested)
-                {
-                    return;
-                }
-
                 _dispatch(() =>
                 {
+                    // Still the newest search? A newer one replaces the field.
                     if (cancellation.IsCancellationRequested
                         || !ReferenceEquals(_paletteSearchCancellation, cancellation))
                     {
@@ -1411,20 +1452,44 @@ public sealed partial class MainWindowViewModel : ObservableObject
                             query));
                     }
 
-                    PaletteTextMatches.Clear();
-                    foreach (var (relativePath, lines) in textMatches)
-                    {
-                        PaletteTextMatches.Add(new PaletteFileGroupViewModel(relativePath, lines, query));
-                    }
-
                     RaisePaletteSearchVisibility();
                 });
             }
-            catch (OperationCanceledException)
+
+            if (!wantsContent)
             {
-                // Superseded by a newer query.
+                return;
             }
-        });
+
+            await Task.Delay(130, cancellation.Token).ConfigureAwait(false);
+            var textMatches = WorkspaceFileIndex.SearchContents(
+                workspace, files, query, 6, 3, cancellation.Token);
+            if (cancellation.IsCancellationRequested)
+            {
+                return;
+            }
+
+            _dispatch(() =>
+            {
+                if (cancellation.IsCancellationRequested
+                    || !ReferenceEquals(_paletteSearchCancellation, cancellation))
+                {
+                    return;
+                }
+
+                PaletteTextMatches.Clear();
+                foreach (var (relativePath, lines) in textMatches)
+                {
+                    PaletteTextMatches.Add(new PaletteFileGroupViewModel(relativePath, lines, query));
+                }
+
+                RaisePaletteSearchVisibility();
+            });
+        }
+        catch (OperationCanceledException)
+        {
+            // Superseded by a newer query or filter.
+        }
     }
 
     private void RaisePaletteSearchVisibility()
@@ -1437,80 +1502,25 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
     public void RefreshPaletteSessions()
     {
-        var query = SearchText.Trim();
-        HashSet<string>? historyMatches = null;
-        if (query.Length > 0)
-        {
-            LoadHistoryPrompts();
-            historyMatches = _historyPrompts
-                .Where(entry => entry.Text.Contains(query, StringComparison.CurrentCultureIgnoreCase))
-                .Select(entry => entry.SessionId)
-                .ToHashSet(StringComparer.Ordinal);
-        }
+        var query = PaletteQuery.Trim();
+        // Core owns history, so only the open session's loaded transcript can match.
+        var activeMatches = query.Length > 0
+            && _activeSession is not null
+            && Messages.Any(item => item.Text.Contains(query, StringComparison.CurrentCultureIgnoreCase)
+                || item.Detail.Contains(query, StringComparison.CurrentCultureIgnoreCase));
 
         var list = Workspaces
             .SelectMany(workspace => workspace.Sessions)
             .Where(session => !session.IsArchived)
             .Where(session => query.Length == 0
                 || session.Matches(query)
-                || (historyMatches?.Contains(session.Id) ?? false))
+                || (activeMatches && session.Id == _activeSession!.Id))
             .OrderByDescending(session => session.State.UpdatedAt)
             .Take(8)
             .ToList();
         SyncList(PaletteSessions, list);
         OnPropertyChanged(nameof(ShowPaletteEmpty));
         OnPropertyChanged(nameof(PaletteEmptyText));
-    }
-
-    private readonly List<(string SessionId, string Text)> _historyPrompts = [];
-    private bool _historyPromptsLoaded;
-
-    /// <summary>Reads home/history.jsonl so the palette can match past prompts.</summary>
-    private void LoadHistoryPrompts()
-    {
-        if (_historyPromptsLoaded)
-        {
-            return;
-        }
-
-        _historyPromptsLoaded = true;
-        _historyPrompts.Clear();
-        var path = Path.Combine(_homeDirectory, "history.jsonl");
-        try
-        {
-            if (!File.Exists(path))
-            {
-                return;
-            }
-
-            foreach (var line in File.ReadLines(path))
-            {
-                try
-                {
-                    using var document = JsonDocument.Parse(line);
-                    var root = document.RootElement;
-                    if (root.TryGetProperty("session_id", out var id)
-                        && root.TryGetProperty("text", out var text)
-                        && id.GetString() is { Length: > 0 } sessionId
-                        && text.GetString() is { Length: > 0 } prompt)
-                    {
-                        // Keep the index bounded; the palette only needs recent prompts.
-                        _historyPrompts.Add((sessionId, prompt));
-                        if (_historyPrompts.Count > 5000)
-                        {
-                            _historyPrompts.RemoveAt(0);
-                        }
-                    }
-                }
-                catch (JsonException)
-                {
-                    // A crash can leave a partial final line.
-                }
-            }
-        }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
-        {
-        }
     }
 
     public void ToggleRecent() => IsRecentExpanded = !IsRecentExpanded;
@@ -1545,9 +1555,8 @@ public sealed partial class MainWindowViewModel : ObservableObject
             ErrorMessage = Loc.T("请等待当前回合结束后再重新生成。");
             return;
         }
-        if (IsCoreReadOnly)
+        if (!EnsureCanWriteCore())
         {
-            ErrorMessage = Loc.T("另一客户端持有该会话的写权限，当前窗口只能观察。");
             return;
         }
 
@@ -1586,9 +1595,8 @@ public sealed partial class MainWindowViewModel : ObservableObject
             ErrorMessage = Loc.T("请等待当前回合结束后再重新发送。");
             return;
         }
-        if (IsCoreReadOnly)
+        if (!EnsureCanWriteCore())
         {
-            ErrorMessage = Loc.T("另一客户端持有该会话的写权限，当前窗口只能观察。");
             return;
         }
         if (user.Seq is null)
@@ -1604,12 +1612,14 @@ public sealed partial class MainWindowViewModel : ObservableObject
         await SendAsync().ConfigureAwait(true);
     }
 
-    public void RefreshRecentSessions()
+    public void RefreshRecentSessions(HashSet<SessionItemViewModel>? matches = null)
     {
         var query = SearchText.Trim();
         var all = Workspaces
             .SelectMany(workspace => workspace.Sessions)
-            .Where(item => query.Length == 0 || item.Matches(query))
+            .Where(item => matches is not null
+                ? matches.Contains(item)
+                : query.Length == 0 || item.Matches(query))
             .ToList();
 
         var pinned = all
@@ -2256,7 +2266,14 @@ public sealed partial class MainWindowViewModel : ObservableObject
         OnPropertyChanged(nameof(IsPermissionAsk));
         OnPropertyChanged(nameof(ShowFullAccessWarning));
         SaveState();
-        await PushPermissionModeAsync(CancellationToken.None).ConfigureAwait(true);
+        var permissionPush = await PushPermissionModeAsync(
+            SettingsPermissionMode,
+            CancellationToken.None).ConfigureAwait(true);
+        if (!permissionPush.Success)
+        {
+            SetSettingsStatus(Loc.F("设置已在本机保存，但审批模式未能同步到 KL Core：{0}", (permissionPush.Error)), isError: true);
+            return;
+        }
         SetSettingsStatus(Loc.T("设置已保存。审批模式由 KL Core 执行。"), isError: false);
     }
 
@@ -2298,6 +2315,10 @@ public sealed partial class MainWindowViewModel : ObservableObject
     /// <summary>Applies the chosen model through Core; the GUI never calls a provider.</summary>
     public async Task SaveModelAsync()
     {
+        if (!EnsureCanWriteCore())
+        {
+            return;
+        }
         var choice = SettingsSelectedModel;
         if (string.IsNullOrWhiteSpace(choice))
         {
@@ -2461,6 +2482,10 @@ public sealed partial class MainWindowViewModel : ObservableObject
     /// <summary>Applies a reasoning effort through Core and updates the picker.</summary>
     public async Task SetReasoningEffortAsync(string effort)
     {
+        if (!EnsureCanWriteCore())
+        {
+            return;
+        }
         try
         {
             ReasoningEffort = await _core.SetReasoningEffortAsync(effort, CancellationToken.None)
@@ -2488,11 +2513,23 @@ public sealed partial class MainWindowViewModel : ObservableObject
     /// <summary>Quick permission switch from the composer chip.</summary>
     public void SetPermissionMode(string mode)
     {
+        if (!EnsureCanWriteCore())
+        {
+            return;
+        }
         if (!SupportedPermissionModes.Contains(mode))
         {
             return;
         }
 
+        if (_state.PermissionMode == mode)
+        {
+            return;
+        }
+
+        _permissionModeVersion++;
+        var previousMode = _state.PermissionMode;
+        var version = _permissionModeVersion;
         _state.PermissionMode = mode;
         SettingsPermissionMode = mode;
         if (mode == "full" && !_state.FullAccessWarningDismissed)
@@ -2501,7 +2538,50 @@ public sealed partial class MainWindowViewModel : ObservableObject
         }
         SaveState();
         RaisePermissionModeChanged();
-        _ = PushPermissionModeAsync(CancellationToken.None);
+        _ = RestorePermissionModeAfterFailedPushAsync(previousMode, mode, version);
+    }
+
+    private async Task RestorePermissionModeAfterFailedPushAsync(
+        string previousMode,
+        string mode,
+        int version)
+    {
+        var pushed = await PushPermissionModeAsync(mode, CancellationToken.None).ConfigureAwait(true);
+        if (pushed.Success)
+        {
+            return;
+        }
+
+        var rollbackError = pushed.Error;
+        if (_state.PermissionMode == mode && _permissionModeVersion == version)
+        {
+            var currentCoreMode = await ReadPermissionModeFromCoreAsync().ConfigureAwait(true);
+            if (currentCoreMode is { } coreMode && coreMode != mode)
+            {
+                _state.PermissionMode = coreMode;
+                SettingsPermissionMode = coreMode;
+                SaveState(silent: true);
+                RaisePermissionModeChanged();
+            }
+            else
+            {
+                var restored = await PushPermissionModeAsync(previousMode, CancellationToken.None).ConfigureAwait(true);
+                if (restored.Success)
+                {
+                    _state.PermissionMode = previousMode;
+                    SettingsPermissionMode = previousMode;
+                    SaveState(silent: true);
+                    RaisePermissionModeChanged();
+                }
+                else
+                {
+                    // Core remains authoritative; never show a local rollback Core did not accept.
+                    rollbackError += $"；{restored.Error}";
+                }
+            }
+        }
+
+        SetSettingsStatus(Loc.F("审批模式未能同步到 KL Core：{0}", (rollbackError)), isError: true);
     }
 
     /// <summary>Config pane index: 请求批准 / 帮我批准 / 完全访问.</summary>
@@ -2544,6 +2624,10 @@ public sealed partial class MainWindowViewModel : ObservableObject
     /// <summary>Writes the API key into Core config; the draft is cleared afterwards.</summary>
     public async Task SaveApiKeyAsync()
     {
+        if (!EnsureCanWriteCore())
+        {
+            return;
+        }
         var key = SettingsApiKeyDraft.Trim();
         if (key.Length == 0)
         {
@@ -2906,11 +2990,16 @@ public sealed partial class MainWindowViewModel : ObservableObject
     private void ApplySearch()
     {
         var query = SearchText.Trim();
+        var matches = query.Length == 0
+            ? null
+            : Workspaces.SelectMany(workspace => workspace.Sessions)
+                .Where(session => session.Matches(query))
+                .ToHashSet();
         foreach (var workspace in Workspaces)
         {
-            workspace.ApplySearch(query);
+            workspace.ApplySearch(query, matches);
         }
-        RefreshRecentSessions();
+        RefreshRecentSessions(matches);
         OnPropertyChanged(nameof(ShowNoSessions));
         OnPropertyChanged(nameof(ShowNoSearchResults));
     }

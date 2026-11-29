@@ -5,7 +5,7 @@
              x:Class="Kl.Gui.Views.SettingsCodingView"
              x:DataType="vm:MainWindowViewModel">
     <StackPanel>
-                            <StackPanel IsVisible="{Binding IsSettingsHooks}" Spacing="50" Classes="settings-pane">
+                            <StackPanel IsVisible="{Binding IsSettingsHooks}" Tag="Hooks" Spacing="50" Classes="settings-pane">
                             <Grid ColumnDefinitions="*,Auto" Margin="0,2,0,0">
                             <TextBlock Text="{DynamicResource S.0b344dfa}" FontSize="12.5" Foreground="{DynamicResource TextCaption}" VerticalAlignment="Center" TextWrapping="Wrap" />
                             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
@@ -14,7 +14,7 @@
                             </StackPanel>
                             </Grid>
                             <StackPanel Spacing="0">
-                            <TextBlock Classes="settings-heading" Text="{DynamicResource S.5c08da81}" />
+                            <controls:HighlightTextBlock Classes="settings-heading" Text="{DynamicResource S.5c08da81}" />
                             <Border Classes="settings-card" Margin="0,17,0,0">
                             <StackPanel>
                             <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12" Margin="16,12,16,11"><Border Width="30" Height="30" CornerRadius="8" Background="#232326"><Path Width="15" Height="15" Data="{DynamicResource CodeIcon}" Stretch="Uniform" Stroke="{DynamicResource TextSecondary}" StrokeThickness="1.2" HorizontalAlignment="Center" VerticalAlignment="Center" /></Border><StackPanel Grid.Column="1" Spacing="2"><TextBlock Text="hooks.toml" FontSize="13.5" FontWeight="Medium" Foreground="{DynamicResource TextPrimary}" /><TextBlock Text="{Binding HooksStatusText}" FontSize="12" Foreground="{DynamicResource TextCaption}" TextWrapping="Wrap" /></StackPanel><TextBlock Grid.Column="2" Text="{Binding HooksFilePath}" FontSize="11" FontFamily="Cascadia Mono, Consolas" Foreground="{DynamicResource TextCaption}" VerticalAlignment="Center" MaxWidth="260" TextTrimming="CharacterEllipsis" /></Grid>
@@ -22,14 +22,14 @@
                             </Border>
                             </StackPanel>
                             </StackPanel>
-                            <StackPanel IsVisible="{Binding IsSettingsConnections}" Spacing="50" Classes="settings-pane">
+                            <StackPanel IsVisible="{Binding IsSettingsConnections}" Tag="Connections" Spacing="50" Classes="settings-pane">
                             <StackPanel Orientation="Horizontal" Spacing="4" Margin="0,-8,0,-20">
                             <Button Classes="filter" Classes.active="True" Content="{DynamicResource S.c1aa5ceb}" Tag="connect:this" Click="OnSettingsTabClicked" />
                             <Button Classes="filter" Content="{DynamicResource S.0b1735b3}" Tag="connect:other" Click="OnSettingsTabClicked" />
                             <Button Classes="filter" Content="SSH" Tag="connect:ssh" Click="OnSettingsTabClicked" />
                             </StackPanel>
                             <StackPanel Spacing="0" Classes="settings-tab-page" Tag="connect:this">
-                            <TextBlock Classes="settings-heading" Text="{DynamicResource S.1fa394a4}" />
+                            <controls:HighlightTextBlock Classes="settings-heading" Text="{DynamicResource S.1fa394a4}" />
                             <Border Classes="settings-card" Margin="0,17,0,0">
                             <StackPanel>
                             <StackPanel Spacing="10" HorizontalAlignment="Center" Margin="16,34"><StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Center"><Path Width="24" Height="30" Data="{DynamicResource PanelIcon}" Stretch="Uniform" Stroke="{DynamicResource TextTertiary}" StrokeThickness="1.2" Fill="Transparent" /><Path Width="34" Height="26" Data="{DynamicResource PanelIcon}" Stretch="Uniform" Stroke="{DynamicResource TextTertiary}" StrokeThickness="1.2" Fill="Transparent" /></StackPanel><TextBlock Text="{DynamicResource S.143345c3}" FontSize="12.5" Foreground="{DynamicResource TextSecondary}" HorizontalAlignment="Center" /><Button Classes="secondary settings-button" Content="{DynamicResource S.7a8a11ea}" HorizontalAlignment="Center" Click="OnOpenRemoteCoreSettingsClicked" /></StackPanel>
@@ -38,12 +38,12 @@
                             </StackPanel>
                             <StackPanel Spacing="0" Classes="settings-tab-page" Tag="connect:other"
                                         IsVisible="False">
-                            <TextBlock Classes="settings-heading" Text="{DynamicResource S.96c28e58}" />
+                            <controls:HighlightTextBlock Classes="settings-heading" Text="{DynamicResource S.96c28e58}" />
                             <Border Classes="settings-card" Margin="0,17,0,0">
                             <StackPanel>
                             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" Margin="16,12,16,11">
                             <StackPanel Spacing="3" VerticalAlignment="Center">
-                            <TextBlock Classes="settings-title" Text="{DynamicResource S.37aac5b4}" />
+                            <controls:HighlightTextBlock Classes="settings-title" Text="{DynamicResource S.37aac5b4}" />
                             <TextBlock Classes="settings-desc" Text="{DynamicResource S.865cf10e}" HorizontalAlignment="Left" MaxWidth="650" />
                             </StackPanel>
                             <TextBox x:Name="RemoteEndpointBox" Grid.Column="1" Classes="settings-input" Width="260" VerticalAlignment="Center"
@@ -53,7 +53,7 @@
                             <Border Classes="settings-divider" />
                             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" Margin="16,12,16,11">
                             <StackPanel Spacing="3" VerticalAlignment="Center">
-                            <TextBlock Classes="settings-title" Text="{DynamicResource S.70133285}" />
+                            <controls:HighlightTextBlock Classes="settings-title" Text="{DynamicResource S.70133285}" />
                             <TextBlock Classes="settings-desc" Text="{DynamicResource S.a21f63e7}" HorizontalAlignment="Left" MaxWidth="650" />
                             </StackPanel>
                             <TextBox Grid.Column="1" Classes="settings-input" Width="260" VerticalAlignment="Center"
@@ -63,7 +63,7 @@
                             <Border Classes="settings-divider" />
                             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" Margin="16,12,16,11">
                             <StackPanel Spacing="3" VerticalAlignment="Center">
-                            <TextBlock Classes="settings-title" Text="{DynamicResource S.ddda9c0d}" />
+                            <controls:HighlightTextBlock Classes="settings-title" Text="{DynamicResource S.ddda9c0d}" />
                             <TextBlock Classes="settings-desc" Text="{DynamicResource S.c18f65be}" HorizontalAlignment="Left" MaxWidth="650" />
                             </StackPanel>
                             <TextBox Grid.Column="1" Classes="settings-input" Width="260" VerticalAlignment="Center"
@@ -89,25 +89,25 @@
                             </StackPanel>
                             <StackPanel Spacing="0" Classes="settings-tab-page" Tag="connect:ssh"
                                         IsVisible="False">
-                            <TextBlock Classes="settings-heading" Text="SSH" />
+                            <controls:HighlightTextBlock Classes="settings-heading" Text="SSH" />
                             <Border Classes="settings-card" Margin="0,17,0,0">
                             <TextBlock Text="{DynamicResource S.b9934ad3}" FontSize="12.5"
                                        Foreground="{DynamicResource TextCaption}" Margin="16,18" />
                             </Border>
                             </StackPanel>
                             </StackPanel>
-                            <StackPanel IsVisible="{Binding IsSettingsCodeReview}" Spacing="50" Classes="settings-pane">
+                            <StackPanel IsVisible="{Binding IsSettingsCodeReview}" Tag="CodeReview" Spacing="50" Classes="settings-pane">
                             <StackPanel Orientation="Horizontal" Spacing="4" Margin="0,-8,0,-20">
                             <Button Classes="filter" Classes.active="True" Content="{DynamicResource S.57907a69}" Tag="review:prefs" Click="OnSettingsTabClicked" />
                             <Button Classes="filter" Content="{DynamicResource S.018df70e}" Tag="review:agent" Click="OnSettingsTabClicked" />
                             </StackPanel>
                             <StackPanel Spacing="0" Classes="settings-tab-page" Tag="review:prefs">
-                            <TextBlock Classes="settings-heading" Text="{DynamicResource S.e38a88e4}" />
+                            <controls:HighlightTextBlock Classes="settings-heading" Text="{DynamicResource S.e38a88e4}" />
                             <Border Classes="settings-card" Margin="0,17,0,0">
                             <StackPanel>
                             <Grid ColumnDefinitions="*,Auto" Margin="16,12,16,11">
                             <StackPanel Spacing="3" VerticalAlignment="Center">
-                            <TextBlock Classes="settings-title" Text="{DynamicResource S.f8e477cc}" />
+                            <controls:HighlightTextBlock Classes="settings-title" Text="{DynamicResource S.f8e477cc}" />
                             <TextBlock Classes="settings-desc" Text="{DynamicResource S.a9c3bf39}" HorizontalAlignment="Left" MaxWidth="650" />
                             </StackPanel>
                             <ComboBox Grid.Column="1" Classes="settings-select" VerticalAlignment="Center" SelectedIndex="{Binding ReviewModeIndex, Mode=TwoWay}">
@@ -120,7 +120,7 @@
                             </Border>
                             <StackPanel Spacing="0" Margin="0,50,0,0">
                             <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,6">
-                            <TextBlock Classes="settings-heading" Text="{DynamicResource S.9466e900}" VerticalAlignment="Center" />
+                            <controls:HighlightTextBlock Classes="settings-heading" Text="{DynamicResource S.9466e900}" VerticalAlignment="Center" />
                             <Button Grid.Column="1" Classes="secondary settings-button" Content="{DynamicResource S.3ca222db}"
                                     Click="OnRunReviewClicked" IsEnabled="{Binding CanRunReview}" />
                             </Grid>
@@ -157,12 +157,12 @@
                             </StackPanel>
                             <StackPanel Spacing="0" Classes="settings-tab-page" Tag="review:agent"
                                         IsVisible="False">
-                            <TextBlock Classes="settings-heading" Text="{DynamicResource S.018df70e}" />
+                            <controls:HighlightTextBlock Classes="settings-heading" Text="{DynamicResource S.018df70e}" />
                             <Border Classes="settings-card" Margin="0,17,0,0">
                             <StackPanel>
                             <Grid ColumnDefinitions="*,Auto" Margin="16,12,16,11">
                             <StackPanel Spacing="3" VerticalAlignment="Center">
-                            <TextBlock Classes="settings-title" Text="{DynamicResource S.978fd055}" />
+                            <controls:HighlightTextBlock Classes="settings-title" Text="{DynamicResource S.978fd055}" />
                             <TextBlock Classes="settings-desc" Text="{DynamicResource S.147eaeb5}" HorizontalAlignment="Left" MaxWidth="650" />
                             </StackPanel>
                             <ToggleSwitch Grid.Column="1" Classes="setting" IsChecked="{Binding ReviewFullFiles, Mode=TwoWay}" VerticalAlignment="Center" />
@@ -170,13 +170,13 @@
                             </StackPanel>
                             </Border>
                             <StackPanel Spacing="0" Margin="0,50,0,0">
-                            <TextBlock Classes="settings-heading" Text="{DynamicResource S.613642c6}" />
+                            <controls:HighlightTextBlock Classes="settings-heading" Text="{DynamicResource S.613642c6}" />
                             <TextBlock Classes="settings-desc" Text="{DynamicResource S.820e0028}" Margin="0,8,0,0" HorizontalAlignment="Left" />
                             <TextBox Classes="settings-textarea" Margin="0,10,0,0" PlaceholderText="{DynamicResource S.885e1ae3}" Text="{Binding ReviewInstructions, Mode=TwoWay}" AcceptsReturn="True" />
                             </StackPanel>
                             </StackPanel>
                             </StackPanel>
-                            <StackPanel IsVisible="{Binding IsSettingsGit}" Spacing="50" Classes="settings-pane">
+                            <StackPanel IsVisible="{Binding IsSettingsGit}" Tag="Git" Spacing="50" Classes="settings-pane">
                             <Border IsVisible="{Binding IsRemoteCore}" Classes="settings-card" Margin="0,0,0,0">
                             <TextBlock Text="{Binding RemoteCoreNotice}" FontSize="12"
                                        Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap"
@@ -184,14 +184,14 @@
                             </Border>
                                                         <StackPanel Spacing="0">
                             <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,6">
-                            <TextBlock Classes="settings-heading" Text="{DynamicResource S.bf962b2b}" />
+                            <controls:HighlightTextBlock Classes="settings-heading" Text="{DynamicResource S.bf962b2b}" />
                             <Button Grid.Column="1" Classes="secondary settings-button" Content="{DynamicResource S.aee88743}" Click="OnRefreshGitClicked" IsEnabled="{Binding !IsRemoteCore}" />
                             </Grid>
                             <Border Classes="settings-card" Margin="0,11,0,0">
                             <StackPanel>
                             <Grid ColumnDefinitions="*,Auto" Margin="16,12,16,11">
                             <StackPanel Spacing="3" VerticalAlignment="Center">
-                            <TextBlock Classes="settings-title" Text="{DynamicResource S.a251448a}" />
+                            <controls:HighlightTextBlock Classes="settings-title" Text="{DynamicResource S.a251448a}" />
                             <TextBlock Text="{Binding GitBranchText}" Classes="settings-desc"
                                        FontFamily="Cascadia Mono, Consolas" HorizontalAlignment="Left" />
                             </StackPanel>
@@ -201,7 +201,7 @@
                             </Grid>
                             <Border Classes="settings-divider" />
                             <Grid ColumnDefinitions="*,Auto" Margin="16,12,16,11">
-                            <TextBlock Classes="settings-title" Text="{DynamicResource S.6320b4a8}" VerticalAlignment="Center" />
+                            <controls:HighlightTextBlock Classes="settings-title" Text="{DynamicResource S.6320b4a8}" VerticalAlignment="Center" />
                             <TextBlock Grid.Column="1" Text="{Binding GitStatusText}" FontSize="12"
                                        Foreground="{DynamicResource TextCaption}" TextWrapping="Wrap"
                                        TextAlignment="Right" MaxWidth="480" />
@@ -213,7 +213,7 @@
                             <StackPanel>
                             <Grid ColumnDefinitions="*,Auto" Margin="16,12,16,11">
                             <StackPanel Spacing="3" VerticalAlignment="Center">
-                            <TextBlock Classes="settings-title" Text="{DynamicResource S.f106fe6c}" />
+                            <controls:HighlightTextBlock Classes="settings-title" Text="{DynamicResource S.f106fe6c}" />
                             <TextBlock Classes="settings-desc" Text="{DynamicResource S.c8afdcec}" HorizontalAlignment="Left" MaxWidth="650" />
                             </StackPanel>
                             <TextBox Grid.Column="1" Classes="settings-input" Width="260" VerticalAlignment="Center" PlaceholderText="kl/" Text="{Binding GitBranchPrefix, Mode=TwoWay}" />
@@ -221,9 +221,9 @@
                             </StackPanel>
                             </Border>
                             </StackPanel>
-                            <StackPanel IsVisible="{Binding IsSettingsEnvironments}" Spacing="50" Classes="settings-pane">
+                            <StackPanel IsVisible="{Binding IsSettingsEnvironments}" Tag="Environments" Spacing="50" Classes="settings-pane">
                             <StackPanel Spacing="0">
-                            <TextBlock Classes="settings-heading" Text="{DynamicResource S.682279bf}" />
+                            <controls:HighlightTextBlock Classes="settings-heading" Text="{DynamicResource S.682279bf}" />
                             <StackPanel Spacing="10" Margin="0,10,0,0"><Grid ColumnDefinitions="*,Auto"><Button Grid.Column="1" Classes="secondary settings-button" Click="OnAddWorkspaceClicked" Content="{DynamicResource S.8964f53a}" /></Grid>
                             <Border Classes="settings-card" Margin="0,17,0,0">
                             <StackPanel>
@@ -232,19 +232,19 @@
                             </Border></StackPanel>
                             </StackPanel>
                             </StackPanel>
-                            <StackPanel IsVisible="{Binding IsSettingsWorktrees}" Spacing="50" Classes="settings-pane">
+                            <StackPanel IsVisible="{Binding IsSettingsWorktrees}" Tag="Worktrees" Spacing="50" Classes="settings-pane">
                             <Border IsVisible="{Binding IsRemoteCore}" Classes="settings-card" Margin="0,0,0,0">
                             <TextBlock Text="{Binding RemoteCoreNotice}" FontSize="12"
                                        Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap"
                                        Margin="16,12" />
                             </Border>
                                                         <StackPanel Spacing="0">
-                            <TextBlock Classes="settings-heading" Text="{DynamicResource S.c55746be}" />
+                            <controls:HighlightTextBlock Classes="settings-heading" Text="{DynamicResource S.c55746be}" />
                             <Border Classes="settings-card" Margin="0,17,0,0">
                             <StackPanel>
                             <Grid ColumnDefinitions="*,Auto" Margin="16,12,16,11">
                             <StackPanel Spacing="3" VerticalAlignment="Center">
-                            <TextBlock Classes="settings-title" Text="{DynamicResource S.701416d1}" />
+                            <controls:HighlightTextBlock Classes="settings-title" Text="{DynamicResource S.701416d1}" />
                             <TextBlock Classes="settings-desc" Text="{DynamicResource S.01fe53b3}" HorizontalAlignment="Left" MaxWidth="650" />
                             </StackPanel>
                             <TextBox Grid.Column="1" Classes="settings-input" Width="300" VerticalAlignment="Center" PlaceholderText="{DynamicResource S.ff6b830e}" Text="{Binding WorktreeRoot, Mode=TwoWay}" />
@@ -252,13 +252,13 @@
                             <Border Classes="settings-divider" />
                             <Grid ColumnDefinitions="*,Auto" Margin="16,12,16,11">
                             <StackPanel Spacing="3" VerticalAlignment="Center">
-                            <TextBlock Classes="settings-title" Text="{DynamicResource S.61b25d27}" />
+                            <controls:HighlightTextBlock Classes="settings-title" Text="{DynamicResource S.61b25d27}" />
                             </StackPanel>
                             <ToggleSwitch Grid.Column="1" Classes="setting" IsChecked="{Binding WorktreeFetchBeforeCreate, Mode=TwoWay}" VerticalAlignment="Center" />
                             </Grid>
                             <Grid ColumnDefinitions="*,Auto" Margin="16,12,16,11">
                             <StackPanel Spacing="3" VerticalAlignment="Center">
-                            <TextBlock Classes="settings-title" Text="{DynamicResource S.42cdc8b2}" />
+                            <controls:HighlightTextBlock Classes="settings-title" Text="{DynamicResource S.42cdc8b2}" />
                             </StackPanel>
                             <ToggleSwitch Grid.Column="1" Classes="setting" IsChecked="{Binding WorktreeConfirmDelete, Mode=TwoWay}" VerticalAlignment="Center" />
                             </Grid>
@@ -267,7 +267,7 @@
                             </StackPanel>
                             <StackPanel Spacing="0">
                             <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,6">
-                            <TextBlock Classes="settings-heading" Text="{DynamicResource S.4182ea9b}" />
+                            <controls:HighlightTextBlock Classes="settings-heading" Text="{DynamicResource S.4182ea9b}" />
                             <Button Grid.Column="1" Classes="secondary settings-button" Content="{DynamicResource S.aee88743}" Click="OnRefreshWorktreesClicked" IsEnabled="{Binding !IsRemoteCore}" />
                             </Grid>
                             <TextBlock Text="{Binding WorktreesStatusText}" FontSize="12" Foreground="{DynamicResource TextCaption}" Margin="0,0,0,10" />
@@ -311,10 +311,10 @@
                             </Border>
                             </StackPanel>
                             </StackPanel>
-                            <StackPanel IsVisible="{Binding IsSettingsAudit}" Spacing="50" Classes="settings-pane">
+                            <StackPanel IsVisible="{Binding IsSettingsAudit}" Tag="Audit" Spacing="50" Classes="settings-pane">
                             <StackPanel Spacing="0">
                             <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,6">
-                            <TextBlock Classes="settings-heading" Text="{DynamicResource S.3962aa6a}" />
+                            <controls:HighlightTextBlock Classes="settings-heading" Text="{DynamicResource S.3962aa6a}" />
                             <Button x:Name="AuditRefreshButton" Grid.Column="1" Classes="secondary settings-button" Content="{DynamicResource S.aee88743}" Click="OnRefreshAuditClicked" />
                             </Grid>
                             <TextBlock Text="{Binding AuditStatusText}" FontSize="12" Foreground="{DynamicResource TextCaption}" Margin="0,0,0,10" />

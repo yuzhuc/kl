@@ -27,6 +27,17 @@ public sealed class SessionItemViewModel : ObservableObject
     public SessionState State { get; }
     public string Id => State.Id;
 
+    private string _corePreview = string.Empty;
+
+    /// <summary>Last message for notification cards; Core's last_message fills it before a session is opened.</summary>
+    public string Preview => State.Messages.LastOrDefault()?.Text ?? _corePreview;
+
+    public void SetCorePreview(string? lastMessage)
+    {
+        _corePreview = lastMessage ?? string.Empty;
+        OnPropertyChanged(nameof(Preview));
+    }
+
     public string Title
     {
         get => State.Title;

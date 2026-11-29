@@ -17,6 +17,39 @@ public static class WorkspaceFileIndex
     private static readonly object CacheLock = new();
     private static readonly Dictionary<string, IReadOnlyList<string>> Cache =
         new(StringComparer.OrdinalIgnoreCase);
+    private static readonly HashSet<string> Warming = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Builds the listing in the background so the first palette query hits the cache.</summary>
+    public static void Warm(string workspace)
+    {
+        if (string.IsNullOrWhiteSpace(workspace) || !Directory.Exists(workspace))
+        {
+            return;
+        }
+
+        lock (CacheLock)
+        {
+            if (!Warming.Add(workspace))
+            {
+                return;
+            }
+        }
+
+        _ = Task.Run(() =>
+        {
+            try
+            {
+                Files(workspace);
+            }
+            finally
+            {
+                lock (CacheLock)
+                {
+                    Warming.Remove(workspace);
+                }
+            }
+        });
+    }
 
     /// <summary>Relative paths with forward slashes, sorted; cached per workspace.</summary>
     public static IReadOnlyList<string> Files(string workspace)
@@ -138,8 +171,10 @@ public static class WorkspaceFileIndex
         IReadOnlyList<string> files,
         string? query,
         int maxGroups,
-        int maxLinesPerGroup)
+        int maxLinesPerGroup,
+        CancellationToken cancellationToken = default)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         var needle = query?.Trim() ?? string.Empty;
         if (needle.Length < 2 || maxGroups <= 0 || maxLinesPerGroup <= 0)
         {
@@ -149,13 +184,14 @@ public static class WorkspaceFileIndex
         var results = new List<(string, IReadOnlyList<PaletteLineMatch>)>();
         foreach (var relative in files)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             if (results.Count >= maxGroups)
             {
                 break;
             }
 
             var fullPath = Path.Combine(workspace, relative.Replace('/', Path.DirectorySeparatorChar));
-            var matches = MatchFile(fullPath, needle, maxLinesPerGroup);
+            var matches = MatchFile(fullPath, needle, maxLinesPerGroup, cancellationToken);
             if (matches.Count > 0)
             {
                 results.Add((relative, matches));
@@ -165,7 +201,11 @@ public static class WorkspaceFileIndex
         return results;
     }
 
-    private static List<PaletteLineMatch> MatchFile(string path, string needle, int limit)
+    private static List<PaletteLineMatch> MatchFile(
+        string path,
+        string needle,
+        int limit,
+        CancellationToken cancellationToken)
     {
         var matches = new List<PaletteLineMatch>();
         try
@@ -181,6 +221,11 @@ public static class WorkspaceFileIndex
             while (reader.ReadLine() is { } line)
             {
                 lineNumber++;
+                if ((lineNumber & 63) == 0)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                }
+
                 if (line.Contains('\0'))
                 {
                     return new List<PaletteLineMatch>();

@@ -54,6 +54,127 @@ public sealed class MainWindowViewModelStateTests
     }
 
     [Fact]
+    public async Task DeletingTheActiveSessionOpensTheNextOne()
+    {
+        using var temp = new TempDirectory();
+        var store = temp.CreateStore();
+        var core = new FakeCoreSessionService();
+        var vm = CreateWithSessions(temp, store, core, "第一条", "第二条");
+        var first = vm.Workspaces.SelectMany(workspace => workspace.Sessions).Single(item => item.Id == "sess-1");
+        await vm.OpenSessionAsync(first);
+
+        vm.BeginDelete(first);
+        vm.ConfirmDelete();
+
+        var deadline = DateTime.UtcNow.AddSeconds(5);
+        while (!core.OpenRequests.Any(request => request.SessionId == "sess-2") && DateTime.UtcNow < deadline)
+        {
+            await Task.Delay(20);
+        }
+
+        Assert.Contains(core.OpenRequests, request => request.SessionId == "sess-2");
+    }
+
+    [Fact]
+    public async Task RemovingTheActiveProjectOpensItsReplacementSession()
+    {
+        using var temp = new TempDirectory();
+        var store = temp.CreateStore();
+        var other = Path.Combine(temp.Path, "other");
+        store.Save(new AppState
+        {
+            ActiveWorkspaceId = "ws-a",
+            Workspaces =
+            [
+                new WorkspaceState
+                {
+                    Id = "ws-a",
+                    Name = "A",
+                    Path = temp.Path,
+                    Sessions = [new SessionState { Id = "sess-a", Title = "A 会话" }]
+                },
+                new WorkspaceState
+                {
+                    Id = "ws-b",
+                    Name = "B",
+                    Path = other,
+                    Sessions = [new SessionState { Id = "sess-b", Title = "B 会话" }]
+                }
+            ]
+        });
+        var core = new FakeCoreSessionService
+        {
+            Snapshot = new CoreCatalogSnapshot(
+                true,
+                string.Empty,
+                "test-core",
+                1,
+                "fake",
+                "fake-model",
+                ["fake-model"],
+                true,
+                [
+                    TestData.Summary("sess-a", temp.Path, "A 会话"),
+                    TestData.Summary("sess-b", other, "B 会话")
+                ])
+        };
+        var vm = TestData.CreateViewModel(temp, store, core);
+
+        vm.RemoveWorkspace(vm.Workspaces.Single(workspace => workspace.Id == "ws-a"));
+
+        var deadline = DateTime.UtcNow.AddSeconds(5);
+        while (!core.OpenRequests.Any(request => request.SessionId == "sess-b") && DateTime.UtcNow < deadline)
+        {
+            await Task.Delay(20);
+        }
+
+        Assert.Equal("ws-b", Assert.Single(vm.Workspaces).Id);
+        Assert.Contains(core.OpenRequests, request => request.SessionId == "sess-b");
+    }
+
+    [Fact]
+    public async Task NotificationPreviewUsesCoreLastMessageBeforeOpening()
+    {
+        using var temp = new TempDirectory();
+        var store = temp.CreateStore();
+        var core = new FakeCoreSessionService
+        {
+            Snapshot = new CoreCatalogSnapshot(
+                true,
+                string.Empty,
+                "test-core",
+                1,
+                "fake",
+                "fake-model",
+                ["fake-model"],
+                true,
+                [
+                    new CoreSessionSummary(
+                        "sess-1",
+                        temp.Path,
+                        "fake",
+                        "fake-model",
+                        "2026-11-03T10:00:00+08:00",
+                        2,
+                        "历史对话",
+                        null,
+                        "最后一条回复",
+                        false)
+                ])
+        };
+        var vm = TestData.CreateViewModel(temp, store, core);
+
+        var deadline = DateTime.UtcNow.AddSeconds(5);
+        while (vm.Workspaces.SelectMany(workspace => workspace.Sessions).FirstOrDefault() is not { Preview.Length: > 0 }
+               && DateTime.UtcNow < deadline)
+        {
+            await Task.Delay(20);
+        }
+
+        Assert.Equal("最后一条回复", Assert.Single(vm.Workspaces.SelectMany(workspace => workspace.Sessions)).Preview);
+    }
+
+    [Fact]
     public void CleanupDialogListsOnlyOldChats()
     {
         using var temp = new TempDirectory();
@@ -88,20 +209,77 @@ public sealed class MainWindowViewModelStateTests
     }
 
     [Fact]
-    public void PaletteSearchesPromptsFromTheHistoryFile()
+    public void PaletteNoLongerSearchesTheHistoryFile()
     {
         using var temp = new TempDirectory();
         var store = temp.CreateStore();
         var vm = CreateWithSessions(temp, store, new FakeCoreSessionService(), "月度汇报", "发布清单");
         File.WriteAllText(
             System.IO.Path.Combine(temp.Path, "history.jsonl"),
-            "{\"session_id\":\"sess-2\",\"ts\":1,\"text\":\"请检查 flurble 的构建脚本\"}\n");
+            """{"session_id":"sess-2","ts":1,"text":"请检查 flurble 的构建脚本"}""");
 
-        vm.SearchText = "flurble";
+        vm.PaletteQuery = "flurble";
         vm.RefreshPaletteSessions();
 
-        var match = Assert.Single(vm.PaletteSessions);
-        Assert.Equal("sess-2", match.Id);
+        Assert.Empty(vm.PaletteSessions);
+
+        vm.PaletteQuery = "月度汇报";
+        vm.RefreshPaletteSessions();
+        Assert.Equal("sess-1", Assert.Single(vm.PaletteSessions).Id);
+    }
+
+    [Fact]
+    public void PaletteQueryDoesNotFilterTheSidebar()
+    {
+        using var temp = new TempDirectory();
+        var store = temp.CreateStore();
+        var vm = CreateWithSessions(temp, store, new FakeCoreSessionService(), "月度汇报", "发布清单");
+        var workspace = Assert.Single(vm.Workspaces);
+
+        vm.OpenSearchPalette();
+        vm.PaletteQuery = "月度汇报";
+
+        Assert.Equal("sess-1", Assert.Single(vm.PaletteSessions).Id);
+        Assert.All(workspace.Sessions, session => Assert.True(session.IsVisible));
+        Assert.Equal(string.Empty, vm.SearchText);
+    }
+
+    [Fact]
+    public void SidebarSearchDoesNotChangePaletteResults()
+    {
+        using var temp = new TempDirectory();
+        var store = temp.CreateStore();
+        var vm = CreateWithSessions(temp, store, new FakeCoreSessionService(), "月度汇报", "发布清单");
+
+        vm.OpenSearchPalette();
+        vm.PaletteQuery = "月度汇报";
+        Assert.Single(vm.PaletteSessions);
+
+        vm.SearchText = "不存在";
+
+        Assert.Single(vm.PaletteSessions);
+        Assert.True(vm.ShowNoSearchResults);
+    }
+
+    [Fact]
+    public async Task PaletteContentSearchRunsOnlyForTheTextFilter()
+    {
+        using var temp = new TempDirectory();
+        var store = temp.CreateStore();
+        var vm = CreateWithSessions(temp, store, new FakeCoreSessionService(), "月度汇报");
+        File.WriteAllText(Path.Combine(temp.Path, "notes.txt"), "needle content");
+
+        vm.OpenSearchPalette();
+        vm.PaletteQuery = "needle";
+        vm.SetPaletteFilter("all");
+        await vm.RefreshPaletteFileSearchAsync();
+
+        Assert.Empty(vm.PaletteTextMatches);
+
+        vm.SetPaletteFilter("text");
+        await vm.RefreshPaletteFileSearchAsync();
+
+        Assert.Contains(vm.PaletteTextMatches, group => group.RelativePath == "notes.txt");
     }
 
     [Fact]
@@ -671,6 +849,44 @@ public sealed class MainWindowViewModelStateTests
     }
 
     [Fact]
+    public void DirectoryAttachmentsExpandToTextFilesAndDeduplicate()
+    {
+        using var temp = new TempDirectory();
+        var store = temp.CreateStore();
+        TestData.Seed(store, temp.Path);
+        var vm = TestData.CreateViewModel(temp, store, new FakeCoreSessionService());
+        var folder = Path.Combine(temp.Path, "notes");
+        Directory.CreateDirectory(Path.Combine(folder, "src"));
+        Directory.CreateDirectory(Path.Combine(folder, "node_modules"));
+        File.WriteAllText(Path.Combine(folder, "a.md"), "a");
+        File.WriteAllText(Path.Combine(folder, "src", "b.cs"), "b");
+        File.WriteAllText(Path.Combine(folder, "image.png"), "png");
+        File.WriteAllText(Path.Combine(folder, "node_modules", "skip.js"), "js");
+
+        vm.AddAttachments([folder, Path.Combine(folder, "a.md")]);
+
+        Assert.Equal(["a.md", "b.cs"], vm.PendingAttachments.Select(item => item.Name));
+        Assert.Equal(string.Empty, vm.ErrorMessage);
+    }
+
+    [Fact]
+    public void DirectoryWithoutTextFilesReportsNoAttachments()
+    {
+        using var temp = new TempDirectory();
+        var store = temp.CreateStore();
+        TestData.Seed(store, temp.Path);
+        var vm = TestData.CreateViewModel(temp, store, new FakeCoreSessionService());
+        var folder = Path.Combine(temp.Path, "images");
+        Directory.CreateDirectory(folder);
+        File.WriteAllText(Path.Combine(folder, "x.png"), "png");
+
+        vm.AddAttachments([folder]);
+
+        Assert.Empty(vm.PendingAttachments);
+        Assert.Contains("没有可添加的文本附件", vm.ErrorMessage);
+    }
+
+    [Fact]
     public void NotificationFilterAndSidebarWidthPresetsPersist()
     {
         using var temp = new TempDirectory();
@@ -689,8 +905,6 @@ public sealed class MainWindowViewModelStateTests
         vm.SetSidebarWidth(238);
         Assert.Equal(238, vm.SidebarWidth);
 
-        vm.RestoreLastSession = false;
-        Assert.False(store.Load().RestoreLastSession);
     }
 
     [Fact]
@@ -878,6 +1092,8 @@ public sealed class MainWindowViewModelStateTests
         Assert.Equal(2, vm.HeadingStyleIndex);
         Assert.False(vm.QuickAnswers);
 
+        var changes = new List<string>();
+        vm.PropertyChanged += (_, e) => changes.Add(e.PropertyName ?? string.Empty);
         vm.WebSearch = true;
         vm.NetworkAccess = true;
         vm.MemoryEnabled = true;
@@ -894,6 +1110,24 @@ public sealed class MainWindowViewModelStateTests
         vm.QuickAnswers = true;
         await vm.SaveCustomInstructionsAsync();
 
+        Assert.True(vm.WebSearch);
+        Assert.True(vm.NetworkAccess);
+        Assert.True(vm.MemoryEnabled);
+        Assert.True(vm.PluginsEnabled);
+        Assert.Equal(2, vm.OutputVerbosityIndex);
+        Assert.Equal(1, vm.ReasoningSummaryIndex);
+        Assert.Equal(1, vm.PersonalStyleIndex);
+        Assert.Equal(1, vm.WarmthIndex);
+        Assert.Equal(2, vm.EnthusiasmIndex);
+        Assert.Equal(1, vm.EmojiIndex);
+        Assert.Equal(2, vm.VisualAnswersIndex);
+        Assert.Equal(1, vm.HeadingStyleIndex);
+        Assert.True(vm.QuickAnswers);
+        Assert.Contains(nameof(vm.WebSearch), changes);
+        Assert.Equal(1, changes.Count(name => name == nameof(vm.OutputVerbosityIndex)));
+        Assert.Equal(1, changes.Count(name => name == nameof(vm.ReasoningSummaryIndex)));
+        Assert.Equal(1, changes.Count(name => name == nameof(vm.PersonalStyleIndex)));
+        Assert.DoesNotContain(nameof(vm.SaveCustomInstructionsAsync), changes);
         Assert.Contains(core.AgentConfigSets, patch => ReadBool(patch, "web_search"));
         Assert.Contains(core.AgentConfigSets, patch => ReadBool(patch, "network_access"));
         Assert.Contains(core.AgentConfigSets, patch => ReadBool(patch, "memory_enabled"));
@@ -1423,6 +1657,94 @@ public sealed class MainWindowViewModelStateTests
 
         Assert.False(vm.ImportPlugin(temp.Path));
         Assert.Contains("远程", vm.ErrorMessage);
+    }
+
+    [Fact]
+    public async Task FailedAgentSettingWriteRestoresPreviousValue()
+    {
+        using var temp = new TempDirectory();
+        var store = temp.CreateStore();
+        TestData.Seed(store, temp.Path);
+        var core = new FakeCoreSessionService
+        {
+            AgentConfigFailure = _ => new Kl.Client.JsonRpcException(-32000, "agent write failed")
+        };
+        var vm = TestData.CreateViewModel(temp, store, core);
+        await vm.RefreshAgentSettingsAsync();
+        var previous = vm.WebSearch;
+        var requested = !previous;
+        var notifications = new List<string?>();
+        vm.PropertyChanged += (_, e) => notifications.Add(e.PropertyName);
+        vm.WebSearch = requested;
+        var deadline = DateTime.UtcNow.AddSeconds(5);
+        while (vm.ErrorMessage.Length == 0 && DateTime.UtcNow < deadline)
+        {
+            await Task.Delay(10);
+        }
+
+        Assert.Equal(previous, vm.WebSearch);
+        Assert.Contains("agent write failed", vm.ErrorMessage);
+        Assert.Single(core.AgentConfigSets);
+        Assert.Contains(nameof(vm.WebSearch), notifications);
+    }
+
+    [Fact]
+    public async Task FailedAgentSettingWriteRestoresRequestedValueNotification()
+    {
+        using var temp = new TempDirectory();
+        var store = temp.CreateStore();
+        TestData.Seed(store, temp.Path);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var core = new FakeCoreSessionService { AgentConfigRelease = release };
+        var vm = TestData.CreateViewModel(temp, store, core);
+        await vm.RefreshAgentSettingsAsync();
+        var previous = vm.WebSearch;
+        var requested = !previous;
+        var notifications = new List<string?>();
+        vm.PropertyChanged += (_, e) => notifications.Add(e.PropertyName);
+
+        vm.WebSearch = requested;
+        var deadline = DateTime.UtcNow.AddSeconds(5);
+        while (core.AgentConfigSets.Count == 0 && DateTime.UtcNow < deadline)
+        {
+            await Task.Delay(10);
+        }
+
+        Assert.Equal(requested, vm.WebSearch);
+        Assert.Contains(nameof(vm.WebSearch), notifications);
+        core.AgentConfigFailure = _ => new Kl.Client.JsonRpcException(-32000, "agent write failed");
+        release.SetResult();
+        while (vm.ErrorMessage.Length == 0 && DateTime.UtcNow < deadline)
+        {
+            await Task.Delay(10);
+        }
+
+        Assert.Equal(previous, vm.WebSearch);
+        Assert.Contains("agent write failed", vm.ErrorMessage);
+        Assert.Single(core.AgentConfigSets);
+        Assert.Equal(2, notifications.Count(name => name == nameof(vm.WebSearch)));
+    }
+
+    [Fact]
+    public void RemoteCoreCannotOpenLocalTerminal()
+    {
+        using var temp = new TempDirectory();
+        var store = temp.CreateStore();
+        TestData.Seed(store, temp.Path);
+        var state = store.Load();
+        state.TerminalPanelOpen = true;
+        store.Save(state);
+        var vm = TestData.CreateViewModel(temp, store, new FakeCoreSessionService { IsRemoteCore = true });
+
+        Assert.False(vm.IsTerminalPanelOpen);
+        vm.ShowTerminalPanelControl = true;
+        vm.IsTerminalPanelOpen = true;
+
+        Assert.False(vm.ShowTerminalPanelControl);
+        Assert.False(vm.IsTerminalPanelOpen);
+        Assert.Contains("本地终端", vm.ErrorMessage);
+        Assert.False(store.Load().TerminalPanelOpen);
+        Assert.True(store.Load().ShowTerminalPanelControl);
     }
 
     [Fact]

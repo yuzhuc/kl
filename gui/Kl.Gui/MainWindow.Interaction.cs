@@ -1,4 +1,4 @@
-using System.Collections.Specialized;
+﻿using System.Collections.Specialized;
 using Avalonia;
 using System.Diagnostics;
 using System.ComponentModel;
@@ -726,8 +726,8 @@ public partial class MainWindow : Window
         CloseMoreMenu();
         CloseProjectSectionMenus();
         HidePreviewCards();
-        WorkspaceMenuPopup.IsOpen = false;
-        ProductMenuPopup.IsOpen = false;
+        ClosePopup(WorkspaceMenuPopup);
+        ClosePopup(ProductMenuPopup);
         _viewModel.CloseSearchPalette();
         if (_viewModel.IsNotificationsVisible)
         {

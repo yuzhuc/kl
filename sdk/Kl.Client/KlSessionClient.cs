@@ -1,4 +1,4 @@
-using System.Text;
+﻿using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Threading.Channels;
@@ -843,7 +843,8 @@ public sealed class KlSessionClient : IAsyncDisposable
             Sanitize(GetString(data, "action")),
             Sanitize(GetString(data, "resource")),
             Sanitize(GetString(data, "reason")),
-            Sanitize(GetRaw(data, "args")));
+            Sanitize(GetRaw(data, "args")),
+            GetNullableString(data, "call_id"));
 
         CancellationToken approvalCancellation;
         lock (_turnCancellationLock)

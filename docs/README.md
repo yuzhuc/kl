@@ -15,11 +15,12 @@ Codex-style rail, resizable session/project sidebar, activity rows, Shell
 panels, Markdown code blocks, conversation ruler, a model chip with per-turn
 model/reasoning-effort selection, full settings/project pages and shared `~/.kl`
 data. The GUI test projects are green at 267 tests
-(260 view-model/service, 7 Avalonia headless) and the TUI project at 55.
+(260 view-model/service, 9 Avalonia headless) and the TUI project at 55.
 
 Product-level plans live with the repository:
 
 - `plan/KL方案.md` — product, phase, release and risk plan
+- `plan/gui方案.md` — primary GUI product/design specification, aligned to Codex Desktop
 - `plan/UI方案.md` — visual system, layout, interaction and UI acceptance plan
 - `plan/up.md` — hot-update plan (incremental download, core hot restart, plugin reload)
 

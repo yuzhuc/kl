@@ -8,7 +8,9 @@
 >
 > 技术范围：GUI 只通过 `Kl.Client` 渲染 Core 事件，不复制 Agent/Tool/Policy 逻辑
 >
-> 验收基线：GUI `260 passed / 0 failed`（另有 7 Avalonia headless、TUI 55）
+> 验收基线：GUI `260 passed / 0 failed`（另有 9 Avalonia headless、TUI 55）
+>
+> 主规范：[`plan/gui方案.md`](gui方案.md)。本文保留为 V3 设计记录；全量产品、视觉、交互与验收规范以主规范为准。
 
 ---
 
@@ -70,14 +72,15 @@ GUI 不是简单聊天框，而是 Codex 风格的本地编码工作区：
 - 用户消息右侧气泡；assistant Markdown 左对齐。
 - reasoning/tool/error 使用活动行和状态 badge。
 - 审批请求在当前会话内展开，提供 `allow` / `allow_session` / `deny`。
+  **现状**：审批使用居中模态卡；会话内联是目标。
 - 发送、停止、附件、模式、权限和模型入口固定在 composer。
-- 输入 `/` 弹出命令菜单（`new`/`compact`/`fork`/`settings`/`plugins`/`library`/`doctor`），
+- 输入 `/` 弹出命令菜单（`new`/`compact`/`fork`/`settings`/`plugins`/`library`/`doctor`/`review`），
   输入 `@` 弹出工作区文件菜单；两者支持 `↑↓` 选择、`Enter` 确认、`Esc` 关闭和点击选择，
   弹出层宽度分别 340 / 400，锚定在输入框上方。
 - 权限 chip 是填充胶囊，弹出 Codex 风格三行菜单：请求批准 / 帮我批准 / 完全访问，
   选中行整行橙色并带勾，分别映射 Core 的 `ask` / `auto` / `dontAsk`。
 - 模型 chip 弹出推理强度面板：灰色模型行（点击进设置）+ 紫色渐变滑杆；
-  四档（默认/低/中/高），拖动磁吸到档位点并实时显示，只有最高档文字与整条轨道变紫，
+  四档（默认/低/中/高）为回落基准；实际档位由模型的 `reasoning_efforts` 动态生成（最多约 8 档），拖动磁吸到档位点并实时显示，只有最高档文字与整条轨道变紫，
   低档显示进度色；松手时写一次 Core。
 
 ### 3.2 活动行与 Shell 面板
@@ -109,6 +112,7 @@ GUI 不是简单聊天框，而是 Codex 风格的本地编码工作区：
 ### 3.5 设置
 
 - 设置是完整页面，由 rail 固定入口进入。
+  **现状**：设置是压暗主体、保留 rail 的 body overlay，不是真正独立页面；独立页面是目标。
 - 第 2 栏沿用 Codex：标题「设置」+ 搜索框 + 分组标签（个人 / 设置）+ 入口
   「个人：常规 / 通知 / 导入 / 个人资料 / 外观 / 账户 / 已归档的聊天 / 广告设置 /
   家长控制 / 受信任联系人 / 语音 / 存储 / 配置 / 个性化 / 迷你界面和智能伙伴 /
@@ -139,7 +143,7 @@ GUI 不是简单聊天框，而是 Codex 风格的本地编码工作区：
   把 GUI 状态 JSON 复制到用户选择的位置。
 - 插件页侧栏提供「插件 / 技能」两个 tab；技能列表经一次性 `skill.list` 读取
   当前工作区，显示名称与说明；点击技能可经 `skill.get` 查看正文。
-- 常规页的「启动时恢复上次会话」使用 Codex 风格开关，关闭后启动总是新会话。
+- 启动始终停留在空白聊天首页；顶部标签列出已保存会话但不自动选中，终端/浏览器面板不恢复。
 - 栏目对齐 Codex 桌面版：导入、个人资料、账户、广告设置、家长控制、受信任联系人、
   语音、存储空间（占用条 + 文件夹用量）、配置（批准策略/沙盒/网络/搜索/详细程度 +
   模型与 API Key + 当前配置）、个性化（记忆 + 写作 + 语气 + 自定义指令）、迷你界面与
@@ -153,7 +157,7 @@ GUI 不是简单聊天框，而是 Codex 风格的本地编码工作区：
 - 交互与动效：分段按钮可切换选中；使用情况/插件/连接/代码审查的分页会切换内容；
   所有暂时没有后端操作的按钮都会打开统一的详情浮层；带箭头的行可点击并带悬停高亮；
   外观模式卡片可选中；切换设置页时内容淡入并轻微下滑、滚动位置回到顶部；
-  开关滑块带动画；侧栏导航高度收紧到 32px。
+  开关滑块带动画；侧栏导航高度收紧到 30px（Codex 运行样本约 30px，内容行仍保持 64–69px）。
 - 设置搜索按整个分区匹配并隐藏无关分区，无结果时显示「没有匹配的设置项」。
 - API Key 只显示“是否已配置”，不显示明文；配置修改由 Core 管理。
 
@@ -185,8 +189,8 @@ GUI 不是简单聊天框，而是 Codex 风格的本地编码工作区：
 - 菜单打开可使用 100ms 淡入 + 3px 位移。
 - 悬停底色过渡必须从「同色 alpha-0」开始，不能从 `Transparent`（透明白）开始，
   否则鼠标移出会闪白。
-- 活动行 chevron 单图标旋转 90°；展开面板淡入并上移 3px；运行中状态 1.4s 脉动。
-- 页面切换 120ms 低对比淡入；对话框/命令面板/弹层 100–120ms 淡入。
+- 活动行 chevron 单图标旋转 90°；展开面板淡入并上移 3px；运行中状态向 Codex 的 `1.25s ease-in-out` 脉动对齐（现状 1.4s）。
+- 页面切换目标 120ms 低对比淡入；Modal 进出参考 `300ms` + `scale(.9)`；Tooltip 参考 `300ms` + 4px 上移；Disclosure 参考 `200ms ease-out`；Composer 高度参考 `220ms`；开关参考 `250ms cubic-move`。完整 keyframes 与 Avalonia 映射见主规范第 13 章。
 - 推理滑杆拖动时实时预览档位，松手才写 Core，避免拖动期间反复拉起进程。
 - 禁止动画导致布局抖动、整页重排或点击热区改变。
 
@@ -232,16 +236,16 @@ CoreState = Connecting | ReadyWriter | ReadyObserver | TurnRunning |
 | Main background | `#0F0F11` | 第三栏 |
 | Rail active | `#1C1C1E` | 当前全局入口 |
 | Menu fill | `#202022` | 更多菜单/悬浮卡 |
-| Menu hover | `#28282A` | 菜单行 hover |
-| Menu pressed | `#303134` | 菜单行 pressed |
-| Text primary | `#F4F4F5` | 主文字 |
-| Text secondary | `#C8C9CC` | 次文字 |
-| Text tertiary | `#96979B` | 辅助文字 |
-| Icon idle | `#8B8C90` | rail 未选图标 |
-| Icon hover | `#D2D3D5` | hover |
-| Icon active | `#E6E7E9` | 选中 |
+| Menu hover | `#2C2C2F` | 更多菜单行 hover |
+| Menu pressed | `#2B2B2F` / `#343438` | 普通/强 pressed |
+| Text primary | `#E3E4E6` | 主文字 |
+| Text secondary | `#A2A3A6` | 次文字 |
+| Text tertiary | `#7C7D81` | 辅助文字 |
+| Icon idle | `#727274` | rail 未选图标 |
+| Icon hover | `#E3E4E6` | hover |
+| Icon active | `#E3E4E6` | 选中 |
 
-字体：Inter。图标优先使用统一描边/填充体系，不混用系统 emoji。
+字体：系统字体栈优先（Segoe UI / -apple-system / system-ui），Inter 为可选 UI 字体，中文回退 Microsoft YaHei；代码使用系统等宽栈。Codex 默认不是写死 Inter。运行中 Codex `26.1120.5083.0` 的深色样本中，Sidebar `#0F0F10`、Main `#0F0F11`、Composer `#262729` 与 KL 当前 token 一致或接近；Rail 受主题/桌面合成影响呈 `#010A19`，不应直接作为所有平台的固定值。图标优先使用统一描边/填充体系，不混用系统 emoji。
 
 ---
 
@@ -259,27 +263,27 @@ CoreState = Connecting | ReadyWriter | ReadyObserver | TurnRunning |
 | reasoning/tool 活动行与 Shell 面板 | 已完成 |
 | Markdown 代码块与 inline code | 已完成 |
 | 对话标尺与跳转/标记 | 已完成 |
-| 审批、取消、错误和 observer 提示 | 已完成 |
+| 审批、取消、错误和 observer 提示 | 功能已完成；审批 UI 当前为居中模态卡，目标是会话内联 |
 | 插件、自动化、项目页面 | 已完成 |
-| 设置独立页面 | 已完成 |
-| 断线自动重连与 observer 接管 | 已完成 |
+| 设置独立页面 | 部分完成：当前为保留 rail 的 body overlay；`IsSettingsPage` 未生效，`SettingsPane` 共 23 页 |
+| 断线自动重连与 observer 接管 | 会话级已完成；接管需等旧 writer 释放/过期 |
 | 按 `CallId` 并行工具卡片 | 已完成 |
 | 模型与 API Key 设置（经 Core） | 已完成 |
 | 资料库页面 | 已完成 |
 | 命令面板文件/文本搜索（按文件分组） | 已完成 |
 | `/` 命令菜单与 `@` 文件菜单 | 已完成 |
-| 三档权限菜单与推理强度滑杆 | 已完成 |
-| 动效治理（悬停防闪、淡入、脉动、滑杆） | 已完成 |
+| 三档权限菜单与推理强度滑杆 | 已完成：权限三档；强度档位随模型能力动态变化，回落四档 |
+| 动效治理（悬停防闪、淡入、脉动、滑杆） | 部分完成：侧栏/标尺/滑杆/脉动已有；页面、tool panel、关闭淡出多被禁用 |
 | GUI release archive（`--gui`） | 已完成（Windows/macOS） |
 | 搜索与拖拽补全（插件/设置搜索、命中高亮、拖入附件） | 已完成 |
-| 设置页 Codex 化（分组导航、30 个功能页、分区卡片、行内控件、改动即应用） | 已完成 |
+| 设置页 Codex 化（分组导航、23 个功能页、分区卡片、行内控件、改动即应用） | 已完成 |
 | 使用情况统计与 MCP 集成页 | 已完成 |
 | 记忆编辑页（Core memory CRUD） | 已完成 |
 | 配置查看、数据管理备份、技能浏览 | 已完成（技能正文经 `skill.get`） |
 | Codex 设置页全量对齐（UI-only 新栏目） | 已完成 |
 | 设置页交互与动效（分页/分段/详情浮层/淡入） | 已完成 |
 | 设置页使用习惯优化（记忆栏目/快捷搜索/导航定位） | 已完成 |
-| GUI 测试 | `260 passed / 0 failed`（另有 headless 7、TUI 55） |
+| GUI 测试 | `260 passed / 0 failed`（另有 headless 9、TUI 55） |
 
 ---
 

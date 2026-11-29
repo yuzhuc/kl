@@ -262,12 +262,12 @@ public sealed partial class MainWindowViewModel : ObservableObject
     public bool IsChatMode => !IsWorkMode;
 
     /// <summary>The desktop app's home composer is narrower than in a conversation.</summary>
-    public double ComposerMaxWidth => IsChatMode && IsEmpty ? 640 : 734;
+    public double ComposerMaxWidth => IsChatMode && IsEmpty ? 640 : 664;
 
     /// <summary>The desktop home floats the composer under the headline instead of pinning it to the bottom.</summary>
     public Thickness ComposerMargin => IsChatMode && IsEmpty
-        ? new Thickness(1, 0, 0, 326)
-        : new Thickness(1, 0, 0, 20);
+        ? new Thickness(26, 0, 23, 326)
+        : new Thickness(26, 0, 23, 20);
 
     /// <summary>Codex Work keeps the workspace strip above the composer.</summary>
     public bool ShowWorkspaceStrip => IsEmpty && IsWorkMode;

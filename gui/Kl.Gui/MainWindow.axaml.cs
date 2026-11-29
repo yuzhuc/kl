@@ -25,6 +25,12 @@ namespace Kl.Gui;
 
 public partial class MainWindow : Window
 {
+    private static bool IsSmoke =>
+        Environment.GetEnvironmentVariable("KL_GUI_SMOKE_EXIT") == "1";
+
+    private static bool IsCapture =>
+        Environment.GetEnvironmentVariable("KL_GUI_CAPTURE") == "1";
+
     private readonly MainWindowViewModel _viewModel;
     private readonly DispatcherTimer _automationTimer = new() { Interval = TimeSpan.FromSeconds(30) };
     private readonly DispatcherTimer _providerRefreshTimer = new() { Interval = TimeSpan.FromSeconds(30) };
@@ -105,6 +111,10 @@ public partial class MainWindow : Window
         ApplyThemeVariant();
         InitializeComponent();
         ApplyStartupWindowSize();
+        if (IsSmoke || IsCapture)
+        {
+            ShowActivated = false;
+        }
         // Grayscale antialiasing matches the flat Codex look; subpixel AA fringes
         // badly on near-black surfaces.
         TextOptions.SetTextRenderingMode(this, TextRenderingMode.Antialias);
@@ -122,15 +132,54 @@ public partial class MainWindow : Window
         {
             WireSettingsChevrons();
             ApplyAppearanceResources();
+            _accessibleNamesPending = true;
         };
+        WatchAccessibleCollections();
         Closed += (_, _) =>
         {
-            TerminalView.Dispose();
+            // The headless tests reuse one application for dozens of windows; every
+            // global/fire-and-forget hook has to go or each closed window keeps
+            // rebuilding itself while the next test runs.
+            UnwatchAccessibleCollections();
+            DisposeRightPanelViews();
+            CancelSidebarAnimation();
+            CancelPanelAnimation();
+            foreach (var animation in _sectionAnimations.Values)
+            {
+                animation.Cancel();
+                animation.Dispose();
+            }
+
+            _sectionAnimations.Clear();
+            _automationTimer.Stop();
+            _providerRefreshTimer.Stop();
+            _moreMenuOpenTimer.Stop();
+            _moreMenuCloseTimer.Stop();
+            _previewCloseTimer.Stop();
+            _previewShowTimer.Stop();
+            _sectionSubmenuCloseTimer.Stop();
+            _jumpHighlightTimer.Stop();
+            _rulerPreviewCloseTimer.Stop();
+            _composerPanelSwitchTimer?.Stop();
+            StopComposerCardHeightAnimation();
+            StopReasoningSlide();
             Services.Localization.LanguageChanged -= OnLanguageChanged;
+            if (Application.Current is { } application)
+            {
+                application.ActualThemeVariantChanged -= OnActualThemeVariantChanged;
+            }
+
+            _viewModel.AttentionRequested -= OnAttentionRequested;
+            _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
+            _viewModel.PropertyChanged -= OnSettingsPaneChanged;
+            _viewModel.RightPanelTabs.CollectionChanged -= OnRightPanelTabsChanged;
+            _viewModel.Messages.CollectionChanged -= OnMessagesChanged;
         };
         WireComboBoxMenus();
+        SettingsPanesPanel.LayoutUpdated += (_, _) => FlushDeferredAccessibility();
         SettingsNavScroller.SizeChanged += (_, _) => FitSettingsNavWidth();
         _viewModel.PropertyChanged += OnSettingsPaneChanged;
+        _viewModel.RightPanelTabs.CollectionChanged += OnRightPanelTabsChanged;
         _providerRefreshTimer.Tick += OnProviderRefreshTimerTick;
         // Popup contents live in their own visual tree; give the More menu the
         // view-model explicitly so the pin bindings (Classes.pinned) resolve.
@@ -144,24 +193,26 @@ public partial class MainWindow : Window
         ApplyAccentResources();
         ApplyDiffMarkerResources();
         ApplyPointerCursor();
+        ApplyMotionMode();
+        _columnResizeCursor = CreateColumnResizeCursor();
         ApplyTerminalPosition();
-        UpdateTerminalShellLabel();
         if (_viewModel.IsTerminalPanelOpen)
         {
-            StartTerminal();
-            Dispatcher.UIThread.Post(() => TerminalView.Focus(), DispatcherPriority.Background);
+            SyncTerminalViews();
         }
         UpdatePinGlyphs();
         SidebarPanelBorder.Width = _viewModel.IsSidebarVisible
             ? Math.Clamp(_viewModel.SidebarWidth, SidebarMinWidth, SidebarMaxWidth)
             : 0;
-        if (CreateColumnResizeCursor() is { } columnResizeCursor)
-        {
-            SidebarResizeHandle.Cursor = columnResizeCursor;
-            SettingsNavResizeHandle.Cursor = columnResizeCursor;
-        }
         _viewModel.Messages.CollectionChanged += OnMessagesChanged;
         RulerStrip.SizeChanged += (_, _) => BuildRulerTicks();
+        // The right panel yields to the sidebar: recompute its visible width as the
+        // sidebar animates or the window resizes.
+        ContentHost.SizeChanged += (_, _) =>
+        {
+            _paneBaseWidth = ContentHost.Bounds.Width + CurrentSidebarWidth();
+            ReapplyPaneWidths();
+        };
         _rulerPreviewCloseTimer.Tick += (_, _) =>
         {
             _rulerPreviewCloseTimer.Stop();
@@ -223,6 +274,63 @@ public partial class MainWindow : Window
         AddHandler(KeyDownEvent, OnWindowShortcutTunnel, RoutingStrategies.Tunnel, handledEventsToo: true);
         ConfigureRailPointerNavigation();
 
+        if (!IsSmoke && !IsCapture)
+        {
+            ConfigureEndToEndHooks();
+        }
+
+        // Release smoke opens the real packaged window, then closes it without input.
+        if (IsSmoke && !IsCapture)
+        {
+            DispatcherTimer.RunOnce(Close, TimeSpan.FromMilliseconds(1500));
+        }
+
+        if (IsCapture)
+        {
+            ConfigureCaptureSurface();
+        }
+    }
+
+    // Screenshot runs open the requested surface without activating the window.
+    private void ConfigureCaptureSurface()
+    {
+        var surface = Environment.GetEnvironmentVariable("KL_GUI_CAPTURE_SURFACE");
+        var closeAfterCapture = Environment.GetEnvironmentVariable("KL_GUI_CAPTURE_CLOSE_MS");
+        if (int.TryParse(closeAfterCapture, out var closeMilliseconds) && closeMilliseconds > 0)
+        {
+            DispatcherTimer.RunOnce(Close, TimeSpan.FromMilliseconds(closeMilliseconds));
+        }
+
+        DispatcherTimer.RunOnce(() =>
+        {
+            switch (surface)
+            {
+                case "settings":
+                    _viewModel.OpenSettings(SettingsPane.General);
+                    break;
+                case "palette":
+                    _viewModel.OpenSearchPalette();
+                    break;
+                case "terminal":
+                    _viewModel.SetTerminalPosition("right");
+                    _viewModel.IsTerminalPanelOpen = true;
+                    _viewModel.OpenTerminalTab();
+                    break;
+                case "browser":
+                    _viewModel.SetTerminalPosition("right");
+                    _viewModel.IsTerminalPanelOpen = true;
+                    break;
+                case "terminal-start":
+                    _viewModel.SetTerminalPosition("right");
+                    _viewModel.IsTerminalPanelOpen = true;
+                    _viewModel.OpenTerminalTab();
+                    break;
+            }
+        }, TimeSpan.FromMilliseconds(1200));
+    }
+
+    private void ConfigureEndToEndHooks()
+    {
         // Test hook: open the command palette with a query (IME-safe verification).
         var e2ePalette = Environment.GetEnvironmentVariable("KL_GUI_E2E_PALETTE");
         if (!string.IsNullOrEmpty(e2ePalette))
@@ -231,7 +339,7 @@ public partial class MainWindow : Window
             {
                 Activate();
                 _viewModel.OpenSearchPalette();
-                _viewModel.SearchText = e2ePalette;
+                _viewModel.PaletteQuery = e2ePalette;
                 PaletteSearchBox.CaretIndex = e2ePalette.Length;
                 PaletteSearchBox.Focus();
             }, TimeSpan.FromMilliseconds(1200));
@@ -293,6 +401,13 @@ public partial class MainWindow : Window
     private void OnTitleBarPointerPressed(object? sender, PointerPressedEventArgs eventArgs)
     {
         if (!eventArgs.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
+        {
+            return;
+        }
+
+        // Tabs, menus and caption buttons handle their own clicks.
+        if (eventArgs.Source is Visual source
+            && (source is Button || source.GetVisualAncestors().OfType<Button>().Any()))
         {
             return;
         }
@@ -395,18 +510,18 @@ public partial class MainWindow : Window
         _viewModel.SetSidebarVisible(!_viewModel.IsSidebarVisible);
 
     private void OnProductMenuClicked(object? sender, RoutedEventArgs eventArgs) =>
-        ProductMenuPopup.IsOpen = !ProductMenuPopup.IsOpen;
+        TogglePopup(ProductMenuPopup);
 
     private void OnChatModeMenuClicked(object? sender, RoutedEventArgs eventArgs)
     {
         _viewModel.SetInteractionMode(workMode: false);
-        ProductMenuPopup.IsOpen = false;
+        ClosePopup(ProductMenuPopup);
     }
 
     private void OnWorkModeMenuClicked(object? sender, RoutedEventArgs eventArgs)
     {
         _viewModel.SetInteractionMode(workMode: true);
-        ProductMenuPopup.IsOpen = false;
+        ClosePopup(ProductMenuPopup);
     }
 
     private void OnToggleSearchClicked(object? sender, RoutedEventArgs eventArgs)

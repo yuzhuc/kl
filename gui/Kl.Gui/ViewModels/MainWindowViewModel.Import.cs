@@ -1,4 +1,4 @@
-using System.Collections.ObjectModel;
+﻿using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Globalization;
 using System.Text.Json;
@@ -56,6 +56,10 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
     public async Task ImportSelectedAsync()
     {
+        if (!EnsureCanWriteCore())
+        {
+            return;
+        }
         if (IsRemoteCore)
         {
             ImportStatusText = RemoteDisabled(Loc.T("导入"));

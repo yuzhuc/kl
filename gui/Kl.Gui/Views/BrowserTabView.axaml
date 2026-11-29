@@ -1,0 +1,66 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Kl.Gui.ViewModels"
+             x:Class="Kl.Gui.Views.BrowserTabView"
+             x:DataType="vm:BrowserTabViewModel">
+    <Grid RowDefinitions="Auto,*">
+        <Border x:Name="AddressBorder" Grid.Row="0" Classes="browser-address">
+            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+                <Path Width="16" Height="16" Data="{StaticResource SearchIcon}" Stretch="Uniform"
+                      Stroke="{DynamicResource TextTertiary}" StrokeThickness="1.4"
+                      StrokeLineCap="Round" StrokeJoin="Round" Fill="Transparent"
+                      VerticalAlignment="Center" />
+                <TextBox x:Name="AddressBox" Grid.Column="1" Classes="search"
+                         Text="{Binding Address, Mode=TwoWay}"
+                         PlaceholderText="{DynamicResource S.fd630e0f}"
+                         AutomationProperties.Name="{DynamicResource S.37aac5b4}"
+                         VerticalAlignment="Center" KeyDown="OnAddressKeyDown"
+                         TextChanged="OnAddressTextChanged" />
+                <TextBlock Grid.Column="2" Text="{DynamicResource S.4927a53b}" FontSize="11"
+                           Foreground="{DynamicResource TextTertiary}"
+                           VerticalAlignment="Center" IsVisible="{Binding IsLoading}" />
+            </Grid>
+        </Border>
+
+        <Panel Grid.Row="1">
+            <StackPanel Margin="20,40,20,0" Spacing="16" VerticalAlignment="Top"
+                        IsVisible="{Binding IsHome}">
+                <TextBlock Text="{DynamicResource S.c771248e}" FontSize="12.5"
+                           Foreground="{DynamicResource TextTertiary}" />
+                <Button x:Name="TerminalOpenCard" Classes="terminal-open-card"
+                        HorizontalAlignment="Left" Click="OnOpenTerminalClicked"
+                        ToolTip.Tip="{DynamicResource S.e2a76ef1}">
+                    <Grid RowDefinitions="Auto,*">
+                        <Path Width="16" Height="16" Data="{StaticResource TerminalIcon}"
+                              Stretch="Uniform" Stroke="{DynamicResource TextSecondary}"
+                              StrokeThickness="1.3" StrokeLineCap="Round" StrokeJoin="Round"
+                              Fill="Transparent" HorizontalAlignment="Left" VerticalAlignment="Top" />
+                        <TextBlock Grid.Row="1" Text="{DynamicResource S.e2a76ef1}" FontSize="12.5"
+                                   Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Bottom" />
+                    </Grid>
+                </Button>
+            </StackPanel>
+
+            <Panel x:Name="SurfaceHost" IsHitTestVisible="{Binding !IsHome}" />
+
+            <StackPanel x:Name="ErrorPanel" IsVisible="False" Margin="20,24,20,0"
+                        Spacing="10" VerticalAlignment="Top">
+                <TextBlock x:Name="ErrorText" FontSize="12.5" TextWrapping="Wrap"
+                           Foreground="{DynamicResource TextSubtle}" />
+                <Button Classes="filter" Content="{DynamicResource S.81ce4f7c}"
+                        Click="OnOpenExternalClicked" HorizontalAlignment="Left" />
+            </StackPanel>
+        </Panel>
+
+        <Popup x:Name="AddressSuggestionsPopup" Placement="BottomEdgeAlignedLeft"
+               VerticalOffset="4" IsLightDismissEnabled="False" ShouldUseOverlayLayer="False">
+            <Border x:Name="AddressSuggestionsCard" Background="{DynamicResource ProductMenuFill}"
+                    BorderBrush="{DynamicResource ProductMenuLine}" BorderThickness="1"
+                    CornerRadius="16" Padding="4">
+                <ScrollViewer MaxHeight="300" VerticalScrollBarVisibility="Auto">
+                    <StackPanel x:Name="AddressSuggestionItems" />
+                </ScrollViewer>
+            </Border>
+        </Popup>
+    </Grid>
+</UserControl>

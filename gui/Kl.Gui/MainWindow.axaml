@@ -19,7 +19,7 @@
         FontWeight="{DynamicResource UiFontWeight}"
         WindowDecorations="BorderOnly"
         ExtendClientAreaToDecorationsHint="True"
-        ExtendClientAreaTitleBarHeightHint="44"
+        ExtendClientAreaTitleBarHeightHint="36"
         KeyDown="OnWindowKeyDown"
         PointerPressed="OnWindowPointerPressed"
         Deactivated="OnWindowDeactivated"
@@ -160,6 +160,56 @@
             </Grid>
         </DataTemplate>
 
+        <DataTemplate x:Key="InlineApprovalTemplate" x:DataType="vm:ChatItemViewModel">
+            <Border Classes="approval-card" Margin="0,6,0,6" Padding="14"
+                    Background="{DynamicResource CardFill}" BorderBrush="{DynamicResource LineStrong}"
+                    BorderThickness="1" CornerRadius="12">
+                <StackPanel Spacing="10">
+                    <StackPanel Spacing="2">
+                        <TextBlock Text="{DynamicResource S.0bc4e4de}" FontSize="11.5"
+                                   Foreground="{DynamicResource TextCaption}" />
+                        <TextBlock Text="{Binding ToolLabel}" FontSize="14" FontWeight="SemiBold"
+                                   Foreground="{DynamicResource TextPrimary}" TextWrapping="Wrap" />
+                    </StackPanel>
+                    <Grid ColumnDefinitions="72,*" RowDefinitions="Auto,Auto,Auto" RowSpacing="6">
+                        <TextBlock Text="{DynamicResource S.be37d841}" FontSize="12"
+                                   Foreground="{DynamicResource TextTertiary}" />
+                        <TextBlock Grid.Column="1" Text="{Binding ApprovalAction}" FontSize="12"
+                                   Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap" />
+                        <TextBlock Grid.Row="1" Text="{DynamicResource S.daa6d02a}" FontSize="12"
+                                   Foreground="{DynamicResource TextTertiary}" />
+                        <SelectableTextBlock Grid.Row="1" Grid.Column="1" Text="{Binding ApprovalResource}"
+                                             FontSize="12" Foreground="{DynamicResource TextSecondary}"
+                                             TextWrapping="Wrap" />
+                        <TextBlock Grid.Row="2" Text="{DynamicResource S.f029d9cb}" FontSize="12"
+                                   Foreground="{DynamicResource TextTertiary}" />
+                        <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding ApprovalReason}" FontSize="12"
+                                   Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap" />
+                    </Grid>
+                    <StackPanel Spacing="4" IsVisible="{Binding HasApprovalArgs}">
+                        <TextBlock Text="{DynamicResource S.9634fb08}" FontSize="12"
+                                   Foreground="{DynamicResource TextTertiary}" />
+                        <Border Background="{DynamicResource ToolCardFill}" CornerRadius="8" Padding="10,8"
+                                MaxHeight="150">
+                            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                <SelectableTextBlock Text="{Binding ApprovalArgs}" FontSize="11"
+                                                     Foreground="{DynamicResource TextSecondary}"
+                                                     TextWrapping="Wrap" />
+                            </ScrollViewer>
+                        </Border>
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+                        <Button Classes="subtle approval-deny" AutomationProperties.AutomationId="ApprovalDeny" Click="OnApprovalDenyClicked"
+                                Content="{DynamicResource S.136de7a8}" />
+                        <Button Classes="secondary approval-session" AutomationProperties.AutomationId="ApprovalAllowSession" Click="OnApprovalAllowSessionClicked"
+                                Content="{DynamicResource S.9f56a066}" />
+                        <Button Classes="primary approval-allow" AutomationProperties.AutomationId="ApprovalAllow" Click="OnApprovalAllowClicked"
+                                Content="{DynamicResource S.4a6d8d49}" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+        </DataTemplate>
+
         <DataTemplate x:Key="ToolChildTemplate" x:DataType="vm:ChatItemViewModel">
             <StackPanel Spacing="6">
                 <Button Classes="activity-row compact" Classes.expanded="{Binding ShowExpanded}" Click="OnActivityClicked">
@@ -184,6 +234,9 @@
                               VerticalAlignment="Center" />
                     </Grid>
                 </Button>
+
+                <ContentControl Content="{Binding}" ContentTemplate="{StaticResource InlineApprovalTemplate}"
+                                IsVisible="{Binding IsApprovalPending}" />
 
                 <Border IsVisible="{Binding ShowExpanded}" Classes="tool-panel"
                         Classes.open="{Binding ShowExpanded}">
@@ -396,6 +449,9 @@
                         </Grid>
                     </Button>
 
+                    <ContentControl Content="{Binding}" ContentTemplate="{StaticResource InlineApprovalTemplate}"
+                                        IsVisible="{Binding IsApprovalPending}" />
+
                     <Border IsVisible="{Binding ShowExpanded}" Classes="tool-panel"
                             Classes.open="{Binding ShowExpanded}">
                         <StackPanel>
@@ -453,28 +509,26 @@
                     </Border>
                 </StackPanel>            </Grid>
         </DataTemplate>
+
     </Window.Resources>
 
-    <Grid RowDefinitions="44,*">
+    <Panel>
+    <Grid RowDefinitions="36,*">
         <!-- ===================== Title bar ===================== -->
         <Border Grid.Row="0" Background="{DynamicResource TitleBarFill}"
                 BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1">
             <Grid ColumnDefinitions="Auto,*,Auto">
-                <StackPanel Orientation="Horizontal" VerticalAlignment="Top" Spacing="2" Margin="4,3,0,0">
-                    <Button Classes="titlebar-icon" IsEnabled="False" ToolTip.Tip="{DynamicResource S.2d1d8c1e}">
-                        <Path Width="14" Height="14" Data="{StaticResource ArrowLeftIcon}" />
-                    </Button>
-                    <Button Classes="titlebar-icon" IsEnabled="False" ToolTip.Tip="{DynamicResource S.d681c6e2}">
-                        <Path Width="14" Height="14" Data="{StaticResource ArrowRightIcon}" />
-                    </Button>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Spacing="0" Margin="4,0,0,0">
                     <Button Classes="titlebar-icon" Click="OnToggleSidebarClicked" ToolTip.Tip="{DynamicResource S.83d7141f}">
                         <Path Width="14" Height="14" Data="{StaticResource PanelIcon}" />
                     </Button>
-                    <Button Classes="titlebar-icon" IsVisible="{Binding ShowTerminalPanelControl}"
-                            Click="OnToggleTerminalClicked" ToolTip.Tip="{DynamicResource S.a58a73fa}">
-                        <Path Width="14" Height="14" Data="{StaticResource TerminalIcon}" />
+                    <Button Classes="titlebar-icon" IsEnabled="False" ToolTip.Tip="{DynamicResource S.2d1d8c1e}">
+                        <Path Width="12" Height="12" Data="{StaticResource ChevronLeftIcon}" />
                     </Button>
-                    <StackPanel Orientation="Horizontal" Spacing="0" Margin="6,0,0,0">
+                    <Button Classes="titlebar-icon" IsEnabled="False" ToolTip.Tip="{DynamicResource S.d681c6e2}">
+                        <Path Width="12" Height="12" Data="{StaticResource ChevronRightIcon}" />
+                    </Button>
+                    <StackPanel Orientation="Horizontal" Spacing="0" Margin="4,0,0,0">
                         <Button Classes="titlebar-menu" Content="{DynamicResource S.39932f24}">
                             <Button.Flyout>
                                 <MenuFlyout Placement="BottomEdgeAlignedLeft">
@@ -498,6 +552,8 @@
                                 <MenuFlyout Placement="BottomEdgeAlignedLeft">
                                     <MenuItem Header="{DynamicResource S.cc828d9d}" Click="OnToggleSidebarClicked" />
                                     <MenuItem Header="{DynamicResource S.37aa6ad6}" Click="OnNavSettingsClicked" />
+                                    <MenuItem Header="{DynamicResource S.a58a73fa}" Click="OnToggleTerminalClicked"
+                                              IsVisible="{Binding ShowTerminalPanelControl}" />
                                 </MenuFlyout>
                             </Button.Flyout>
                         </Button>
@@ -513,8 +569,40 @@
 
                 <Grid Grid.Column="1" Background="Transparent"
                       PointerPressed="OnTitleBarPointerPressed"
-                      DoubleTapped="OnTitleBarDoubleTapped" />
-
+                      DoubleTapped="OnTitleBarDoubleTapped">
+                    <ScrollViewer Margin="8,0" HorizontalScrollBarVisibility="Hidden"
+                                  VerticalScrollBarVisibility="Disabled"
+                                  IsVisible="{Binding HasSessionTabs}">
+                        <ItemsControl x:Name="SessionTabStrip" ItemsSource="{Binding SessionTabs}"
+                                      HorizontalAlignment="Left" VerticalAlignment="Center">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <StackPanel Orientation="Horizontal" Spacing="2" />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:SessionItemViewModel">
+                                    <Border Classes="session-tab" Classes.active="{Binding IsSelected}">
+                                        <Grid ColumnDefinitions="*,Auto">
+                                            <Button Grid.Column="0" Classes="session-tab-title"
+                                                    Click="OnSessionTabClicked" Tag="{Binding}"
+                                                    ToolTip.Tip="{Binding Title}">
+                                                <TextBlock Text="{Binding Title}" MaxWidth="120"
+                                                           TextTrimming="CharacterEllipsis" />
+                                            </Button>
+                                            <Button Grid.Column="1" Classes="session-tab-close"
+                                                    Click="OnSessionTabCloseClicked" Tag="{Binding}"
+                                                    ToolTip.Tip="{DynamicResource S.3fd47edc}">
+                                                <Path Width="7" Height="7" Data="{StaticResource CloseIcon}"
+                                                      Stretch="Uniform" />
+                                            </Button>
+                                        </Grid>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                </Grid>
                 <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Stretch">
                     <Button Classes="caption" Click="OnMinimizeClicked" ToolTip.Tip="{DynamicResource S.ac29e57a}">
                         <Border Width="10" Height="1" Background="White"
@@ -634,7 +722,8 @@
                         </ItemsControl>
                     </StackPanel>
 
-                    <Button Grid.Row="2" Classes="rail" Width="32" Height="32" HorizontalAlignment="Center"
+                    <Button x:Name="SettingsRailButton" Grid.Row="2" Classes="rail" Classes.active="{Binding IsSettingsPage}"
+                            Width="32" Height="32" HorizontalAlignment="Center"
                             Margin="0,0,0,12" Click="OnNavSettingsClicked" ToolTip.Tip="{DynamicResource S.df3d58c7}"
                             ToolTip.Placement="Right" ToolTip.HorizontalOffset="12" ToolTip.VerticalOffset="-2" ToolTip.ShowDelay="450">
                         <Path Width="18" Height="18" Data="{StaticResource SettingsIcon}" Stretch="Uniform" />
@@ -644,6 +733,7 @@
 
             <!-- sidebar -->
             <Border x:Name="SidebarPanelBorder" Grid.Column="1" Width="284" ClipToBounds="True"
+                    IsEnabled="{Binding !IsSettingsOpen}"
                     Background="{DynamicResource SidebarFill}"
                     BorderBrush="{DynamicResource SidebarDivider}" BorderThickness="0,0,1,0">
                 <Grid>
@@ -668,7 +758,7 @@
                                         Click="OnNotificationsButtonClicked">
                                     <Path Width="12" Height="12" Data="{StaticResource BellIcon}" Stretch="Uniform" />
                                 </Button>
-                                <Button Classes="icon sidebar-icon" Click="OnSearchButtonClicked">
+                                <Button x:Name="SearchButton" Classes="icon sidebar-icon" Click="OnSearchButtonClicked">
                                     <Path Width="12" Height="12" Data="{StaticResource SearchIcon}" Stretch="Uniform" />
                                 </Button>
                             </StackPanel>
@@ -1226,30 +1316,22 @@
             <!-- drag handle: resize the sidebar from its edge, and pull a collapsed
                  sidebar back out past 3/4 of its minimum width -->
             <Border x:Name="SidebarResizeHandle" Grid.Column="2" HorizontalAlignment="Left" Width="8" Margin="-1,0,0,0" Background="Transparent"
-                    Classes="sidebar-resize" Cursor="SizeWestEast" ZIndex="80"
+                    Classes="sidebar-resize" ZIndex="80"
                     IsVisible="{Binding !IsSettingsOpen}"
                     PointerPressed="OnSidebarResizePressed"
                     PointerMoved="OnSidebarResizeMoved"
-                    PointerReleased="OnSidebarResizeReleased">
+                    PointerReleased="OnSidebarResizeReleased"
+                    PointerExited="OnSidebarResizeExited">
                 <Border Width="1" HorizontalAlignment="Left" Classes="resize-line" />
             </Border>
 
             <!-- main content -->
             <Grid x:Name="ContentHost" Classes="content-host" Grid.Column="2"
+                  IsEnabled="{Binding !IsSettingsOpen}"
                   Background="{DynamicResource ContentFill}" RowDefinitions="Auto,*">
                 <Grid Grid.Row="0" Height="48" ColumnDefinitions="*,Auto" Margin="0,0,12,0"
                       IsVisible="{Binding !IsChatPage}">
                     <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
-                        <Button Classes="chip" Height="28" Padding="6,2" Click="OnOpenModelSettingsClicked"
-                                ToolTip.Tip="{Binding CoreConnectionLabel}">
-                            <StackPanel Orientation="Horizontal" Spacing="6">
-                                <Path Width="13" Height="13" Data="{StaticResource SparkIcon}" Stretch="Uniform"
-                                      Fill="{DynamicResource AccentBlue}" Stroke="{DynamicResource AccentBlue}"
-                                      StrokeThickness="0.6" />
-                                <TextBlock Text="{Binding CoreConnectionLabel}" FontSize="12.5"
-                                           Foreground="{DynamicResource AccentBlue}" VerticalAlignment="Center" />
-                            </StackPanel>
-                        </Button>
                         <Button Classes="icon" Click="OnToggleSidebarClicked" ToolTip.Tip="{DynamicResource S.83d7141f}">
                             <Path Width="15" Height="15" Data="{StaticResource PanelIcon}" Stretch="Uniform" />
                         </Button>
@@ -1321,8 +1403,8 @@
                     </Grid>
 
                     <!-- ===================== Chat page ===================== -->
-                    <Grid IsVisible="{Binding IsChatPage}" RowDefinitions="Auto,*,Auto" Margin="0,0,3,0">
-                        <Border Grid.Row="0" IsVisible="{Binding ShowConversationHeader}" Height="52"
+                    <Grid IsVisible="{Binding IsChatPage}" RowDefinitions="Auto,*,Auto,Auto,Auto" ColumnDefinitions="*,Auto,Auto" Margin="0,0,3,0">
+                        <Border Grid.Row="0" Grid.Column="0" IsVisible="{Binding ShowConversationHeader}" Height="52"
                                 BorderBrush="Transparent" BorderThickness="0" Padding="20,0,14,2">
                             <Grid ColumnDefinitions="*,Auto">
                                 <Button Classes="chat-title" HorizontalAlignment="Left">
@@ -1349,7 +1431,7 @@
                                     </StackPanel>
                                 </Button>
                                 <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="12"
-                                            VerticalAlignment="Center">
+                                            Margin="0,0,48,0" VerticalAlignment="Center">
                                     <TextBlock Text="{Binding UsageText}" IsVisible="{Binding HasUsageText}"
                                                FontSize="11.5" Foreground="{DynamicResource TextCaption}"
                                                VerticalAlignment="Center" ToolTip.Tip="{DynamicResource S.f2d80bd9}" />
@@ -1372,17 +1454,14 @@
                                             </MenuFlyout>
                                         </Button.Flyout>
                                     </Button>
-                                    <Button Classes="icon header-action" Click="OnToggleSidebarClicked" ToolTip.Tip="{DynamicResource S.83d7141f}">
-                                        <Path Width="12" Height="12" Data="{StaticResource PanelRightIcon}" Stretch="Uniform" />
-                                    </Button>
                                 </StackPanel>
                             </Grid>
                         </Border>
 
-                        <Grid Grid.Row="1" RowDefinitions="*,Auto,Auto" ColumnDefinitions="*,Auto,Auto">
+                        <Grid Grid.Row="1" Grid.Column="0" RowDefinitions="*,Auto,Auto" ColumnDefinitions="*">
                         <Grid Grid.Row="0" Grid.Column="0">
                             <StackPanel IsVisible="{Binding IsEmpty}" HorizontalAlignment="Center"
-                                        VerticalAlignment="Center" Spacing="0" Margin="0,23,0,0">
+                                        VerticalAlignment="Center" Spacing="0" Margin="26,31,23,0">
                                 <Grid Width="48" Height="48" HorizontalAlignment="Center"
                                       IsVisible="{Binding IsWorkMode}">
                                     <Path Width="48" Height="48" Stretch="None"
@@ -1441,10 +1520,10 @@
                             <ScrollViewer x:Name="TranscriptScroller" IsVisible="{Binding HasConversation}"
                                           VerticalScrollBarVisibility="Auto"
                                           HorizontalScrollBarVisibility="Disabled"
-                                          Padding="0,12,0,16">
+                                          Padding="26,12,23,16">
                                 <ItemsControl x:Name="TranscriptItems" ItemsSource="{Binding Messages}"
                                               ItemTemplate="{StaticResource ChatItemTemplate}"
-                                              MaxWidth="736" HorizontalAlignment="Stretch" />
+                                              MaxWidth="713" HorizontalAlignment="Stretch" />
                             </ScrollViewer>
 
                             <Button x:Name="JumpToBottomButton" Classes="jump-bottom" IsVisible="False"
@@ -1464,6 +1543,9 @@
                             <Border x:Name="RulerStrip" IsVisible="{Binding HasConversation}"
                                    Width="44" HorizontalAlignment="Left" VerticalAlignment="Stretch"
                                    Margin="6,0,0,0" Background="Transparent"
+                                   Focusable="True"
+                                   AutomationProperties.Name="{DynamicResource S.cfb3350d}"
+                                   KeyDown="OnRulerKeyDown"
                                    PointerMoved="OnRulerPointerMoved"
                                    PointerExited="OnRulerPointerExited"
                                    PointerPressed="OnRulerPointerPressed">
@@ -1514,51 +1596,9 @@
                             </Border>
                         </Grid>
 
-                        <Border x:Name="TerminalSplitter" Grid.Row="1" Grid.Column="0" Height="6"
-                                IsVisible="{Binding IsTerminalPanelOpen}"
-                                Background="Transparent" ZIndex="80"
-                                Cursor="SizeNorthSouth"
-                                PointerPressed="OnTerminalSplitterPressed"
-                                PointerMoved="OnTerminalSplitterMoved"
-                                PointerReleased="OnTerminalSplitterReleased">
-                            <Border x:Name="TerminalSplitterLine" Height="1" VerticalAlignment="Center"
-                                    Background="{DynamicResource Line}" />
-                        </Border>
-
-                        <Border x:Name="TerminalPanelBorder" Grid.Row="2" Grid.Column="0"
-                                IsVisible="{Binding IsTerminalPanelOpen}"
-                                Background="{DynamicResource ContentFill}"
-                                BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0">
-                            <Grid RowDefinitions="Auto,*">
-                                <Border Grid.Row="0" Height="34" BorderBrush="{DynamicResource Line}"
-                                        BorderThickness="0,0,0,1" Padding="12,0">
-                                    <Grid ColumnDefinitions="*,Auto">
-                                        <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                                            <Path Width="12" Height="12" Data="{StaticResource TerminalIcon}"
-                                                  Stretch="Uniform" Stroke="{DynamicResource TextSecondary}"
-                                                  StrokeThickness="1.3" StrokeLineCap="Round" StrokeJoin="Round"
-                                                  Fill="Transparent" />
-                                            <TextBlock Text="{DynamicResource S.e2a76ef1}" FontSize="12" FontWeight="Medium"
-                                                       Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center" />
-                                            <TextBlock x:Name="TerminalShellLabel" FontSize="11.5"
-                                                       Foreground="{DynamicResource TextCaption}" VerticalAlignment="Center" />
-                                        </StackPanel>
-                                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2"
-                                                    VerticalAlignment="Center">
-                                            <Button Classes="filter" Content="{DynamicResource S.1ef3de06}" Click="OnTerminalClearClicked" />
-                                            <Button Classes="filter" Content="{DynamicResource S.63d90d97}" Click="OnTerminalCopyClicked" />
-                                            <Button Classes="filter" Content="{DynamicResource S.56282289}" Click="OnTerminalRestartClicked" />
-                                            <Button Classes="filter" Content="{DynamicResource S.3fd47edc}" Click="OnTerminalPanelCloseClicked" />
-                                        </StackPanel>
-                                    </Grid>
-                                </Border>
-                                <controls:TerminalView x:Name="TerminalView" Grid.Row="1"
-                                                       IsEnabled="{Binding !IsModalDialogOpen}" />
-                            </Grid>
-                        </Border>
                         </Grid>
 
-                            <Grid Grid.Row="2" MaxWidth="{Binding ComposerMaxWidth}" HorizontalAlignment="Stretch"
+                            <Grid Grid.Row="4" Grid.Column="0" MaxWidth="{Binding ComposerMaxWidth}" HorizontalAlignment="Stretch"
                               Margin="{Binding ComposerMargin}" RowDefinitions="Auto,Auto,Auto,Auto,Auto" RowSpacing="0">
                             <TextBlock Grid.Row="0" Text="{DynamicResource S.c7fd0d60}" FontSize="28" FontWeight="Medium"
                                        Foreground="{DynamicResource TextPrimary}"
@@ -2161,6 +2201,143 @@
                                 </Border>
                             </Popup>
                         </Grid>
+                        <Border x:Name="TerminalSplitter" Grid.Row="2" Grid.Column="0" Height="12"
+                                Margin="0,-2" Classes="sidebar-resize"
+                                Background="Transparent" ZIndex="80"
+                                PointerPressed="OnTerminalSplitterPressed"
+                                PointerMoved="OnTerminalSplitterMoved"
+                                PointerReleased="OnTerminalSplitterReleased"
+                                PointerCaptureLost="OnTerminalSplitterCaptureLost"
+                                PointerExited="OnTerminalSplitterExited">
+                            <Border x:Name="TerminalSplitterLine" Classes="resize-line terminal-resize-line"
+                                    Height="1" VerticalAlignment="Center" />
+                        </Border>
+
+                        <Border x:Name="TerminalPanelBorder" Grid.Row="3" Grid.Column="0"
+                                ClipToBounds="True"
+                                Background="{DynamicResource ContentFill}"
+                                BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0">
+                            <Grid RowDefinitions="Auto,*">
+                                <Border Grid.Row="0" Height="52" BorderBrush="{DynamicResource Line}"
+                                        BorderThickness="0,0,0,1" Padding="8,10,50,9">
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <ScrollViewer HorizontalScrollBarVisibility="Hidden"
+                                                      VerticalScrollBarVisibility="Disabled">
+                                            <ItemsControl ItemsSource="{Binding RightPanelTabs}">
+                                                <ItemsControl.ItemsPanel>
+                                                    <ItemsPanelTemplate>
+                                                        <StackPanel Orientation="Horizontal" Spacing="2" />
+                                                    </ItemsPanelTemplate>
+                                                </ItemsControl.ItemsPanel>
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate x:DataType="vm:RightPanelTabViewModel">
+                                                        <Border Classes="panel-tab" Classes.active="{Binding IsActive}">
+                                                            <Grid ColumnDefinitions="Auto,*,Auto">
+                                                                <Path Grid.Column="0" Width="11" Height="11" Margin="8,0,0,0"
+                                                                      Data="{StaticResource GlobeIcon}" Stretch="Uniform"
+                                                                      Stroke="{DynamicResource TextTertiary}" StrokeThickness="1.3"
+                                                                      StrokeLineCap="Round" StrokeJoin="Round" Fill="Transparent"
+                                                                      VerticalAlignment="Center" IsVisible="{Binding IsBrowser}" />
+                                                                <Path Grid.Column="0" Width="11" Height="11" Margin="8,0,0,0"
+                                                                      Data="{StaticResource TerminalIcon}" Stretch="Uniform"
+                                                                      Stroke="{DynamicResource TextTertiary}" StrokeThickness="1.3"
+                                                                      StrokeLineCap="Round" StrokeJoin="Round" Fill="Transparent"
+                                                                      VerticalAlignment="Center" IsVisible="{Binding IsTerminal}" />
+                                                                <Button Grid.Column="1" Classes="panel-tab-title"
+                                                                        Click="OnPanelTabClicked" Tag="{Binding}"
+                                                                        ToolTip.Tip="{Binding Title}">
+                                                                    <TextBlock Text="{Binding Title}" MaxWidth="160"
+                                                                               TextTrimming="CharacterEllipsis" />
+                                                                </Button>
+                                                                <Button Grid.Column="2" Classes="panel-tab-close"
+                                                                        Click="OnPanelTabCloseClicked" Tag="{Binding}"
+                                                                        ToolTip.Tip="{DynamicResource S.3fd47edc}">
+                                                                    <Path Width="8" Height="8" Data="{StaticResource CloseIcon}"
+                                                                          Stretch="Uniform" />
+                                                                </Button>
+                                                            </Grid>
+                                                        </Border>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                        </ScrollViewer>
+                                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2">
+                                            <Button x:Name="NewPanelTabButton" Classes="icon"
+                                                    Width="24" Height="24" Margin="4,0,0,0"
+                                                    Click="OnNewPanelTabClicked"
+                                                    ToolTip.Tip="{DynamicResource S.50ef2f4c}">
+                                                <Path Width="12" Height="12" Data="{StaticResource PlusIcon}"
+                                                      Stretch="Uniform" />
+                                            </Button>
+                                            <Button x:Name="NewTerminalTabButton" Classes="icon"
+                                                    Width="24" Height="24"
+                                                    Click="OnNewTerminalTabClicked"
+                                                    ToolTip.Tip="{DynamicResource S.e2a76ef1}">
+                                                <Path Width="12" Height="12" Data="{StaticResource TerminalIcon}"
+                                                      Stretch="Uniform" />
+                                            </Button>
+                                        </StackPanel>
+                                    </Grid>
+                                </Border>
+
+                                <Panel Grid.Row="1">
+                                    <Panel x:Name="BrowserHost" />
+                                    <Grid RowDefinitions="Auto,*" IsVisible="{Binding IsTerminalTabActive}">
+                                        <Border Height="32" BorderBrush="{DynamicResource Line}"
+                                                BorderThickness="0,0,0,1" Padding="10,0">
+                                            <Grid ColumnDefinitions="*,Auto">
+                                                <Button Classes="filter terminal-shell" VerticalAlignment="Center"
+                                                        ToolTip.Tip="{DynamicResource S.7005deaf}">
+                                                    <StackPanel Orientation="Horizontal" Spacing="4">
+                                                        <TextBlock Text="{Binding ActiveTerminalTab.ShellDisplayName}"
+                                                                   FontSize="11.5" Foreground="{DynamicResource TextSecondary}" />
+                                                        <Path Width="8" Height="8" Data="{StaticResource ChevronDownIcon}"
+                                                              Stretch="Uniform" Stroke="{DynamicResource TextTertiary}"
+                                                              StrokeThickness="1.3" StrokeLineCap="Round" StrokeJoin="Round"
+                                                              Fill="Transparent" VerticalAlignment="Center" />
+                                                    </StackPanel>
+                                                    <Button.Flyout>
+                                                        <MenuFlyout Placement="TopEdgeAlignedLeft">
+                                                            <MenuItem Header="PowerShell" Tag="powershell"
+                                                                      Click="OnTerminalShellClicked" />
+                                                            <MenuItem Header="{DynamicResource S.c8a8b2de}" Tag="cmd"
+                                                                      Click="OnTerminalShellClicked" />
+                                                            <MenuItem Header="Git Bash" Tag="git-bash"
+                                                                      Click="OnTerminalShellClicked" />
+                                                        </MenuFlyout>
+                                                    </Button.Flyout>
+                                                </Button>
+                                                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2"
+                                                            VerticalAlignment="Center">
+                                                    <Button Classes="filter" Content="{DynamicResource S.1ef3de06}"
+                                                            Click="OnTerminalClearClicked" />
+                                                    <Button Classes="filter" Content="{DynamicResource S.63d90d97}"
+                                                            Click="OnTerminalCopyClicked" />
+                                                    <Button Classes="filter" Content="{DynamicResource S.56282289}"
+                                                            Click="OnTerminalRestartClicked" />
+                                                </StackPanel>
+                                            </Grid>
+                                        </Border>
+                                        <Panel Grid.Row="1" x:Name="TerminalHost"
+                                               IsEnabled="{Binding !IsModalDialogOpen}" />
+                                    </Grid>
+                                </Panel>
+                            </Grid>
+                        </Border>
+
+                        <!-- Panel toggle: pinned to the chat page's top-right corner. It stays
+                             visible (and in the same place) whether the panel is open or closed. -->
+                        <Button x:Name="ChatPanelToggleButton" Grid.Row="0" Grid.RowSpan="5"
+                                Grid.Column="0" Grid.ColumnSpan="3"
+                                Classes="icon header-action"
+                                HorizontalAlignment="Right" VerticalAlignment="Top"
+                                Margin="0,12,14,0" ZIndex="100"
+                                IsVisible="{Binding ShowChatPanelToggle}"
+                                Click="OnToggleRightPanelClicked"
+                                ToolTip.Tip="{DynamicResource S.ea303b9a}">
+                            <Path Width="14" Height="14" Data="{StaticResource PanelRightIcon}" Stretch="Uniform" />
+                        </Button>
+
                     </Grid>
 
                     <!-- ===================== Plugins page ===================== -->
@@ -2260,10 +2437,11 @@
                                                                    Foreground="{DynamicResource TextSecondary}"
                                                                    VerticalAlignment="Center" />
                                                         <Button Classes="subtle" Content="{DynamicResource S.35588dcb}"
-                                                                Click="OnReloadPluginClicked" />
+                                                                Click="OnReloadPluginClicked"
+                                                                IsEnabled="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).CanWriteCore}" />
                                                         <ToggleSwitch Classes="setting"
                                                                       IsChecked="{Binding Enabled, Mode=OneWay}"
-                                                                      IsEnabled="{Binding CanToggle}"
+                                                                      IsEnabled="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).CanWriteCore}"
                                                                       IsCheckedChanged="OnPluginToggled"
                                                                       ToolTip.Tip="{Binding StatusText}" />
                                                     </StackPanel>
@@ -2569,6 +2747,7 @@
                                   StrokeLineCap="Round" StrokeJoin="Round" Fill="Transparent"
                                   VerticalAlignment="Center" />
                             <TextBlock Grid.Column="1" Text="{Binding ErrorMessage}" FontSize="12"
+                                       AutomationProperties.LiveSetting="Assertive"
                                        Foreground="{DynamicResource ErrorTextSoft}" TextWrapping="Wrap" VerticalAlignment="Center" />
                             <Button Grid.Column="2" Classes="icon" Width="24" Height="24"
                                     Click="OnDismissErrorClicked" ToolTip.Tip="{DynamicResource S.3fd47edc}">
@@ -2581,13 +2760,15 @@
         </Grid>
 
         <!-- ===================== Settings overlay ===================== -->
+        <!-- Settings replaces the body to the right of the rail; it is a page, not a modal. -->
         <Grid x:Name="SettingsHost" Classes="settings-host" Grid.Row="1"
-              IsVisible="{Binding IsSettingsOpen}" Margin="0"
-              Background="{DynamicResource OverlayBackdrop}" ZIndex="40">
-            <Border x:Name="SettingsPanelBorder" Margin="52,6,48,48" CornerRadius="14"
-                    ClipToBounds="True" Background="{DynamicResource SettingsSurface}">
+              IsVisible="{Binding IsSettingsOpen}" Margin="52,0,0,0"
+              Background="Transparent" ZIndex="40">
+            <Border x:Name="SettingsPanelBorder"
+                    Margin="0" CornerRadius="0"
+                    ClipToBounds="True" Background="{DynamicResource ContentFill}">
             <Grid ColumnDefinitions="Auto,*">
-                <Border x:Name="SettingsNavPanelBorder" Width="238" Background="{DynamicResource SettingsNavSurface}"
+                <Border x:Name="SettingsNavPanelBorder" Width="238" Background="{DynamicResource SidebarFill}"
                         BorderBrush="{DynamicResource SidebarDivider}" BorderThickness="0,0,1,0">
                     <Grid RowDefinitions="Auto,Auto,*" Margin="8,11,8,16">
                         <TextBlock Text="{DynamicResource S.df3d58c7}" FontSize="18" FontWeight="SemiBold"
@@ -2756,12 +2937,6 @@
                 </Border>
 
                 <Grid Grid.Column="1">
-                    <Button Classes="icon" HorizontalAlignment="Right" VerticalAlignment="Top"
-                            Margin="0,16,16,0" ZIndex="10"
-                            Click="OnCloseSettingsClicked"
-                            ToolTip.Tip="{DynamicResource S.3fd47edc}">
-                        <Path Width="11" Height="11" Data="{StaticResource CloseIcon}" Stretch="Uniform" />
-                    </Button>
                     <ScrollViewer x:Name="SettingsScroller" VerticalScrollBarVisibility="Visible" AllowAutoHide="False"
                                   HorizontalScrollBarVisibility="Disabled"
                                   Padding="1,0,14,40" Margin="0,0,7,0"
@@ -2799,10 +2974,11 @@
                     </ScrollViewer>
                     <!-- drag handle: resize the settings nav column, same feel as the sidebar splitter -->
                     <Border x:Name="SettingsNavResizeHandle" HorizontalAlignment="Left" Width="8" Margin="-1,0,0,0" Background="Transparent"
-                            Classes="sidebar-resize" Cursor="SizeWestEast" ZIndex="80"
+                            Classes="sidebar-resize" ZIndex="80"
                             PointerPressed="OnSettingsNavResizePressed"
                             PointerMoved="OnSettingsNavResizeMoved"
-                            PointerReleased="OnSettingsNavResizeReleased">
+                            PointerReleased="OnSettingsNavResizeReleased"
+                            PointerExited="OnSettingsNavResizeExited">
                         <Border Width="1" HorizontalAlignment="Left" Classes="resize-line" />
                     </Border>
                 </Grid>
@@ -3097,9 +3273,9 @@
         </Canvas>
 
         <!-- ===================== Command palette (Codex search) ===================== -->
-        <Grid Grid.RowSpan="2" IsVisible="{Binding IsSearchPaletteOpen}" Background="Transparent" ZIndex="55"
+        <Grid Grid.RowSpan="2" IsVisible="{Binding IsSearchPaletteOpen}" Background="#33000000" ZIndex="55"
               PointerPressed="OnPaletteBackdropPressed">
-            <Border Width="768" MaxHeight="560" Margin="0,147,0,0" Classes="overlay-card"
+            <Border Width="768" MaxHeight="560" Margin="0,130,0,0" Classes="overlay-card"
                     Classes.open="{Binding IsSearchPaletteOpen}"
                     HorizontalAlignment="Center" VerticalAlignment="Top"
                     Background="#0F0F10" BorderBrush="#1E1E20" BorderThickness="1"
@@ -3109,14 +3285,15 @@
                         <TextBox x:Name="PaletteSearchBox" Grid.Column="0" Classes="search"
                                  Background="Transparent" BorderThickness="0" FontSize="14"
                                  VerticalAlignment="Center" VerticalContentAlignment="Center"
-                                 Text="{Binding SearchText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                 Text="{Binding PaletteQuery, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                  PlaceholderText="{DynamicResource S.bb6686c6}"
-                                 KeyDown="OnPaletteSearchKeyDown" />
+                                 KeyDown="OnPaletteSearchKeyDown"
+                                 TextChanged="OnPaletteSearchTextChanged" />
 
                     </Grid>
                     <Border Grid.Row="1" Height="1" Background="#1E1E20" />
                     <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto">
-                        <StackPanel Margin="8,6,8,8">
+                        <StackPanel x:Name="PaletteResultsPanel" Margin="8,6,8,8">
                             <StackPanel IsVisible="{Binding ShowPaletteActions}">
                                 <TextBlock Text="{DynamicResource S.899432d8}" FontSize="11.5" Foreground="{DynamicResource TextTertiary}"
                                            Margin="8,6,0,6" />
@@ -3124,14 +3301,14 @@
                                     <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="9">
                                         <Path Width="15" Height="15" Data="{DynamicResource EditIcon}" Stretch="Uniform" />
                                         <TextBlock Grid.Column="1" Text="{DynamicResource S.a72bea78}" VerticalAlignment="Center" />
-                                        <Border Grid.Column="2" Background="#2D2D2E" CornerRadius="5" Padding="6,2" VerticalAlignment="Center" HorizontalAlignment="Right"><TextBlock Text="Ctrl+N" FontSize="10.5" Foreground="#B7B8BA" /></Border>
+                                        <TextBlock Grid.Column="2" Text="Ctrl+N" FontSize="10.5" Foreground="{DynamicResource TextTertiary}" VerticalAlignment="Center" HorizontalAlignment="Right" />
                                     </Grid>
                                 </Button>
                                 <Button Classes="palette-row" Click="OnPaletteOpenFolderClicked">
                                     <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="9">
                                         <Path Width="15" Height="15" Data="{DynamicResource FolderIcon}" Stretch="Uniform" />
                                         <TextBlock Grid.Column="1" Text="{DynamicResource S.fcf8b4bf}" VerticalAlignment="Center" />
-                                        <Border Grid.Column="2" Background="#2D2D2E" CornerRadius="5" Padding="6,2" VerticalAlignment="Center" HorizontalAlignment="Right"><TextBlock Text="Ctrl+O" FontSize="10.5" Foreground="#B7B8BA" /></Border>
+                                        <TextBlock Grid.Column="2" Text="Ctrl+O" FontSize="10.5" Foreground="{DynamicResource TextTertiary}" VerticalAlignment="Center" HorizontalAlignment="Right" />
                                     </Grid>
                                 </Button>
                             </StackPanel>
@@ -3244,69 +3421,20 @@
                     <Border Grid.Row="3" Background="#111011" BorderBrush="#1E1E20" BorderThickness="0,1,0,0">
                     <Grid Height="42" ColumnDefinitions="Auto,*" Margin="14,0,14,0">
                         <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-                            <Button Classes="filter" Classes.active="{Binding IsPaletteFilterAll}"
-                                    Click="OnPaletteFilterClicked" Tag="all" Content="All" />
-                            <Button Classes="filter" Classes.active="{Binding IsPaletteFilterActions}"
-                                    Click="OnPaletteFilterClicked" Tag="actions" Content="Actions" />
-                            <Button Classes="filter" Classes.active="{Binding IsPaletteFilterChats}"
-                                    Click="OnPaletteFilterClicked" Tag="chats" Content="Chats" />
-                            <Button Classes="filter" Classes.active="{Binding IsPaletteFilterFiles}"
-                                    Click="OnPaletteFilterClicked" Tag="files" Content="Files" />
-                            <Button Classes="filter" Classes.active="{Binding IsPaletteFilterText}"
-                                    Click="OnPaletteFilterClicked" Tag="text" Content="Text" />
+                            <Button Classes="filter palette-filter" Classes.active="{Binding IsPaletteFilterAll}"
+                                    Click="OnPaletteFilterClicked" Tag="all" Content="{DynamicResource S.5c55a679}" />
+                            <Button Classes="filter palette-filter" Classes.active="{Binding IsPaletteFilterActions}"
+                                    Click="OnPaletteFilterClicked" Tag="actions" Content="{DynamicResource S.ed31fbb4}" />
+                            <Button Classes="filter palette-filter" Classes.active="{Binding IsPaletteFilterChats}"
+                                    Click="OnPaletteFilterClicked" Tag="chats" Content="{DynamicResource S.4b3510b8}" />
+                            <Button Classes="filter palette-filter" Classes.active="{Binding IsPaletteFilterFiles}"
+                                    Click="OnPaletteFilterClicked" Tag="files" Content="{DynamicResource S.39932f24}" />
+                            <Button Classes="filter palette-filter" Classes.active="{Binding IsPaletteFilterText}"
+                                    Click="OnPaletteFilterClicked" Tag="text" Content="{DynamicResource S.dd818618}" />
                         </StackPanel>
                     </Grid>
                     </Border>
                 </Grid>
-            </Border>
-        </Grid>
-
-        <!-- ===================== Approval overlay ===================== -->
-        <Grid Grid.RowSpan="2" IsVisible="{Binding IsApprovalOpen}" Background="#99000000" ZIndex="60">
-            <Border MinWidth="420" MaxWidth="560" Margin="24,0"
-                    Background="{DynamicResource CardFill}" BorderBrush="{DynamicResource LineStrong}"
-                    BorderThickness="1" CornerRadius="16" Padding="20"
-                    HorizontalAlignment="Center" VerticalAlignment="Center">
-                <StackPanel Spacing="14">
-                    <StackPanel Spacing="4">
-                        <TextBlock Text="{DynamicResource S.0bc4e4de}" FontSize="12" Foreground="{DynamicResource TextCaption}" />
-                        <TextBlock Text="{Binding ApprovalTitle}" FontSize="17" FontWeight="SemiBold"
-                                   Foreground="{DynamicResource TextPrimary}" TextWrapping="Wrap" />
-                    </StackPanel>
-                    <Grid ColumnDefinitions="88,*" RowDefinitions="Auto,Auto,Auto" RowSpacing="8">
-                        <TextBlock Text="{DynamicResource S.be37d841}" FontSize="12" Foreground="{DynamicResource TextTertiary}" />
-                        <TextBlock Grid.Column="1" Text="{Binding ApprovalAction}" FontSize="12"
-                                   Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap" />
-                        <TextBlock Grid.Row="1" Text="{DynamicResource S.daa6d02a}" FontSize="12"
-                                   Foreground="{DynamicResource TextTertiary}" />
-                        <SelectableTextBlock Grid.Row="1" Grid.Column="1" Text="{Binding ApprovalResource}"
-                                             FontSize="12" Foreground="{DynamicResource TextSecondary}"
-                                             TextWrapping="Wrap" />
-                        <TextBlock Grid.Row="2" Text="{DynamicResource S.f029d9cb}" FontSize="12"
-                                   Foreground="{DynamicResource TextTertiary}" />
-                        <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding ApprovalReason}" FontSize="12"
-                                   Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap" />
-                    </Grid>
-                    <StackPanel Spacing="6" IsVisible="{Binding HasApprovalArgs}">
-                        <TextBlock Text="{DynamicResource S.9634fb08}" FontSize="12" Foreground="{DynamicResource TextTertiary}" />
-                        <Border Background="{DynamicResource ToolCardFill}" CornerRadius="8" Padding="10,8"
-                                MaxHeight="170">
-                            <ScrollViewer VerticalScrollBarVisibility="Auto">
-                                <SelectableTextBlock Text="{Binding ApprovalArgs}" FontSize="11"
-                                                     Foreground="{DynamicResource TextSecondary}"
-                                                     TextWrapping="Wrap" />
-                            </ScrollViewer>
-                        </Border>
-                    </StackPanel>
-                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
-                        <Button x:Name="ApprovalDenyButton" Classes="subtle" Click="OnApprovalDenyClicked"
-                                Content="{DynamicResource S.136de7a8}" />
-                        <Button x:Name="ApprovalSessionAllowButton" Classes="secondary"
-                                Click="OnApprovalAllowSessionClicked" Content="{DynamicResource S.9f56a066}" />
-                        <Button x:Name="ApprovalAllowButton" Classes="primary" Click="OnApprovalAllowClicked"
-                                Content="{DynamicResource S.4a6d8d49}" />
-                    </StackPanel>
-                </StackPanel>
             </Border>
         </Grid>
 
@@ -3593,7 +3721,8 @@
 
 
         <Grid Grid.RowSpan="2" IsVisible="{Binding IsCloseConfirmOpen}" Background="#99000000" ZIndex="60">
-            <Border Width="420" Background="{DynamicResource CardFill}"
+            <Border Classes="overlay-card" Classes.open="{Binding IsCloseConfirmOpen}"
+                    Width="420" Background="{DynamicResource CardFill}"
                     BorderBrush="{DynamicResource LineStrong}" BorderThickness="1"
                     CornerRadius="16" Padding="20"
                     HorizontalAlignment="Center" VerticalAlignment="Center">
@@ -3614,7 +3743,8 @@
 
         <!-- ===================== Delete session dialog ===================== -->
         <Grid Grid.RowSpan="2" IsVisible="{Binding IsDeleteDialogOpen}" Background="#99000000" ZIndex="60">
-            <Border Width="420" Background="{DynamicResource CardFill}"
+            <Border Classes="overlay-card" Classes.open="{Binding IsDeleteDialogOpen}" Width="420"
+                    Background="{DynamicResource CardFill}"
                     BorderBrush="{DynamicResource LineStrong}" BorderThickness="1"
                     CornerRadius="16" Padding="20"
                     HorizontalAlignment="Center" VerticalAlignment="Center">
@@ -3635,7 +3765,8 @@
 
         <!-- AGENTS.md editor -->
         <Grid Grid.RowSpan="2" IsVisible="{Binding IsAgentsEditorOpen}" Background="#99000000" ZIndex="60">
-            <Border Width="640" Background="{DynamicResource CardFill}"
+            <Border Classes="overlay-card" Classes.open="{Binding IsAgentsEditorOpen}" Width="640"
+                    Background="{DynamicResource CardFill}"
                     BorderBrush="{DynamicResource LineStrong}" BorderThickness="1"
                     CornerRadius="16" Padding="22"
                     HorizontalAlignment="Center" VerticalAlignment="Center">
@@ -3664,6 +3795,27 @@
                 </StackPanel>
             </Border>
         </Grid>
-
     </Grid>
+
+    <!-- Toast feedback lives outside the clipped content grid and never intercepts pointer input. -->
+    <Panel>
+        <Border x:Name="ToastHost" IsVisible="False" IsHitTestVisible="False"
+                HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,28"
+                MaxWidth="560" Padding="14,10" CornerRadius="12" ZIndex="100"
+                Background="{DynamicResource SurfaceRaised}" BorderBrush="{DynamicResource SurfaceRaisedBorder}"
+                BorderThickness="1" BoxShadow="0 14 36 0 #99000000"
+                Opacity="0" RenderTransform="translate(0px,8px)">
+            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="9">
+                <Path x:Name="ToastIcon" Width="16" Height="16" Data="{StaticResource CheckIcon}"
+                      Stretch="Uniform" Stroke="{DynamicResource SuccessGreen}" StrokeThickness="1.6"
+                      StrokeLineCap="Round" StrokeJoin="Round" Fill="Transparent"
+                      VerticalAlignment="Center" />
+                <TextBlock x:Name="ToastText" Grid.Column="1" FontSize="13" LineHeight="18"
+                           AutomationProperties.LiveSetting="Polite"
+                           Foreground="{DynamicResource TextPrimary}" TextWrapping="Wrap"
+                           VerticalAlignment="Center" />
+            </Grid>
+        </Border>
+    </Panel>
+    </Panel>
 </Window>

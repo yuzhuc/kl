@@ -1,4 +1,4 @@
-using System.Collections.ObjectModel;
+﻿using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Globalization;
 using System.Text.Json;
@@ -68,9 +68,8 @@ public sealed partial class MainWindowViewModel : ObservableObject
             return;
         }
 
-        if (IsCoreReadOnly)
+        if (!EnsureCanWriteCore())
         {
-            ErrorMessage = Loc.T("另一客户端持有该会话的写权限，当前窗口只能观察。");
             return;
         }
 
@@ -115,7 +114,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
         var userItem = ChatItemViewModel.User(displayPrompt, modelPrompt, DateTimeOffset.Now);
         _pendingUserItem = rewindSeq is not null ? null : userItem;
         Messages.Add(userItem);
-        SyncStoredMessages();
+        SyncSessionMessages();
         UpdateSessionOrder();
         SaveState();
 

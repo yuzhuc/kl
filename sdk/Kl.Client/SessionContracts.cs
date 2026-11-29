@@ -1,4 +1,4 @@
-namespace Kl.Client;
+﻿namespace Kl.Client;
 
 public enum SessionEventKind
 {
@@ -54,7 +54,8 @@ public sealed record ApprovalRequestEvent(
     string Action,
     string Resource,
     string Reason,
-    string Args);
+    string Args,
+    string? CallId = null);
 
 public interface ISessionApprovalDecisionPresenter
 {

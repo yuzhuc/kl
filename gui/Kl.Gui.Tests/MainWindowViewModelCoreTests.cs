@@ -3,6 +3,7 @@ using Kl.Gui.Models;
 using Kl.Gui.Services;
 using Kl.Gui.ViewModels;
 using System.Text.Json;
+using System.ComponentModel;
 
 namespace Kl.Gui.Tests;
 
@@ -71,11 +72,121 @@ public sealed class MainWindowViewModelCoreTests
         var saved = Assert.Single(store.Load().Workspaces[0].Sessions);
         Assert.Equal("core-session-1", saved.Id);
         Assert.Equal("第一条消息", saved.Title);
-        Assert.Equal("user", saved.Messages[0].Kind);
-        Assert.Equal("第一条消息", saved.Messages[0].Text);
+        Assert.Empty(saved.Messages);
+        Assert.Equal("第一条消息", Assert.Single(vm.Messages, item => item.IsUser).Text);
         Assert.Equal("core-session-1", Assert.Single(vm.Workspaces[0].Sessions).Id);
         Assert.NotNull(vm.ActiveSessionItem);
         Assert.Equal("core-session-1", vm.ActiveSessionItem.Id);
+    }
+
+    [Fact]
+    public async Task ExplicitlyOpenedSessionLoadsItsHistoryFromCore()
+    {
+        using var temp = new TempDirectory();
+        var store = temp.CreateStore();
+        var workspaceId = Guid.NewGuid().ToString("N");
+        var session = new SessionState { Id = "sess-restore", Title = "恢复会话" };
+        store.Save(new AppState
+        {
+            Endpoint = "http://localhost:1234",
+            Model = "test-model",
+            ActiveWorkspaceId = workspaceId,
+            ActiveSessionId = session.Id,
+            Workspaces =
+            [
+                new WorkspaceState
+                {
+                    Id = workspaceId,
+                    Name = "proj",
+                    Path = temp.Path,
+                    Sessions = [session]
+                }
+            ]
+        });
+        var core = new FakeCoreSessionService
+        {
+            Snapshot = new CoreCatalogSnapshot(
+                true,
+                string.Empty,
+                "test-core",
+                1,
+                "fake",
+                "fake-model",
+                ["fake-model"],
+                true,
+                [TestData.Summary("sess-restore", temp.Path, "恢复会话")]),
+            HistoryJson = """{"messages":[{"role":"user","text":"来自 Core 的历史","seq":1}]}"""
+        };
+
+        var vm = TestData.CreateViewModel(temp, store, core);
+
+        Assert.Null(vm.ActiveSessionItem);
+        Assert.Empty(vm.Messages);
+        Assert.Empty(core.OpenRequests);
+        Assert.False(core.IsSessionOpen);
+        Assert.Null(store.Load().ActiveSessionId);
+        Assert.All(vm.SessionTabs, tab => Assert.False(tab.IsSelected));
+
+        await vm.ActivateSessionTabAsync(Assert.Single(vm.SessionTabs));
+
+        var deadline = DateTime.UtcNow.AddSeconds(5);
+        while (vm.Messages.Count == 0 && DateTime.UtcNow < deadline)
+        {
+            await Task.Delay(20);
+        }
+
+        Assert.Equal("sess-restore", Assert.Single(core.OpenRequests).SessionId);
+        Assert.Contains(vm.Messages, item => item.IsUser && item.Text == "来自 Core 的历史");
+    }
+
+    [Fact]
+    public async Task SlowCoreHydrationPreservesStartupDraftText()
+    {
+        using var temp = new TempDirectory();
+        var store = temp.CreateStore();
+        TestData.Seed(store, temp.Path, TestData.StoredSession("saved", "已保存"));
+        var release = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var finishHydration = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var core = new FakeCoreSessionService
+        {
+            SnapshotGate = release,
+            ReasoningGate = finishHydration,
+            PluginListJson = """{"plugins":[{"id":"sentinel","version":"1.0","kind":"tool","enabled":true,"healthy":true}]}""",
+            Snapshot = new CoreCatalogSnapshot(true, string.Empty, "test-core", 1,
+                "fake", "fake-model", ["fake-model"], true,
+                [TestData.Summary("saved", temp.Path, "已保存")])
+        };
+        var vm = TestData.CreateViewModel(temp, store, core);
+        vm.Composer = "慢启动草稿";
+        await Task.Yield();
+        Assert.Equal(1, core.SnapshotCalls);
+
+        release.SetResult(true);
+        var deadline = DateTime.UtcNow.AddSeconds(5);
+        while (core.ReasoningGetCalls == 0 && DateTime.UtcNow < deadline)
+        {
+            await Task.Delay(10);
+        }
+        Assert.Equal(1, core.ReasoningGetCalls);
+        var hydrated = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        void OnHydrated(object? _, PropertyChangedEventArgs args)
+        {
+            if (args.PropertyName == nameof(vm.PluginStatus))
+            {
+                hydrated.TrySetResult();
+            }
+        }
+        vm.PropertyChanged += OnHydrated;
+        finishHydration.SetResult();
+        var completed = await Task.WhenAny(Task.Delay(5000), hydrated.Task);
+        vm.PropertyChanged -= OnHydrated;
+        Assert.Same(hydrated.Task, completed);
+        Assert.Equal("sentinel", Assert.Single(vm.Plugins).Id);
+        Assert.Equal("慢启动草稿", vm.Composer);
+        Assert.Null(vm.ActiveSessionItem);
+        Assert.Empty(vm.Messages);
+        Assert.Empty(core.OpenRequests);
+        Assert.Equal("saved", Assert.Single(vm.SessionTabs).Id);
     }
 
     [Fact]
@@ -97,9 +208,7 @@ public sealed class MainWindowViewModelCoreTests
         Assert.Contains("context.md", prompt);
         Assert.Contains("附件内容 42", prompt);
 
-        var user = Assert.Single(
-            store.Load().Workspaces[0].Sessions[0].Messages,
-            message => message.Kind == "user");
+        var user = Assert.Single(vm.Messages, item => item.IsUser);
         Assert.Contains("context.md", user.Text);
         Assert.Contains("附件内容 42", user.Detail);
     }
@@ -174,9 +283,7 @@ public sealed class MainWindowViewModelCoreTests
         Assert.False(vm.IsBusy);
 
         var saved = Assert.Single(store.Load().Workspaces[0].Sessions);
-        Assert.Equal(
-            new[] { "user", "reasoning", "assistant", "tool" },
-            saved.Messages.Select(message => message.Kind));
+        Assert.Empty(saved.Messages);
         Assert.Equal(10, saved.InputTokens);
         Assert.Equal(20, saved.OutputTokens);
         Assert.Equal(0.5, saved.CostUsd);
@@ -199,19 +306,20 @@ public sealed class MainWindowViewModelCoreTests
             Resource: @"D:\ws",
             Reason: "需要执行命令"));
 
-        Assert.True(vm.IsApprovalOpen);
-        Assert.True(vm.HasApprovalArgs);
-        Assert.Equal("审批：shell", vm.ApprovalTitle);
-        Assert.Equal("run", vm.ApprovalAction);
-        Assert.Equal(@"D:\ws", vm.ApprovalResource);
-        Assert.Equal("需要执行命令", vm.ApprovalReason);
+        Assert.True(vm.HasPendingApproval);
+        var item = Assert.Single(ToolItems(vm), tool => tool.IsApprovalPending);
+        Assert.True(item.HasApprovalArgs);
+        Assert.Equal("run", item.ApprovalAction);
+        Assert.Equal(@"D:\ws", item.ApprovalResource);
+        Assert.Equal("需要执行命令", item.ApprovalReason);
 
         await vm.RespondApprovalAsync("allow_session");
 
         var decision = Assert.Single(core.ApprovalDecisions);
         Assert.Equal("a-1", decision.ApprovalId);
         Assert.Equal("allow_session", decision.Decision);
-        Assert.False(vm.IsApprovalOpen);
+        Assert.False(vm.HasPendingApproval);
+        Assert.False(item.IsApprovalPending);
     }
 
     [Fact]
@@ -223,28 +331,100 @@ public sealed class MainWindowViewModelCoreTests
         var (vm, core) = Create(temp, store);
 
         core.Raise(new SessionEvent(SessionEventKind.ApprovalRequested, ApprovalId: "a-2", Name: "shell"));
-        Assert.True(vm.IsApprovalOpen);
+        Assert.True(vm.HasPendingApproval);
         core.Raise(new SessionEvent(SessionEventKind.ApprovalResolved, ApprovalId: "a-2", Decision: "deny"));
-        Assert.False(vm.IsApprovalOpen);
+        Assert.False(vm.HasPendingApproval);
 
         await vm.RespondApprovalAsync("allow");
         Assert.Empty(core.ApprovalDecisions);
     }
 
     [Fact]
-    public async Task ExpiredApprovalShowsError()
+    public async Task ExpiredApprovalShowsErrorAndLeavesNoPendingCard()
+    {
+        using var temp = new TempDirectory();
+        var store = temp.CreateStore();
+        TestData.Seed(store, temp.Path);
+        var core = new FakeCoreSessionService { ApprovalResolver = (_, _) => false };
+        var (vm, _) = Create(temp, store, core);
+        core.Raise(new SessionEvent(
+            SessionEventKind.ApprovalRequested,
+            Name: "shell",
+            Args: """{"cmd":"rm"}""",
+            ApprovalId: "a-1",
+            Action: "run",
+            Resource: @"D:\ws",
+            Reason: "需要执行命令"));
+        var item = Assert.Single(ToolItems(vm), tool => tool.IsApprovalPending);
+        Assert.True(vm.HasPendingApproval);
+
+        await vm.RespondApprovalAsync("allow_session");
+
+        Assert.False(item.IsApprovalPending);
+        Assert.False(vm.HasPendingApproval);
+        Assert.Null(vm.FirstPendingApproval);
+        Assert.Contains("已过期", vm.ErrorMessage);
+        Assert.Equal("a-1", Assert.Single(core.ApprovalDecisions).ApprovalId);
+    }
+
+    [Fact]
+    public async Task ParallelApprovalsResolveIndependently()
     {
         using var temp = new TempDirectory();
         var store = temp.CreateStore();
         TestData.Seed(store, temp.Path);
         var (vm, core) = Create(temp, store);
-        core.ApprovalResolver = (_, _) => false;
 
-        core.Raise(new SessionEvent(SessionEventKind.ApprovalRequested, ApprovalId: "a-3", Name: "shell"));
-        await vm.RespondApprovalAsync("allow");
+        core.Raise(new SessionEvent(SessionEventKind.ToolStarted, Name: "shell", Args: "one", CallId: "c-1"));
+        core.Raise(new SessionEvent(SessionEventKind.ToolStarted, Name: "shell", Args: "two", CallId: "c-2"));
+        core.Raise(new SessionEvent(
+            SessionEventKind.ApprovalRequested, ApprovalId: "a-1", CallId: "c-1", Name: "shell"));
+        core.Raise(new SessionEvent(
+            SessionEventKind.ApprovalRequested, ApprovalId: "a-2", CallId: "c-2", Name: "shell"));
 
-        Assert.Equal("审批请求已过期。", vm.ErrorMessage);
+        var pending = ToolItems(vm).Where(tool => tool.IsApprovalPending).ToList();
+        Assert.Equal(2, pending.Count);
+        var firstId = pending[0].ApprovalId;
+        Assert.Equal("a-2", pending[1].ApprovalId);
+
+        await vm.RespondApprovalAsync(pending[0], "allow");
+
+        var decision = Assert.Single(core.ApprovalDecisions);
+        Assert.Equal(firstId, decision.ApprovalId);
+        Assert.False(pending[0].IsApprovalPending);
+        Assert.True(pending[1].IsApprovalPending);
+        Assert.True(vm.HasPendingApproval);
+
+        await vm.RespondApprovalAsync("deny");
+        Assert.Equal(("a-2", "deny"), core.ApprovalDecisions[^1]);
+        Assert.False(vm.HasPendingApproval);
     }
+
+    [Fact]
+    public async Task ApprovalWithoutCallIdFallsBackToActiveTool()
+    {
+        using var temp = new TempDirectory();
+        var store = temp.CreateStore();
+        TestData.Seed(store, temp.Path);
+        var (vm, core) = Create(temp, store);
+
+        core.Raise(new SessionEvent(SessionEventKind.ToolStarted, Name: "shell", Args: "echo", CallId: "c-9"));
+        var tool = Assert.Single(ToolItems(vm));
+        core.Raise(new SessionEvent(
+            SessionEventKind.ApprovalRequested, ApprovalId: "a-9", CallId: "missing", Name: "shell"));
+
+        // An unknown call id falls back to the tool that is still running.
+        Assert.Same(tool, Assert.Single(ToolItems(vm), item => item.IsApprovalPending));
+
+        await vm.RespondApprovalAsync("allow");
+        Assert.Equal(("a-9", "allow"), Assert.Single(core.ApprovalDecisions));
+    }
+
+    private static List<ChatItemViewModel> ToolItems(MainWindowViewModel vm) =>
+        vm.Messages
+            .SelectMany(item => item.IsToolGroup ? item.Children : [item])
+            .Where(item => item.IsTool)
+            .ToList();
 
     [Fact]
     public async Task TurnFailedAddsErrorAndLeavesBusyState()
@@ -386,6 +566,93 @@ public sealed class MainWindowViewModelCoreTests
         Assert.Contains("只读", vm.CoreBannerText);
         vm.Composer = "观察者不能发送";
         Assert.False(vm.CanSend);
+    }
+
+    [Fact]
+    public async Task ObserverCannotWriteAgentSettingsOrTogglePlugins()
+    {
+        using var temp = new TempDirectory();
+        var store = temp.CreateStore();
+        var core = new FakeCoreSessionService();
+        var vm = CreateWithSession(temp, store, core, """{"messages":[]}""", isWriter: false);
+        await vm.OpenSessionAsync(Assert.Single(vm.Workspaces[0].Sessions));
+        Assert.True(vm.IsCoreReadOnly);
+
+        var requestsBefore = core.Requests.Count;
+        var agentWritesBefore = core.AgentConfigSets.Count;
+        var preferencesBefore = core.TurnPreferences;
+        var qualityBefore = vm.QualityModeIndex;
+        var permissionBefore = vm.State.PermissionMode;
+        var reasoningBefore = vm.ReasoningEffort;
+        var settingsBefore = (vm.WebSearch, vm.NetworkAccess, vm.MemoryEnabled, vm.PluginsEnabled,
+            vm.OutputVerbosityIndex, vm.ReasoningSummaryIndex, vm.PersonalStyleIndex, vm.WarmthIndex,
+            vm.EnthusiasmIndex, vm.EmojiIndex, vm.VisualAnswersIndex, vm.HeadingStyleIndex, vm.QuickAnswers);
+
+        vm.WebSearch = !settingsBefore.WebSearch;
+        vm.NetworkAccess = !settingsBefore.NetworkAccess;
+        vm.MemoryEnabled = !settingsBefore.MemoryEnabled;
+        vm.PluginsEnabled = !settingsBefore.PluginsEnabled;
+        vm.OutputVerbosityIndex = 2;
+        vm.ReasoningSummaryIndex = 1;
+        vm.PersonalStyleIndex = 1;
+        vm.WarmthIndex = 1;
+        vm.EnthusiasmIndex = 2;
+        vm.EmojiIndex = 1;
+        vm.VisualAnswersIndex = 1;
+        vm.HeadingStyleIndex = 1;
+        vm.QuickAnswers = !settingsBefore.QuickAnswers;
+        vm.ReasoningEffortIndex = 3;
+        await vm.SetReasoningEffortAsync("high");
+        await vm.SaveCustomInstructionsAsync();
+
+        Assert.Equal(settingsBefore, (vm.WebSearch, vm.NetworkAccess, vm.MemoryEnabled, vm.PluginsEnabled,
+            vm.OutputVerbosityIndex, vm.ReasoningSummaryIndex, vm.PersonalStyleIndex, vm.WarmthIndex,
+            vm.EnthusiasmIndex, vm.EmojiIndex, vm.VisualAnswersIndex, vm.HeadingStyleIndex, vm.QuickAnswers));
+        Assert.Equal(reasoningBefore, vm.ReasoningEffort);
+        Assert.Equal(agentWritesBefore, core.AgentConfigSets.Count);
+        Assert.Equal(requestsBefore, core.Requests.Count);
+        Assert.Empty(core.ReasoningSets);
+        Assert.Contains("只能观察", vm.ErrorMessage);
+
+        var plugin = new PluginItemViewModel("demo", "demo", "1", "demo", "", "tool", false, true, "disabled");
+        await vm.SetPluginEnabledAsync(plugin, true);
+        vm.SettingsSelectedModel = "fake / fake-model";
+        vm.SettingsApiKeyDraft = "test-key";
+        await vm.SaveModelAsync();
+        await vm.SaveApiKeyAsync();
+        vm.SetPermissionMode("full");
+        vm.AgentPresetIndex = 1;
+        vm.QualityModeIndex = 3;
+        Assert.Empty(core.PluginEnabledCalls);
+        Assert.False(plugin.Enabled);
+        Assert.Equal(requestsBefore, core.Requests.Count);
+        Assert.Equal(agentWritesBefore, core.AgentConfigSets.Count);
+        Assert.Equal(permissionBefore, vm.State.PermissionMode);
+        Assert.Equal(qualityBefore, vm.QualityModeIndex);
+        Assert.Equal(preferencesBefore, core.TurnPreferences);
+        Assert.Equal(string.Empty, vm.State.AgentPreset);
+        Assert.Equal("test-key", vm.SettingsApiKeyDraft);
+    }
+
+    [Fact]
+    public async Task ObserverCannotWriteMemoryOrApproval()
+    {
+        using var temp = new TempDirectory();
+        var store = temp.CreateStore();
+        var core = new FakeCoreSessionService();
+        var vm = CreateWithSession(temp, store, core, """{"messages":[]}""", isWriter: false);
+        await vm.OpenSessionAsync(Assert.Single(vm.Workspaces[0].Sessions));
+        Assert.True(vm.IsCoreReadOnly);
+
+        vm.MemoryName = "观察者写入";
+        vm.MemoryContent = "内容";
+        var requestsBefore = core.Requests.Count;
+        await vm.SaveMemoryAsync();
+        Assert.Contains("只能观察", vm.ErrorMessage);
+        Assert.Equal(requestsBefore, core.Requests.Count);
+
+        await vm.RespondApprovalAsync("allow");
+        Assert.Empty(core.ApprovalDecisions);
     }
 
     [Fact]
@@ -1926,6 +2193,127 @@ public sealed class MainWindowViewModelCoreTests
             .Select(request => FakeCoreSessionService.ReadParameter(request.Parameters, "approval_mode"))
             .ToList();
         Assert.Equal(new[] { "ask", "dontAsk" }, modes);
+    }
+
+    [Fact]
+    public async Task FailedPermissionPushKeepsLocalSettingsButReportsSyncFailure()
+    {
+        using var temp = new TempDirectory();
+        var store = temp.CreateStore();
+        var core = new FakeCoreSessionService
+        {
+            RequestFailure = method => method == Protocol.PermissionsSet
+                ? new Kl.Client.JsonRpcException(-32000, "permission write failed")
+                : null!
+        };
+        var vm = CreateWithSession(temp, store, core, """{"messages":[]}""");
+        await vm.OpenSessionAsync(Assert.Single(vm.Workspaces[0].Sessions));
+
+        vm.SettingsPermissionMode = "ask";
+        await vm.SaveSettingsAsync();
+
+        Assert.Equal("ask", store.Load().PermissionMode);
+        Assert.True(vm.IsSettingsStatusError);
+        Assert.Contains("未能同步", vm.SettingsStatus);
+        Assert.Contains("permission write failed", vm.SettingsStatus);
+        Assert.DoesNotContain("设置已保存。", vm.SettingsStatus);
+    }
+
+    [Fact]
+    public async Task FailedQuickPermissionSwitchKeepsCoreModeWhenRollbackFails()
+    {
+        using var temp = new TempDirectory();
+        var store = temp.CreateStore();
+        var core = new FakeCoreSessionService();
+        core.RequestResponses[Protocol.PermissionsGet] = """{"approval_mode":"ask"}""";
+        var vm = CreateWithSession(temp, store, core, """{"messages":[]}""");
+        await vm.OpenSessionAsync(Assert.Single(vm.Workspaces[0].Sessions));
+        var previous = vm.SettingsPermissionMode;
+        Assert.Equal("ask", previous);
+        core.RequestFailure = method => method == Protocol.PermissionsSet
+            ? new Kl.Client.JsonRpcException(-32000, "permission write failed")
+            : null!;
+        core.RequestHandler = (_, _) => TestData.Json("""{"approval_mode":"auto"}""");
+
+        vm.SetPermissionMode(previous == "ask" ? "auto" : "ask");
+        var deadline = DateTime.UtcNow.AddSeconds(5);
+        while (DateTime.UtcNow < deadline
+            && (!vm.SettingsStatus.Contains("permission write failed")
+                || core.Requests.Count(request => request.Method == Protocol.PermissionsSet) < 2))
+        {
+            await Task.Delay(10);
+        }
+
+        Assert.Equal("auto", vm.SettingsPermissionMode);
+        Assert.Equal("auto", store.Load().PermissionMode);
+        Assert.Equal(new[] { "auto", "ask" }, core.Requests
+            .Where(request => request.Method == Protocol.PermissionsSet)
+            .Select(request => FakeCoreSessionService.ReadParameter(request.Parameters, "approval_mode"))
+            .ToList());
+        Assert.Contains("permission write failed", vm.SettingsStatus);
+    }
+
+    [Fact]
+    public async Task FailedNewerQuickPermissionRollsBackToCoreAuthoritativeMode()
+    {
+        using var temp = new TempDirectory();
+        var store = temp.CreateStore();
+        var gate = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var appliedModes = new List<string>();
+        var core = new FakeCoreSessionService { PermissionsSetGate = gate };
+        core.RequestResponses[Protocol.PermissionsGet] = """{"approval_mode":"ask"}""";
+        core.RequestHandler = (method, parameters) =>
+        {
+            if (method == Protocol.PermissionsGet)
+            {
+                return TestData.Json("""{"approval_mode":"ask"}""");
+            }
+            if (method == Protocol.PermissionsSet)
+            {
+                appliedModes.Add(FakeCoreSessionService.ReadParameter(parameters, "approval_mode")!);
+            }
+            return TestData.Json("{}");
+        };
+        var vm = CreateWithSession(temp, store, core, """{"messages":[]}""");
+        await vm.OpenSessionAsync(Assert.Single(vm.Workspaces[0].Sessions));
+        Assert.Equal("ask", vm.SettingsPermissionMode);
+
+        vm.SetPermissionMode("auto");
+        var deadline = DateTime.UtcNow.AddSeconds(5);
+        while (core.Requests.Count(request => request.Method == Protocol.PermissionsSet) == 0
+            && DateTime.UtcNow < deadline)
+        {
+            await Task.Delay(10);
+        }
+        Assert.Equal("auto", vm.SettingsPermissionMode);
+        vm.SetPermissionMode("full");
+        Assert.Equal("full", vm.SettingsPermissionMode);
+        Func<string, Exception> failNonAsk = method =>
+            method == Protocol.PermissionsSet
+                && FakeCoreSessionService.ReadParameter(core.Requests[^1].Parameters, "approval_mode") != "ask"
+                ? new Kl.Client.JsonRpcException(-32000, "permission write failed")
+                : null!;
+        core.RequestFailure = failNonAsk;
+        core.GatedRequestFailure = failNonAsk;
+        core.PermissionsSetGate = null;
+        gate.SetResult(true);
+        while (DateTime.UtcNow < deadline
+            && (!vm.SettingsStatus.Contains("permission write failed")
+                || vm.SettingsPermissionMode != "ask"
+            || store.Load().PermissionMode != "ask"))
+        {
+            await Task.Delay(10);
+        }
+
+        // The stale failure cannot roll back the newer click; its rollback restores Core's ask.
+        Assert.Equal("ask", vm.SettingsPermissionMode);
+        Assert.Equal("ask", store.Load().PermissionMode);
+        Assert.Equal(new[] { "auto", "dontAsk" }, core.Requests
+            .Where(request => request.Method == Protocol.PermissionsSet)
+            .Select(request => FakeCoreSessionService.ReadParameter(request.Parameters, "approval_mode"))
+            .ToList());
+        Assert.Empty(appliedModes);
+        Assert.Contains("permission write failed", vm.SettingsStatus);
     }
 
     [Fact]

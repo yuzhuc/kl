@@ -157,9 +157,29 @@ public sealed partial class MainWindowViewModel : ObservableObject
             {
                 return;
             }
-            _webSearch = value;
-            OnPropertyChanged();
-            _ = SaveAgentSettingAsync(new { web_search = value });
+            if (_loadingAgentSettings)
+            {
+                _webSearch = value;
+                OnPropertyChanged();
+                return;
+            }
+            if (!EnsureCanWriteCore())
+            {
+                return;
+            }
+            _ = SaveAgentSettingAsync(
+                new { web_search = value },
+                previous: _webSearch,
+                apply: applied =>
+                {
+                    if (_webSearch != applied)
+                    {
+                        _webSearch = applied;
+                        OnPropertyChanged();
+                    }
+                },
+                requested: value,
+                read: () => _webSearch);
         }
     }
 
@@ -172,9 +192,29 @@ public sealed partial class MainWindowViewModel : ObservableObject
             {
                 return;
             }
-            _networkAccess = value;
-            OnPropertyChanged();
-            _ = SaveAgentSettingAsync(new { network_access = value });
+            if (_loadingAgentSettings)
+            {
+                _networkAccess = value;
+                OnPropertyChanged();
+                return;
+            }
+            if (!EnsureCanWriteCore())
+            {
+                return;
+            }
+            _ = SaveAgentSettingAsync(
+                new { network_access = value },
+                previous: _networkAccess,
+                apply: applied =>
+                {
+                    if (_networkAccess != applied)
+                    {
+                        _networkAccess = applied;
+                        OnPropertyChanged(nameof(NetworkAccess));
+                    }
+                },
+                requested: value,
+                read: () => _networkAccess);
         }
     }
 
@@ -187,9 +227,29 @@ public sealed partial class MainWindowViewModel : ObservableObject
             {
                 return;
             }
-            _memoryEnabled = value;
-            OnPropertyChanged();
-            _ = SaveAgentSettingAsync(new { memory_enabled = value });
+            if (_loadingAgentSettings)
+            {
+                _memoryEnabled = value;
+                OnPropertyChanged();
+                return;
+            }
+            if (!EnsureCanWriteCore())
+            {
+                return;
+            }
+            _ = SaveAgentSettingAsync(
+                new { memory_enabled = value },
+                previous: _memoryEnabled,
+                apply: applied =>
+                {
+                    if (_memoryEnabled != applied)
+                    {
+                        _memoryEnabled = applied;
+                        OnPropertyChanged(nameof(MemoryEnabled));
+                    }
+                },
+                requested: value,
+                read: () => _memoryEnabled);
         }
     }
 
@@ -202,9 +262,29 @@ public sealed partial class MainWindowViewModel : ObservableObject
             {
                 return;
             }
-            _pluginsEnabled = value;
-            OnPropertyChanged();
-            _ = SaveAgentSettingAsync(new { plugins_enabled = value });
+            if (_loadingAgentSettings)
+            {
+                _pluginsEnabled = value;
+                OnPropertyChanged();
+                return;
+            }
+            if (!EnsureCanWriteCore())
+            {
+                return;
+            }
+            _ = SaveAgentSettingAsync(
+                new { plugins_enabled = value },
+                previous: _pluginsEnabled,
+                apply: applied =>
+                {
+                    if (_pluginsEnabled != applied)
+                    {
+                        _pluginsEnabled = applied;
+                        OnPropertyChanged(nameof(PluginsEnabled));
+                    }
+                },
+                requested: value,
+                read: () => _pluginsEnabled);
         }
     }
 
@@ -213,15 +293,32 @@ public sealed partial class MainWindowViewModel : ObservableObject
         get => _outputVerbosity switch { "concise" => 1, "detailed" => 2, _ => 0 };
         set
         {
+            if (_loadingAgentSettings)
+            {
+                return;
+            }
+            if (!EnsureCanWriteCore())
+            {
+                return;
+            }
             var id = value switch { 1 => "concise", 2 => "detailed", _ => "default" };
             if (_outputVerbosity == id)
             {
                 return;
             }
-            _outputVerbosity = id;
-            OnPropertyChanged();
-            OnPropertyChanged(nameof(OutputVerbosityIndex));
-            _ = SaveAgentSettingAsync(new { output_verbosity = id });
+            _ = SaveAgentSettingAsync(
+                new { output_verbosity = id },
+                previous: _outputVerbosity,
+                requested: id,
+                apply: applied =>
+                {
+                    if (_outputVerbosity != applied)
+                    {
+                        _outputVerbosity = applied;
+                        OnPropertyChanged(nameof(OutputVerbosityIndex));
+                    }
+                },
+                read: () => _outputVerbosity);
         }
     }
 
@@ -230,15 +327,32 @@ public sealed partial class MainWindowViewModel : ObservableObject
         get => _reasoningSummary switch { "off" => 1, "detailed" => 2, _ => 0 };
         set
         {
+            if (_loadingAgentSettings)
+            {
+                return;
+            }
+            if (!EnsureCanWriteCore())
+            {
+                return;
+            }
             var id = value switch { 1 => "off", 2 => "detailed", _ => "auto" };
             if (_reasoningSummary == id)
             {
                 return;
             }
-            _reasoningSummary = id;
-            OnPropertyChanged();
-            OnPropertyChanged(nameof(ReasoningSummaryIndex));
-            _ = SaveAgentSettingAsync(new { reasoning_summary = id });
+            _ = SaveAgentSettingAsync(
+                new { reasoning_summary = id },
+                previous: _reasoningSummary,
+                requested: id,
+                apply: applied =>
+                {
+                    if (_reasoningSummary != applied)
+                    {
+                        _reasoningSummary = applied;
+                        OnPropertyChanged(nameof(ReasoningSummaryIndex));
+                    }
+                },
+                read: () => _reasoningSummary);
         }
     }
 
@@ -247,14 +361,32 @@ public sealed partial class MainWindowViewModel : ObservableObject
         get => _personalStyle switch { "friendly" => 1, "professional" => 2, _ => 0 };
         set
         {
+            if (_loadingAgentSettings)
+            {
+                return;
+            }
+            if (!EnsureCanWriteCore())
+            {
+                return;
+            }
             var id = value switch { 1 => "friendly", 2 => "professional", _ => "default" };
             if (_personalStyle == id)
             {
                 return;
             }
-            _personalStyle = id;
-            OnPropertyChanged();
-            _ = SaveAgentSettingAsync(new { personal_style = id });
+            _ = SaveAgentSettingAsync(
+                new { personal_style = id },
+                previous: _personalStyle,
+                requested: id,
+                apply: applied =>
+                {
+                    if (_personalStyle != applied)
+                    {
+                        _personalStyle = applied;
+                        OnPropertyChanged(nameof(PersonalStyleIndex));
+                    }
+                },
+                read: () => _personalStyle);
         }
     }
 
@@ -263,14 +395,32 @@ public sealed partial class MainWindowViewModel : ObservableObject
         get => _warmth switch { "low" => 1, "high" => 2, _ => 0 };
         set
         {
+            if (_loadingAgentSettings)
+            {
+                return;
+            }
+            if (!EnsureCanWriteCore())
+            {
+                return;
+            }
             var id = value switch { 1 => "low", 2 => "high", _ => "default" };
             if (_warmth == id)
             {
                 return;
             }
-            _warmth = id;
-            OnPropertyChanged();
-            _ = SaveAgentSettingAsync(new { warmth = id });
+            _ = SaveAgentSettingAsync(
+                new { warmth = id },
+                previous: _warmth,
+                requested: id,
+                apply: applied =>
+                {
+                    if (_warmth != applied)
+                    {
+                        _warmth = applied;
+                        OnPropertyChanged(nameof(WarmthIndex));
+                    }
+                },
+                read: () => _warmth);
         }
     }
 
@@ -279,14 +429,32 @@ public sealed partial class MainWindowViewModel : ObservableObject
         get => _enthusiasm switch { "low" => 1, "high" => 2, _ => 0 };
         set
         {
+            if (_loadingAgentSettings)
+            {
+                return;
+            }
+            if (!EnsureCanWriteCore())
+            {
+                return;
+            }
             var id = value switch { 1 => "low", 2 => "high", _ => "default" };
             if (_enthusiasm == id)
             {
                 return;
             }
-            _enthusiasm = id;
-            OnPropertyChanged();
-            _ = SaveAgentSettingAsync(new { enthusiasm = id });
+            _ = SaveAgentSettingAsync(
+                new { enthusiasm = id },
+                previous: _enthusiasm,
+                requested: id,
+                apply: applied =>
+                {
+                    if (_enthusiasm != applied)
+                    {
+                        _enthusiasm = applied;
+                        OnPropertyChanged(nameof(EnthusiasmIndex));
+                    }
+                },
+                read: () => _enthusiasm);
         }
     }
 
@@ -295,14 +463,32 @@ public sealed partial class MainWindowViewModel : ObservableObject
         get => _emojiUsage switch { "less" => 1, "more" => 2, _ => 0 };
         set
         {
+            if (_loadingAgentSettings)
+            {
+                return;
+            }
+            if (!EnsureCanWriteCore())
+            {
+                return;
+            }
             var id = value switch { 1 => "less", 2 => "more", _ => "default" };
             if (_emojiUsage == id)
             {
                 return;
             }
-            _emojiUsage = id;
-            OnPropertyChanged();
-            _ = SaveAgentSettingAsync(new { emoji_usage = id });
+            _ = SaveAgentSettingAsync(
+                new { emoji_usage = id },
+                previous: _emojiUsage,
+                requested: id,
+                apply: applied =>
+                {
+                    if (_emojiUsage != applied)
+                    {
+                        _emojiUsage = applied;
+                        OnPropertyChanged(nameof(EmojiIndex));
+                    }
+                },
+                read: () => _emojiUsage);
         }
     }
 
@@ -311,14 +497,32 @@ public sealed partial class MainWindowViewModel : ObservableObject
         get => _visualAnswers switch { "off" => 1, "on" => 2, _ => 0 };
         set
         {
+            if (_loadingAgentSettings)
+            {
+                return;
+            }
+            if (!EnsureCanWriteCore())
+            {
+                return;
+            }
             var id = value switch { 1 => "off", 2 => "on", _ => "default" };
             if (_visualAnswers == id)
             {
                 return;
             }
-            _visualAnswers = id;
-            OnPropertyChanged();
-            _ = SaveAgentSettingAsync(new { visual_answers = id });
+            _ = SaveAgentSettingAsync(
+                new { visual_answers = id },
+                previous: _visualAnswers,
+                requested: id,
+                apply: applied =>
+                {
+                    if (_visualAnswers != applied)
+                    {
+                        _visualAnswers = applied;
+                        OnPropertyChanged(nameof(VisualAnswersIndex));
+                    }
+                },
+                read: () => _visualAnswers);
         }
     }
 
@@ -327,14 +531,32 @@ public sealed partial class MainWindowViewModel : ObservableObject
         get => _headingStyle switch { "concise" => 1, "detailed" => 2, _ => 0 };
         set
         {
+            if (_loadingAgentSettings)
+            {
+                return;
+            }
+            if (!EnsureCanWriteCore())
+            {
+                return;
+            }
             var id = value switch { 1 => "concise", 2 => "detailed", _ => "default" };
             if (_headingStyle == id)
             {
                 return;
             }
-            _headingStyle = id;
-            OnPropertyChanged();
-            _ = SaveAgentSettingAsync(new { heading_style = id });
+            _ = SaveAgentSettingAsync(
+                new { heading_style = id },
+                previous: _headingStyle,
+                requested: id,
+                apply: applied =>
+                {
+                    if (_headingStyle != applied)
+                    {
+                        _headingStyle = applied;
+                        OnPropertyChanged(nameof(HeadingStyleIndex));
+                    }
+                },
+                read: () => _headingStyle);
         }
     }
 
@@ -347,9 +569,29 @@ public sealed partial class MainWindowViewModel : ObservableObject
             {
                 return;
             }
-            _quickAnswers = value;
-            OnPropertyChanged();
-            _ = SaveAgentSettingAsync(new { quick_answers = value });
+            if (_loadingAgentSettings)
+            {
+                _quickAnswers = value;
+                OnPropertyChanged();
+                return;
+            }
+            if (!EnsureCanWriteCore())
+            {
+                return;
+            }
+            _ = SaveAgentSettingAsync(
+                new { quick_answers = value },
+                previous: _quickAnswers,
+                apply: applied =>
+                {
+                    if (_quickAnswers != applied)
+                    {
+                        _quickAnswers = applied;
+                        OnPropertyChanged(nameof(QuickAnswers));
+                    }
+                },
+                requested: value,
+                read: () => _quickAnswers);
         }
     }
 
@@ -369,16 +611,36 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
     public async Task SaveCustomInstructionsAsync()
     {
-        await SaveAgentSettingAsync(new { custom_instructions = _customInstructionsDraft })
-            .ConfigureAwait(true);
+        if (!EnsureCanWriteCore())
+        {
+            return;
+        }
+        var draft = _customInstructionsDraft;
+        await SaveAgentSettingAsync(
+            new { custom_instructions = draft },
+            previous: draft,
+            requested: draft,
+            read: () => _customInstructionsDraft,
+            apply: _ => { }).ConfigureAwait(true);
     }
 
-    private async Task SaveAgentSettingAsync(object patch)
+    private async Task SaveAgentSettingAsync<T>(
+        object patch,
+        T previous,
+        T requested,
+        Func<T> read,
+        Action<T> apply)
     {
         if (_loadingAgentSettings)
         {
             return;
         }
+        if (!EnsureCanWriteCore())
+        {
+            return;
+        }
+
+        apply(requested);
         try
         {
             await _core.SetAgentConfigAsync(patch, CancellationToken.None).ConfigureAwait(true);
@@ -388,6 +650,11 @@ public sealed partial class MainWindowViewModel : ObservableObject
             or InvalidOperationException
             or FileNotFoundException)
         {
+            // Only roll back the value this write installed; a newer selection stays visible.
+            if (EqualityComparer<T>.Default.Equals(read(), requested))
+            {
+                apply(previous);
+            }
             ReportError(Loc.F("保存设置失败：{0}", (error.Message)));
         }
     }

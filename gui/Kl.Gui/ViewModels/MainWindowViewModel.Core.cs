@@ -21,7 +21,7 @@ public sealed partial class MainWindowViewModel
     private DateTimeOffset _suppressCompactionUntil;
     private ChatItemViewModel? _activeToolItem;
     private readonly Dictionary<string, ChatItemViewModel> _toolItemsByCallId = new(StringComparer.Ordinal);
-    private string? _activeApprovalId;
+    private readonly Dictionary<string, ChatItemViewModel> _approvalItems = new(StringComparer.Ordinal);
 
     private string _coreStatusText = Loc.T("正在连接 KL Core…");
     private string _coreBannerText = string.Empty;
@@ -36,12 +36,6 @@ public sealed partial class MainWindowViewModel
     private string _coreKeyStatusText = "—";
     private string _corePathText = "—";
     private string _coreHomeText = "—";
-    private bool _isApprovalOpen;
-    private string _approvalTitle = string.Empty;
-    private string _approvalAction = string.Empty;
-    private string _approvalResource = string.Empty;
-    private string _approvalReason = string.Empty;
-    private string _approvalArgs = string.Empty;
 
     public string CoreStatusText
     {
@@ -101,12 +95,28 @@ public sealed partial class MainWindowViewModel
             {
                 OnPropertyChanged(nameof(ShowObserverNotice));
                 OnPropertyChanged(nameof(CanSend));
+                OnPropertyChanged(nameof(CanQueueSend));
+                OnPropertyChanged(nameof(CanWriteCore));
                 OnPropertyChanged(nameof(CoreBannerActionText));
             }
         }
     }
 
     public bool ShowObserverNotice => IsCoreReadOnly;
+
+    /// <summary>Every Core write in this window funnels through this check.</summary>
+    public bool CanWriteCore => !IsCoreReadOnly;
+
+    internal bool EnsureCanWriteCore()
+    {
+        if (CanWriteCore)
+        {
+            return true;
+        }
+
+        ErrorMessage = Loc.T("另一客户端持有该会话的写权限，当前窗口只能观察。");
+        return false;
+    }
 
     /// <summary>True when KL Core runs on another machine.</summary>
     public bool IsRemoteCore => _core.IsRemoteCore;
@@ -178,55 +188,10 @@ public sealed partial class MainWindowViewModel
         private set => SetProperty(ref _coreHomeText, value);
     }
 
-    public bool IsApprovalOpen
-    {
-        get => _isApprovalOpen;
-        private set
-        {
-            if (SetProperty(ref _isApprovalOpen, value))
-            {
-                OnPropertyChanged(nameof(HasApprovalArgs));
-            }
-        }
-    }
+    /// <summary>Approvals are inline per tool item; Esc acts on the oldest one.</summary>
+    public bool HasPendingApproval => _approvalItems.Count > 0;
 
-    public bool HasApprovalArgs => !string.IsNullOrWhiteSpace(ApprovalArgs);
-
-    public string ApprovalTitle
-    {
-        get => _approvalTitle;
-        private set => SetProperty(ref _approvalTitle, value);
-    }
-
-    public string ApprovalAction
-    {
-        get => _approvalAction;
-        private set => SetProperty(ref _approvalAction, value);
-    }
-
-    public string ApprovalResource
-    {
-        get => _approvalResource;
-        private set => SetProperty(ref _approvalResource, value);
-    }
-
-    public string ApprovalReason
-    {
-        get => _approvalReason;
-        private set => SetProperty(ref _approvalReason, value);
-    }
-
-    public string ApprovalArgs
-    {
-        get => _approvalArgs;
-        private set
-        {
-            if (SetProperty(ref _approvalArgs, value))
-            {
-                OnPropertyChanged(nameof(HasApprovalArgs));
-            }
-        }
-    }
+    public ChatItemViewModel? FirstPendingApproval => _approvalItems.Values.FirstOrDefault();
 
     /// <summary>Usage of the active session, persisted on every completed turn.</summary>
     public string UsageText => _activeSession switch
@@ -251,6 +216,13 @@ public sealed partial class MainWindowViewModel
             await LoadReasoningEffortAsync().ConfigureAwait(false);
             await ApplyAutoArchiveAsync().ConfigureAwait(false);
             await RefreshPluginsAsync().ConfigureAwait(false);
+
+            // Finish an explicitly opened session if it was selected while the
+            // startup catalog snapshot was still loading. A fresh draft stays closed.
+            if (_activeSessionItem is not null && !_core.IsSessionOpen)
+            {
+                await OpenSessionAsync(_activeSessionItem, save: false).ConfigureAwait(false);
+            }
         }
         catch (Exception error)
         {
@@ -260,7 +232,10 @@ public sealed partial class MainWindowViewModel
         // Test hooks (only active when explicitly enabled through environment
         // variables). They exercise the same code path as user interaction and
         // are used by the scripted-provider end-to-end checks.
-        _ = RunEndToEndHookAsync();
+        if (Environment.GetEnvironmentVariable("KL_GUI_SMOKE_EXIT") != "1")
+        {
+            _ = RunEndToEndHookAsync();
+        }
     }
 
     private bool _autoArchiveApplied;
@@ -348,7 +323,19 @@ public sealed partial class MainWindowViewModel
             await RunOnUiThreadAsync(() =>
             {
                 OpenSearchPalette();
-                SearchText = paletteQuery;
+                PaletteQuery = paletteQuery;
+                return Task.CompletedTask;
+            }).ConfigureAwait(false);
+        }
+
+        var settingsPane = Environment.GetEnvironmentVariable("KL_GUI_E2E_SETTINGS");
+        if (!string.IsNullOrWhiteSpace(settingsPane)
+            && Enum.TryParse<SettingsPane>(settingsPane, ignoreCase: true, out var pane))
+        {
+            await Task.Delay(400).ConfigureAwait(false);
+            await RunOnUiThreadAsync(() =>
+            {
+                OpenSettings(pane);
                 return Task.CompletedTask;
             }).ConfigureAwait(false);
         }
@@ -674,7 +661,25 @@ public sealed partial class MainWindowViewModel
             }
         }
 
+        var openTabIds = SessionTabs.Select(tab => tab.Id).ToList();
         SyncWorkspaceSessionItems();
+        var previews = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var summary in sessions)
+        {
+            if (!string.IsNullOrWhiteSpace(summary.LastMessage))
+            {
+                previews[summary.SessionId] = summary.LastMessage;
+            }
+        }
+
+        foreach (var item in Workspaces.SelectMany(workspace => workspace.Sessions))
+        {
+            if (previews.TryGetValue(item.Id, out var preview))
+            {
+                item.SetCorePreview(preview);
+            }
+        }
+
         OnPropertyChanged(nameof(WorkspaceCount));
         OnPropertyChanged(nameof(HasSessions));
         OnPropertyChanged(nameof(ShowNoSessions));
@@ -691,12 +696,14 @@ public sealed partial class MainWindowViewModel
             activeItem.IsSelected = true;
             _activeSessionItem = activeItem;
         }
-        else if (!string.IsNullOrWhiteSpace(activeId) && !known.Contains(activeId))
+        else if (_activeSessionItem is not null
+            && !string.IsNullOrWhiteSpace(activeId) && !known.Contains(activeId))
         {
             // The active session disappeared from core (deleted elsewhere).
             StartDraftSession();
         }
 
+        RestoreSessionTabs(openTabIds);
         SaveState(silent: true);
     }
 
@@ -746,9 +753,11 @@ public sealed partial class MainWindowViewModel
             return;
         }
 
-        // Re-opening the session that is already active reloads its history and
-        // clears the composer draft; treat it as a no-op.
-        if (ReferenceEquals(session, _activeSessionItem))
+        // Re-opening the live session reloads its history and clears the composer
+        // draft; a restored session without a core session still needs opening.
+        if (ReferenceEquals(session, _activeSessionItem)
+            && _core.IsSessionOpen
+            && string.Equals(_core.SessionId, session.Id, StringComparison.Ordinal))
         {
             return;
         }
@@ -779,7 +788,7 @@ public sealed partial class MainWindowViewModel
             {
                 SelectSession(session.Workspace, session.State);
                 ApplyCoreSessionInfo(result);
-                SyncStoredMessages();
+                SyncSessionMessages();
             });
 
             await LoadHistoryAsync().ConfigureAwait(false);
@@ -887,6 +896,9 @@ public sealed partial class MainWindowViewModel
     {
         IsCoreReadOnly = !result.IsWriter;
         OnPropertyChanged(nameof(IsRemoteCore));
+        OnPropertyChanged(nameof(CanUseLocalTerminal));
+        OnPropertyChanged(nameof(ShowTerminalPanelControl));
+        OnPropertyChanged(nameof(ShowChatPanelToggle));
         OnPropertyChanged(nameof(RemoteCoreNotice));
         OnPropertyChanged(nameof(HasStorageScopeText));
         OnPropertyChanged(nameof(StorageScopeText));
@@ -914,7 +926,7 @@ public sealed partial class MainWindowViewModel
                 {
                     // Opening/switching a chat must not reorder 最近: its position
                     // only changes when a message is sent or a reply arrives.
-                    SyncStoredMessages();
+                    SyncSessionMessages();
                 }
             });
         }
@@ -1021,43 +1033,94 @@ public sealed partial class MainWindowViewModel
         }
     }
 
-    /// <summary>Pushes a user-selected approval mode to Core.</summary>
-    private async Task PushPermissionModeAsync(CancellationToken cancellationToken)
+    private async Task<string?> ReadPermissionModeFromCoreAsync()
     {
         if (!_core.IsSessionOpen)
         {
-            return;
+            return null;
+        }
+        try
+        {
+            var result = await _core.RequestAsync(Protocol.PermissionsGet, null, CancellationToken.None)
+                .ConfigureAwait(true);
+            return result.TryGetProperty("approval_mode", out var mode)
+                ? MapApprovalLabel(mode.GetString())
+                : null;
+        }
+        catch (Exception error) when (error is JsonRpcException or IOException or InvalidOperationException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>Pushes a user-selected approval mode to Core.</summary>
+    private async Task<(bool Success, string Error)> PushPermissionModeAsync(
+        string mode,
+        CancellationToken cancellationToken)
+    {
+        if (!EnsureCanWriteCore())
+        {
+            return (false, ErrorMessage);
+        }
+        if (!_core.IsSessionOpen)
+        {
+            return (true, string.Empty);
         }
 
         try
         {
             await _core.RequestAsync(
                 Protocol.PermissionsSet,
-                new { approval_mode = MapApprovalMode(_state.PermissionMode) },
+                new { approval_mode = MapApprovalMode(mode) },
                 cancellationToken).ConfigureAwait(false);
+            return (true, string.Empty);
         }
         catch (Exception error) when (error is JsonRpcException or IOException or InvalidOperationException)
         {
-            // Permission mode is best effort: the turn still works with the core default.
+            return (false, error.Message);
         }
     }
 
-    public async Task RespondApprovalAsync(string decision)
+    /// <summary>Esc and the E2E hook decide for the oldest pending approval.</summary>
+    public Task RespondApprovalAsync(string decision)
     {
-        var approvalId = _activeApprovalId;
-        _activeApprovalId = null;
-        IsApprovalOpen = false;
-        if (approvalId is null)
+        var item = FirstPendingApproval;
+        return item is null ? Task.CompletedTask : RespondApprovalAsync(item, decision);
+    }
+
+    public async Task RespondApprovalAsync(ChatItemViewModel item, string decision)
+    {
+        if (!EnsureCanWriteCore())
+        {
+            return;
+        }
+
+        if (item.ApprovalId is not { } approvalId)
         {
             return;
         }
 
         if (!_core.ResolveApproval(approvalId, decision))
         {
+            _approvalItems.Remove(approvalId);
+            item.ResolveApproval();
+            OnPropertyChanged(nameof(HasPendingApproval));
+            OnPropertyChanged(nameof(FirstPendingApproval));
             ErrorMessage = Loc.T("审批请求已过期。");
+            return;
         }
 
-        await Task.CompletedTask;
+        item.ResolveApproval();
+        DropApproval(approvalId);
+    }
+
+    private void DropApproval(string approvalId)
+    {
+        if (_approvalItems.Remove(approvalId))
+        {
+            OnPropertyChanged(nameof(HasPendingApproval));
+            OnPropertyChanged(nameof(FirstPendingApproval));
+        }
     }
 
     private void ApplyCoreEvent(SessionEvent sessionEvent)
@@ -1078,7 +1141,7 @@ public sealed partial class MainWindowViewModel
                         timestamp: DateTimeOffset.Now);
                     incoming.Seq = sessionEvent.Seq;
                     Messages.Add(incoming);
-                    SyncStoredMessages();
+                    SyncSessionMessages();
                 }
                 break;
             case SessionEventKind.ConversationRewound:
@@ -1126,25 +1189,29 @@ public sealed partial class MainWindowViewModel
             case SessionEventKind.ToolCompleted:
                 ApplyToolCompleted(sessionEvent, ResolveToolItem(sessionEvent.CallId));
                 break;
-            case SessionEventKind.ApprovalRequested:
-                _activeApprovalId = sessionEvent.ApprovalId;
-                ApprovalTitle = string.IsNullOrWhiteSpace(sessionEvent.Name)
-                    ? Loc.T("工具调用审批")
-                    : Loc.F("审批：{0}", (sessionEvent.Name));
-                ApprovalAction = sessionEvent.Action ?? string.Empty;
-                ApprovalResource = sessionEvent.Resource ?? string.Empty;
-                ApprovalReason = sessionEvent.Reason ?? string.Empty;
-                ApprovalArgs = sessionEvent.Args ?? string.Empty;
-                IsApprovalOpen = true;
+            case SessionEventKind.ApprovalRequested when sessionEvent.ApprovalId is { } approvalId:
+                var approvalItem = ResolveApprovalItem(sessionEvent);
+                approvalItem.BeginApproval(
+                    approvalId,
+                    sessionEvent.Action ?? string.Empty,
+                    sessionEvent.Resource ?? string.Empty,
+                    sessionEvent.Reason ?? string.Empty,
+                    sessionEvent.Args ?? string.Empty);
+                _approvalItems[approvalId] = approvalItem;
+                OnPropertyChanged(nameof(HasPendingApproval));
+                OnPropertyChanged(nameof(FirstPendingApproval));
                 ScheduleEndToEndApproval();
                 RequestAttention(
                     string.Equals(sessionEvent.Name, "ask_user", StringComparison.OrdinalIgnoreCase)
                         ? AttentionKind.Question
                         : AttentionKind.Approval);
                 break;
-            case SessionEventKind.ApprovalResolved:
-                IsApprovalOpen = false;
-                _activeApprovalId = null;
+            case SessionEventKind.ApprovalResolved when sessionEvent.ApprovalId is { } resolvedId:
+                if (_approvalItems.TryGetValue(resolvedId, out var resolvedItem))
+                {
+                    resolvedItem.ResolveApproval();
+                }
+                DropApproval(resolvedId);
                 break;
             case SessionEventKind.ContextCompacted
                 when DateTimeOffset.Now < _suppressCompactionUntil:
@@ -1203,6 +1270,33 @@ public sealed partial class MainWindowViewModel
     /// Routes tool traffic by CallId so parallel tool calls keep writing to their
     /// own cards. Falls back to the newest card when the core omits a call id.
     /// </summary>
+    /// <summary>Core's approval names the tool call; old cores omit it, so fall back to the active tool.</summary>
+    private ChatItemViewModel ResolveApprovalItem(SessionEvent sessionEvent)
+    {
+        if (!string.IsNullOrEmpty(sessionEvent.CallId)
+            && _toolItemsByCallId.TryGetValue(sessionEvent.CallId, out var mapped))
+        {
+            return mapped;
+        }
+
+        if (_activeToolItem is { } active)
+        {
+            return active;
+        }
+
+        var tool = ChatItemViewModel.Tool(
+            ChatItemViewModel.ToolKindLabel(sessionEvent.Name),
+            string.IsNullOrWhiteSpace(sessionEvent.Args) ? "…" : sessionEvent.Args);
+        tool.Start("running");
+        _activeToolItem = tool;
+        if (!string.IsNullOrEmpty(sessionEvent.CallId))
+        {
+            _toolItemsByCallId[sessionEvent.CallId] = tool;
+        }
+        AddToolItem(tool);
+        return tool;
+    }
+
     private ChatItemViewModel? ResolveToolItem(string? callId) =>
         !string.IsNullOrEmpty(callId) && _toolItemsByCallId.TryGetValue(callId, out var item)
             ? item
@@ -1313,14 +1407,19 @@ public sealed partial class MainWindowViewModel
         _activeToolItem = null;
         _activeAssistant = null;
         _activeReasoning = null;
-        IsApprovalOpen = false;
-        _activeApprovalId = null;
+        foreach (var approval in _approvalItems.Values)
+        {
+            approval.ResolveApproval();
+        }
+        _approvalItems.Clear();
+        OnPropertyChanged(nameof(HasPendingApproval));
+        OnPropertyChanged(nameof(FirstPendingApproval));
         if (_activeSession is not null)
         {
             // A completed reply is one of the two moments that may reorder 最近.
             _activeSession.UpdatedAt = DateTimeOffset.Now;
         }
-        SyncStoredMessages();
+        SyncSessionMessages();
         UpdateSessionOrder();
         SaveState();
     }

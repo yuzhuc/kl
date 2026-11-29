@@ -186,7 +186,7 @@ GUI 状态路径可被 `KL_GUI_STATE` 覆盖；`KL_HOME` 可覆盖整个 home。
 - `docs/gui/mvp-spec.md`
 - `docs/remote-core.md`
 - `docs/adr/`
-- 产品/UI 计划：`plan/KL方案.md`、`plan/UI方案.md`。
+- 产品/UI 计划：`plan/KL方案.md`、`plan/gui方案.md`、`plan/UI方案.md`。
 - 热更新计划：`plan/up.md`。
 
 ## 开发约定

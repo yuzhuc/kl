@@ -198,10 +198,10 @@ public partial class MainWindow : Window
         }
 
         ApplyComposerSuggestionSelection();
-        if (!ComposerMenuPopup.IsOpen)
+        if (!IsPopupOpen(ComposerMenuPopup))
         {
+            OpenPopup(ComposerMenuPopup);
             ComposerMenuCard.Opacity = 0;
-            ComposerMenuPopup.IsOpen = true;
             Dispatcher.UIThread.Post(() => ComposerMenuCard.Opacity = 1, DispatcherPriority.Render);
         }
     }
@@ -324,11 +324,7 @@ public partial class MainWindow : Window
         _composerSuggestionItems.Clear();
         _composerSuggestionIndex = -1;
         ComposerMenuItems.Children.Clear();
-        ComposerMenuCard.Opacity = 0;
-        if (ComposerMenuPopup.IsOpen)
-        {
-            ComposerMenuPopup.IsOpen = false;
-        }
+        ClosePopup(ComposerMenuPopup);
     }
 
     private List<string> GetComposerFiles()
@@ -389,7 +385,7 @@ public partial class MainWindow : Window
     {
         HidePreviewCards();
         HideDropIndicator();
-        if (ComposerMenuPopup.IsOpen
+        if (IsPopupOpen(ComposerMenuPopup)
             && !ComposerCard.IsPointerOver
             && !ComposerMenuCard.IsPointerOver)
         {
@@ -458,7 +454,7 @@ public partial class MainWindow : Window
             }
         }
 
-        if (eventArgs.Key == Key.Escape && _viewModel.IsApprovalOpen)
+        if (eventArgs.Key == Key.Escape && _viewModel.HasPendingApproval)
         {
             eventArgs.Handled = true;
             _ = _viewModel.RespondApprovalAsync("deny");
@@ -492,6 +488,7 @@ public partial class MainWindow : Window
             else
             {
                 _viewModel.CloseSettings();
+                RestoreFocusReturn(_settingsFocusReturn);
             }
 
             return;

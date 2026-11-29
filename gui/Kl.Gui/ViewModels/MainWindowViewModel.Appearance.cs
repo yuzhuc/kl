@@ -88,6 +88,10 @@ public sealed partial class MainWindowViewModel : ObservableObject
         {
             card.RefreshLocalization();
         }
+        foreach (var panelTab in RightPanelTabs)
+        {
+            panelTab.RefreshLocalization();
+        }
         foreach (var model in ProviderModels)
         {
             model.RefreshLocalization();
@@ -301,6 +305,134 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
     public string TerminalShell => _state.TerminalShell;
 
+    public ObservableCollection<RightPanelTabViewModel> RightPanelTabs { get; } = [];
+
+    public bool HasTabs => RightPanelTabs.Count > 0;
+
+    public bool HasTerminalTabs => RightPanelTabs.OfType<TerminalTabViewModel>().Any();
+
+    public bool IsBrowserTabActive => ActiveRightPanelTab is BrowserTabViewModel;
+
+    public bool IsTerminalTabActive => ActiveRightPanelTab is TerminalTabViewModel;
+
+    public TerminalTabViewModel? ActiveTerminalTab => ActiveRightPanelTab as TerminalTabViewModel;
+
+    public BrowserTabViewModel? ActiveBrowserTab => ActiveRightPanelTab as BrowserTabViewModel;
+
+    private RightPanelTabViewModel? _activeRightPanelTab;
+    public RightPanelTabViewModel? ActiveRightPanelTab
+    {
+        get => _activeRightPanelTab;
+        private set
+        {
+            if (!SetProperty(ref _activeRightPanelTab, value))
+            {
+                return;
+            }
+
+            OnPropertyChanged(nameof(ActiveTerminalTab));
+            OnPropertyChanged(nameof(ActiveBrowserTab));
+            OnPropertyChanged(nameof(IsBrowserTabActive));
+            OnPropertyChanged(nameof(IsTerminalTabActive));
+        }
+    }
+
+    private int _terminalTabSerial;
+
+    /// <summary>Adds a home browser tab and selects it.</summary>
+    public BrowserTabViewModel OpenBrowserTab()
+    {
+        var tab = new BrowserTabViewModel();
+        AddRightPanelTab(tab);
+        return tab;
+    }
+
+    /// <summary>Adds a terminal tab using the current default shell and selects it.</summary>
+    public TerminalTabViewModel OpenTerminalTab()
+    {
+        var tab = new TerminalTabViewModel(++_terminalTabSerial, TerminalShell);
+        AddRightPanelTab(tab);
+        return tab;
+    }
+
+    private void AddRightPanelTab(RightPanelTabViewModel tab)
+    {
+        RightPanelTabs.Add(tab);
+        ActivateRightPanelTab(tab);
+    }
+
+    public void ActivateRightPanelTab(RightPanelTabViewModel tab)
+    {
+        if (!RightPanelTabs.Contains(tab))
+        {
+            return;
+        }
+
+        foreach (var item in RightPanelTabs)
+        {
+            item.IsActive = ReferenceEquals(item, tab);
+        }
+
+        ActiveRightPanelTab = tab;
+    }
+
+    public void CloseRightPanelTab(RightPanelTabViewModel tab)
+    {
+        var index = RightPanelTabs.IndexOf(tab);
+        if (index < 0)
+        {
+            return;
+        }
+
+        RightPanelTabs.RemoveAt(index);
+        if (ReferenceEquals(ActiveRightPanelTab, tab))
+        {
+            ActiveRightPanelTab = null;
+            if (RightPanelTabs.Count > 0)
+            {
+                ActivateRightPanelTab(RightPanelTabs[Math.Min(index, RightPanelTabs.Count - 1)]);
+            }
+        }
+
+        if (RightPanelTabs.Count == 0)
+        {
+            IsTerminalPanelOpen = false;
+        }
+    }
+
+    /// <summary>Changes the active tab's shell and keeps it as the default for new tabs.</summary>
+    public void SetActiveTerminalShell(string shell)
+    {
+        var value = TerminalShells.Contains(shell) ? shell : TerminalShells[0];
+        if (ActiveTerminalTab is { } tab)
+        {
+            tab.Shell = value;
+        }
+
+        if (_state.TerminalShell == value)
+        {
+            return;
+        }
+
+        _state.TerminalShell = value;
+        SaveState();
+        OnPropertyChanged(nameof(TerminalShellIndex));
+        OnPropertyChanged(nameof(TerminalShell));
+    }
+
+    /// <summary>Codex-style right panel entry: close it wherever it sits, else open on the right.</summary>
+    public void ToggleRightPanel()
+    {
+        if (IsTerminalPanelOpen)
+        {
+            IsTerminalPanelOpen = false;
+            return;
+        }
+
+        SetTerminalPosition("right");
+        IsTerminalPanelOpen = true;
+    }
+
     public bool IsTerminalBottom => _state.TerminalPosition != "right";
     public bool IsTerminalRight => _state.TerminalPosition == "right";
 
@@ -314,15 +446,22 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
         _state.TerminalPosition = value;
         SaveState();
-        OnPropertyChanged(nameof(IsTerminalBottom));
         OnPropertyChanged(nameof(IsTerminalRight));
+        OnPropertyChanged(nameof(IsTerminalBottom));
     }
+
+    public bool CanUseLocalTerminal => !IsRemoteCore;
 
     public bool ShowTerminalPanelControl
     {
-        get => _state.ShowTerminalPanelControl;
+        get => _state.ShowTerminalPanelControl && CanUseLocalTerminal;
         set
         {
+            if (value && !CanUseLocalTerminal)
+            {
+                ErrorMessage = RemoteDisabled(Loc.T("终端按钮"));
+                return;
+            }
             if (_state.ShowTerminalPanelControl == value)
             {
                 return;
@@ -331,20 +470,34 @@ public sealed partial class MainWindowViewModel : ObservableObject
             _state.ShowTerminalPanelControl = value;
             SaveState();
             OnPropertyChanged();
+            OnPropertyChanged(nameof(ShowChatPanelToggle));
         }
     }
 
+    /// <summary>Chat-page panel toggle: stays visible and in place while the panel is open.</summary>
+    public bool ShowChatPanelToggle =>
+        IsChatPage && !IsSettingsOpen && ShowTerminalPanelControl;
+
     public bool IsTerminalPanelOpen
     {
-        get => _state.TerminalPanelOpen;
+        get => _state.TerminalPanelOpen && CanUseLocalTerminal;
         set
         {
+            if (value && !CanUseLocalTerminal)
+            {
+                ErrorMessage = RemoteDisabled(Loc.T("本地终端"));
+                return;
+            }
             if (_state.TerminalPanelOpen == value)
             {
                 return;
             }
 
             _state.TerminalPanelOpen = value;
+            if (value && RightPanelTabs.Count == 0)
+            {
+                OpenBrowserTab();
+            }
             SaveState();
             OnPropertyChanged();
         }
@@ -352,14 +505,24 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
     public void ToggleTerminalPanel() => IsTerminalPanelOpen = !IsTerminalPanelOpen;
 
+    public const double TerminalPanelMinSize = 180;
+    public const double TerminalPanelRightMinSize = 320;
+    public const double TerminalPanelMaxSize = 600;
+
+    /// <summary>Minimum extent for the current orientation; Codex floors the right pane at 320.</summary>
+    public double TerminalPanelMinExtent => IsTerminalRight
+        ? TerminalPanelRightMinSize
+        : TerminalPanelMinSize;
+
     /// <summary>Panel height (bottom) or width (right); 0 in state means "use the default".</summary>
-    public double TerminalPanelSize => _state.TerminalPanelSize > 0
-        ? _state.TerminalPanelSize
-        : IsTerminalRight ? 420 : 260;
+    public double TerminalPanelSize => Math.Max(TerminalPanelMinExtent,
+        _state.TerminalPanelSize > 0
+            ? _state.TerminalPanelSize
+            : IsTerminalRight ? 462 : 260);
 
     public void SetTerminalPanelSize(double size)
     {
-        var clamped = Math.Clamp(size, 180, 600);
+        var clamped = Math.Clamp(size, TerminalPanelMinExtent, TerminalPanelMaxSize);
         if (Math.Abs(_state.TerminalPanelSize - clamped) < 0.5)
         {
             return;

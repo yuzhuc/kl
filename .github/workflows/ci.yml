@@ -20,6 +20,8 @@ jobs:
         run: python scripts/check_protocol.py
       - name: Protocol check test
         run: python scripts/check_protocol_test.py
+      - name: i18n check
+        run: python scripts/check_i18n.py
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
@@ -82,6 +84,8 @@ jobs:
         run: python scripts/check_protocol.py
       - name: Protocol check test
         run: python scripts/check_protocol_test.py
+      - name: i18n check
+        run: python scripts/check_i18n.py
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
@@ -144,6 +148,8 @@ jobs:
         run: python scripts/check_protocol.py
       - name: Protocol check test
         run: python scripts/check_protocol_test.py
+      - name: i18n check
+        run: python scripts/check_i18n.py
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy

@@ -66,10 +66,15 @@
                     BorderThickness="{TemplateBinding BorderThickness}"
                     CornerRadius="{TemplateBinding CornerRadius}"
                     Padding="{TemplateBinding Padding}">
-                <ContentPresenter Content="{TemplateBinding Content}"
-                                  ContentTemplate="{TemplateBinding ContentTemplate}"
-                                  HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
-                                  VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}" />
+                <Grid>
+                    <ContentPresenter Content="{TemplateBinding Content}"
+                                      ContentTemplate="{TemplateBinding ContentTemplate}"
+                                      HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                      VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}" />
+                    <Border Name="FocusIndicator" IsHitTestVisible="False" Margin="0" ZIndex="1"
+                            BorderBrush="{DynamicResource TextTertiary}" BorderThickness="1.5"
+                            CornerRadius="{TemplateBinding CornerRadius}" IsVisible="False" />
+                </Grid>
             </Border>
         </ControlTemplate>
 
@@ -147,6 +152,7 @@
         <StreamGeometry x:Key="PowerIcon">M12 4A8 8 0 1 0 12 20A8 8 0 1 0 12 4 M12 8.5V12 M12 14.5V14.7</StreamGeometry>
         <StreamGeometry x:Key="ArrowUpRightIcon">M7 17L17 7 M9 7H17V15</StreamGeometry>
         <StreamGeometry x:Key="CodeIcon">M9 6L3 12L9 18 M15 6L21 12L15 18 M3 3 M21 21</StreamGeometry>
+        <StreamGeometry x:Key="GlobeIcon">M12 3A9 9 0 1 0 12 21A9 9 0 1 0 12 3 M3 12H21 M12 3C15 6 15 18 12 21 M12 3C9 6 9 18 12 21</StreamGeometry>
         <StreamGeometry x:Key="TerminalIcon">M4 5H20V19H4Z M7 10L10 13L7 16 M12.5 16H17</StreamGeometry>
         <StreamGeometry x:Key="WrapIcon">M4 6H20 M4 12H15L18 15 M4 18H20 M18 15H14 M12 4 M12 20</StreamGeometry>
         <StreamGeometry x:Key="TrashIcon">M4 7H20 M9 4H15 M7 7L8 21H16L17 7 M10 11V17 M14 11V17 M3.5 12.5 M20.5 12.5</StreamGeometry>

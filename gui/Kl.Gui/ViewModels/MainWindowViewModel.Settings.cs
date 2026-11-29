@@ -106,7 +106,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
         };
         set
         {
-            if (_loadingAgentSettings)
+            if (_loadingAgentSettings || !EnsureCanWriteCore())
             {
                 return;
             }
@@ -138,7 +138,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
         }
         set
         {
-            if (_loadingAgentSettings)
+            if (_loadingAgentSettings || !EnsureCanWriteCore())
             {
                 return;
             }
@@ -200,22 +200,6 @@ public sealed partial class MainWindowViewModel : ObservableObject
             OnPropertyChanged(nameof(AgentPresetIndex));
         }
     }
-    public bool RestoreLastSession
-    {
-        get => _state.RestoreLastSession;
-        set
-        {
-            if (_state.RestoreLastSession == value)
-            {
-                return;
-            }
-
-            _state.RestoreLastSession = value;
-            SaveState();
-            OnPropertyChanged();
-        }
-    }
-
     /// <summary>Reads the redacted config from a one-shot Core connection.</summary>
     public async Task RefreshConfigAsync()
     {

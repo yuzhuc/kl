@@ -52,7 +52,7 @@ SDK ─┘
 | `Kl.Client` | 可用 | stdio、本地 server、attach/replay、LastSeq 重连、writer lease、observer |
 | TUI | 可用 | Terminal.Gui 2 客户端；命令、审批、历史和 server 模式已接入 |
 | GUI | 可用，持续美化 | Avalonia 12.1.4；Core 协议客户端；Codex 风格三栏、会话树、聊天活动行、标尺、设置与项目页已实现 |
-| GUI 测试 | 通过 | 260 GUI + 7 Avalonia headless passed；TUI 55 passed |
+| GUI 测试 | 通过 | 260 GUI + 9 Avalonia headless passed；TUI 55 passed |
 | 本地构建 | 可用 | 默认 self-contained（含 .NET 10 运行时），静态 MSVC CRT；GUI/TUI 发布到 `bin/` |
 | 正式发布 | 部分完成 | release 归档已包含 GUI（win-x64/win-arm64/osx-arm64）和 `kl-sandbox-runner.exe`；release 尚未接测试门禁；Linux 包暂不含 GUI；真实 Provider/MCP live smoke 仍待凭据 |
 

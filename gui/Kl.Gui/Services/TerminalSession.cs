@@ -120,7 +120,7 @@ public sealed class TerminalSession : IDisposable
                     commandLine,
                     IntPtr.Zero,
                     IntPtr.Zero,
-                    true,
+                    false,
                     ExtendedStartupInfoPresent,
                     IntPtr.Zero,
                     Directory.Exists(workingDirectory) ? workingDirectory : null,

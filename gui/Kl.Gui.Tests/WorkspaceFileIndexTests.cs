@@ -97,6 +97,17 @@ public sealed class WorkspaceFileIndexTests : IDisposable
     }
 
     [Fact]
+    public void SearchContentsHonorsCancellation()
+    {
+        var files = WorkspaceFileIndex.Files(_root);
+        using var cancellation = new CancellationTokenSource();
+        cancellation.Cancel();
+
+        Assert.Throws<OperationCanceledException>(() =>
+            WorkspaceFileIndex.SearchContents(_root, files, "needle", 10, 5, cancellation.Token));
+    }
+
+    [Fact]
     public void InvalidateDropsTheCachedListing()
     {
         WorkspaceFileIndex.Files(_root);

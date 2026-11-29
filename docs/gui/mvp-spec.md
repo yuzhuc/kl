@@ -8,7 +8,9 @@
 >
 > Shared client: `sdk/Kl.Client`
 >
-> Verification: GUI projects `267 passed / 0 failed` (260 view-model/service + 7 headless); TUI `55 passed`
+> Verification: GUI projects `269 passed / 0 failed` (260 view-model/service + 9 headless); TUI `55 passed`
+>
+> Product/design authority: [`plan/gui方案.md`](../../plan/gui方案.md); this file remains the GUI implementation and Core-contract reference.
 
 ## 1. Goal
 

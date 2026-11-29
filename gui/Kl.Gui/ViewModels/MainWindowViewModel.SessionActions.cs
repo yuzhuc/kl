@@ -87,6 +87,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
         _state.Workspaces.Remove(workspace.State);
         Workspaces.Remove(workspace);
+        RemoveSessionTabs(tab => ReferenceEquals(tab.Workspace, workspace));
         OnPropertyChanged(nameof(WorkspaceCount));
         OnPropertyChanged(nameof(HasSessions));
         OnPropertyChanged(nameof(ShowNoSessions));
@@ -115,6 +116,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
                 else
                 {
                     SelectSession(next, recent.State);
+                    OpenSessionInBackground(recent);
                 }
             }
         }
@@ -475,6 +477,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
         target.Workspace.State.Sessions.Remove(target.State);
         target.Workspace.Sessions.Remove(target);
         CleanupSessions.Remove(target);
+        RemoveSessionTabs(tab => ReferenceEquals(tab, target));
         if (_activeSession?.Id == target.Id)
         {
             _activeSession = null;
@@ -487,6 +490,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
             else
             {
                 SelectSession(next.Workspace, next.State);
+                OpenSessionInBackground(next);
             }
         }
         CloseDialogs();
@@ -519,6 +523,21 @@ public sealed partial class MainWindowViewModel : ObservableObject
                 }
                 SetCoreStatus(Loc.F("删除失败：{0}", (error.Message)));
             });
+        }
+    }
+
+    /// <summary>Loads a just-selected session from Core; the state file no longer holds transcripts.</summary>
+    private void OpenSessionInBackground(SessionItemViewModel session) => _ = OpenSessionQuietlyAsync(session);
+
+    private async Task OpenSessionQuietlyAsync(SessionItemViewModel session)
+    {
+        try
+        {
+            await OpenSessionAsync(session);
+        }
+        catch (Exception error) when (error is JsonRpcException or IOException or InvalidOperationException)
+        {
+            SetCoreFailure(Loc.F("无法打开会话：{0}", (error.Message)));
         }
     }
 
@@ -571,7 +590,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
         ErrorMessage = string.Empty;
         var added = 0;
         var skipped = new List<string>();
-        foreach (var candidate in paths)
+        foreach (var candidate in ExpandAttachmentPaths(paths))
         {
             if (PendingAttachments.Count >= MaxAttachmentCount)
             {
@@ -637,6 +656,29 @@ public sealed partial class MainWindowViewModel : ObservableObject
         else if (added == 0 && PendingAttachments.Count == 0)
         {
             ErrorMessage = Loc.T("没有可添加的文本附件。");
+        }
+    }
+
+    /// <summary>Directory drops expand to their text files; unsupported files are skipped silently.</summary>
+    private static IEnumerable<string> ExpandAttachmentPaths(IEnumerable<string> paths)
+    {
+        foreach (var path in paths)
+        {
+            if (!Directory.Exists(path))
+            {
+                yield return path;
+                continue;
+            }
+
+            // shortcut: reuses the palette index (depth 4, 1500 files); switch to a
+            // depth-limited walk if folder drops turn out too broad.
+            foreach (var relative in WorkspaceFileIndex.Files(path))
+            {
+                if (SupportedAttachmentExtensions.Contains(Path.GetExtension(relative)))
+                {
+                    yield return Path.Combine(path, relative.Replace('/', Path.DirectorySeparatorChar));
+                }
+            }
         }
     }
 

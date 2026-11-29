@@ -251,5 +251,6 @@ and the release matrix in
 - [`docs/gui/mvp-spec.md`](docs/gui/mvp-spec.md)
 - [`docs/adr/`](docs/adr/)
 - [`plan/KL方案.md`](plan/KL方案.md)
+- [`plan/gui方案.md`](plan/gui方案.md) — primary GUI product/design specification
 - [`plan/UI方案.md`](plan/UI方案.md)
 - [`plan/up.md`](plan/up.md)

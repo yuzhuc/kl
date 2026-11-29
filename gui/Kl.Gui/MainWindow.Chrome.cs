@@ -57,6 +57,50 @@ public partial class MainWindow : Window
     private void ApplyPointerCursor() =>
         Classes.Set("pointer-cursor", _viewModel.UsePointerCursor);
 
+    private readonly Dictionary<Animatable, Transitions?> _motionTransitions = [];
+
+    private void ApplyMotionMode()
+    {
+        Classes.Set("reduce-motion", _viewModel.ReduceMotion);
+        SetMotionTransitions(this, enabled: !_viewModel.ReduceMotion);
+        foreach (var popup in this.GetVisualDescendants().OfType<Popup>())
+        {
+            if (popup.Child is Control child)
+            {
+                SetMotionTransitions(child, enabled: !_viewModel.ReduceMotion);
+            }
+        }
+    }
+
+    private void SetMotionTransitions(Visual visual, bool enabled)
+    {
+        var animatables = visual is Animatable root
+            ? new[] { root }.Concat(visual.GetVisualDescendants().OfType<Animatable>())
+            : visual.GetVisualDescendants().OfType<Animatable>();
+        foreach (var animatable in animatables)
+        {
+            if (!enabled)
+            {
+                if (!_motionTransitions.ContainsKey(animatable))
+                {
+                    _motionTransitions[animatable] = animatable.Transitions;
+                }
+                animatable.SetValue(Animatable.TransitionsProperty, null);
+            }
+            else if (_motionTransitions.Remove(animatable, out var transitions))
+            {
+                if (transitions is null)
+                {
+                    animatable.ClearValue(Animatable.TransitionsProperty);
+                }
+                else
+                {
+                    animatable.SetValue(Animatable.TransitionsProperty, transitions);
+                }
+            }
+        }
+    }
+
     /// <summary>Re-colours the few accent-keyed resources the app reads at runtime.</summary>
     private void ApplyAccentResources()
     {
@@ -99,12 +143,18 @@ public partial class MainWindow : Window
             return;
         }
 
-        application.RequestedThemeVariant = _viewModel.ThemeMode switch
+        var variant = _viewModel.ThemeMode switch
         {
             "light" => ThemeVariant.Light,
             "system" => ThemeVariant.Default,
             _ => ThemeVariant.Dark
         };
+        // Re-assigning fires Application.ActualThemeVariantChanged, which makes every
+        // previously closed window rebuild its tree (and every headless test slower).
+        if (application.RequestedThemeVariant != variant)
+        {
+            application.RequestedThemeVariant = variant;
+        }
     }
 
     private void OnActualThemeVariantChanged(object? sender, EventArgs eventArgs)

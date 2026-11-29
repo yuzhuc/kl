@@ -49,6 +49,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
         _state.TerminalShell = TerminalShells.Contains(_state.TerminalShell) ? _state.TerminalShell : TerminalShells[0];
         _state.TerminalPosition = _state.TerminalPosition == "right" ? "right" : "bottom";
         _state.TerminalPanelSize = _state.TerminalPanelSize is >= 180 and <= 600 ? _state.TerminalPanelSize : 0;
+        _state.TerminalPanelOpen = false;
         _state.ContentCodeFontSize = Math.Clamp(_state.ContentCodeFontSize, 9, 20);
         _state.UiFontIndex = Math.Clamp(_state.UiFontIndex, 0, 1);
         _state.ContentFontIndex = Math.Clamp(_state.ContentFontIndex, 0, 2);
@@ -196,26 +197,6 @@ public sealed partial class MainWindowViewModel : ObservableObject
         }
     }
 
-    private bool TryFindSession(
-        string? sessionId,
-        out WorkspaceItemViewModel workspace,
-        out SessionItemViewModel session)
-    {
-        foreach (var candidate in Workspaces)
-        {
-            var found = candidate.Sessions.FirstOrDefault(item => item.Id == sessionId);
-            if (found is not null)
-            {
-                workspace = candidate;
-                session = found;
-                return true;
-            }
-        }
-        workspace = null!;
-        session = null!;
-        return false;
-    }
-
     private void SelectSession(WorkspaceItemViewModel workspace, SessionState session)
     {
         _isCodeReviewDraftActive = false;
@@ -255,6 +236,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
         OnPropertyChanged(nameof(ShowNoSessions));
         OnPropertyChanged(nameof(UsageText));
         OnPropertyChanged(nameof(HasUsageText));
+        SyncSessionTabs();
     }
 
     private void StartDraftSession()
@@ -308,6 +290,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
         OnPropertyChanged(nameof(HasSessions));
         OnPropertyChanged(nameof(ShowNoSessions));
         OnPropertyChanged(nameof(SavedSessionCount));
+        SyncSessionTabs();
     }
 
     private void LoadMessages(SessionState session)
@@ -407,7 +390,8 @@ public sealed partial class MainWindowViewModel : ObservableObject
         buffer.Clear();
     }
 
-    private void SyncStoredMessages()
+    /// <summary>Keeps the session's in-memory transcript so switching back is instant; never saved.</summary>
+    private void SyncSessionMessages()
     {
         if (_activeSession is null)
         {

@@ -10,7 +10,7 @@
                     <SolidColorBrush x:Key="SidebarLabel" Color="#727275" />
                     <SolidColorBrush x:Key="SidebarIconButtonHover" Color="#1E1E1F" />
                     <SolidColorBrush x:Key="SidebarIconIdle" Color="#737374" />
-                    <SolidColorBrush x:Key="TitleBarFill" Color="#0D0D0F" />
+                    <SolidColorBrush x:Key="TitleBarFill" Color="#0E0E10" />
                     <SolidColorBrush x:Key="ContentFill" Color="#0F0F11" />
                     <SolidColorBrush x:Key="SettingsSurface" Color="#1E1E20" />
                     <SolidColorBrush x:Key="SettingsNavSurface" Color="#232325" />

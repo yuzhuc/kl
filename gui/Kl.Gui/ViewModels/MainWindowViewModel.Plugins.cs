@@ -1,4 +1,4 @@
-using System.Collections.ObjectModel;
+﻿using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Globalization;
 using System.Text.Json;
@@ -16,6 +16,10 @@ public sealed partial class MainWindowViewModel : ObservableObject
 {
     public async Task InstallPluginAsync(string path)
     {
+        if (!EnsureCanWriteCore())
+        {
+            return;
+        }
         if (IsRemoteCore)
         {
             PluginStatus = RemoteDisabled(Loc.T("插件安装"));
@@ -39,6 +43,10 @@ public sealed partial class MainWindowViewModel : ObservableObject
     /// <summary>Asks Core to reload a plugin's manifest and sidecar.</summary>
     public async Task ReloadPluginAsync(PluginItemViewModel plugin)
     {
+        if (!EnsureCanWriteCore())
+        {
+            return;
+        }
         try
         {
             await _core.ReloadPluginAsync(plugin.Id, CancellationToken.None).ConfigureAwait(true);
@@ -209,6 +217,10 @@ public sealed partial class MainWindowViewModel : ObservableObject
     /// <summary>Enables or disables a plugin through Core and updates the row.</summary>
     public async Task SetPluginEnabledAsync(PluginItemViewModel plugin, bool enabled)
     {
+        if (!EnsureCanWriteCore())
+        {
+            return;
+        }
         if (!plugin.CanToggle || plugin.Enabled == enabled)
         {
             return;

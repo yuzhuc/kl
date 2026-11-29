@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using Loc = Kl.Gui.Services.Localization;
 namespace Kl.Gui.Models;
 
@@ -106,7 +107,6 @@ public sealed class AppState
     /// <summary>Prefix for branches created from the Worktree settings.</summary>
     public string GitBranchPrefix { get; set; } = "kl/";
     public string LastSettingsPane { get; set; } = "General";
-    public bool RestoreLastSession { get; set; } = true;
     public string? ActiveWorkspaceId { get; set; }
     public string? ActiveSessionId { get; set; }
     public List<WorkspaceState> Workspaces { get; set; } = [];
@@ -163,6 +163,12 @@ public sealed class SessionState
     public long InputTokens { get; set; }
     public long OutputTokens { get; set; }
     public double CostUsd { get; set; }
+
+    /// <summary>
+    /// Transcript for the running window only. kl-core owns history, so this is
+    /// deliberately never written to the state file.
+    /// </summary>
+    [JsonIgnore]
     public List<StoredMessage> Messages { get; set; } = [];
 }
 
