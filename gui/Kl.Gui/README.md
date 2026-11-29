@@ -1,4 +1,4 @@
-# kl
+# KL GUI (Kl.Gui)
 
 Avalonia 桌面客户端，采用 kl 品牌和 Codex 风格界面。它是 **KL Core 的协议客户端**：
 会话、Turn、流式事件、工具执行、审批、取消、历史、沙箱与审计全部由 Rust
@@ -14,9 +14,13 @@ Avalonia 桌面客户端，采用 kl 品牌和 Codex 风格界面。它是 **KL 
   审批请求会阻塞 Core 事件循环直到 UI 返回 `allow` / `allow_session` / `deny`。
 - `Services/CoreProtocolModels.cs`：解析 `session.list` / `session.history` /
   `provider.list` 等协议响应，并提供标题、时间等展示派生。
-- `ViewModels/MainWindowViewModel.Core.cs`：Core 事件到 UI 状态的映射（会话、消息、
-  工具卡片、审批、只读观察者、Usage、连接横幅与重试）。
-- `MainWindow.axaml(.cs)`：只负责视图、对话框与 UI 线程调度；不包含任何 JSON-RPC。
+- `ViewModels/MainWindowViewModel.*.cs`：`MainWindowViewModel.Core.cs` 负责 Core 事件到
+  UI 状态的映射（会话、消息、工具卡片、审批、只读观察者、Usage、连接横幅与重试），
+  其余 partial 按功能拆分：`Sessions`、`Chat`、`Workspaces`、`Settings`、`RemoteCore`、
+  `AgentSettings`、`Queue`、`Layout` 等。
+- `MainWindow.*.cs`：只负责视图、对话框与 UI 线程调度，按区域拆分为 `Settings`、
+  `Composer`、`RightPanel`、`Appearance`、`Sidebar`、`Interaction`、`Popups` 等；
+  `MainWindow.axaml(.cs)` 只保留外壳。不包含任何 JSON-RPC。
 
 ## 功能
 
@@ -93,19 +97,17 @@ GUI 自身状态（UI 缓存，不是会话真值）：
 
 ## 构建、测试、发布
 
-```powershell
-dotnet run --project .\Kl.Gui.csproj
-dotnet test ..\Kl.Gui.Tests\Kl.Gui.Tests.csproj
-```
-
-在仓库根目录运行 `python scripts/build.py` 后，GUI 发布到 `D:\kl\kl\bin\gui`，
-`kl-core.exe` 与 `kl-sandbox-runner.exe` 会分别复制到 `bin\gui` 与
-`bin\tui`，启动脚本为
-`D:\kl\kl\bin\run-gui.bat`。若从组件构建直接运行，可设置 `KL_CORE_PATH` 指向
-`target\release\kl-core.exe` 等位置。
+构建、测试、打包命令与目录统一写在 [`../README.md`](../README.md)：组件构建、两个测试
+项目、`python scripts/build.py` 和 `smoke_gui.py`。
 
 ## 已知限制（Phase 2）
 
 - 打包后的 GUI 尚未在真实 Windows/macOS release runner 上做启动冒烟；本地 `build.py` 已包含 GUI、`kl-core` 与 `kl-sandbox-runner`。
 - 多个 GUI 窗口共享同一份 `gui/state.json`，没有跨进程合并。
 - MCP OAuth 仍留给后续阶段。
+
+## Related
+
+- [`../README.md`](../README.md) — GUI 构建/测试/打包命令与数据目录
+- [`../../docs/gui/mvp-spec.md`](../../docs/gui/mvp-spec.md) — GUI 规范与发布检查
+- [`../../docs/README.md`](../../docs/README.md) — 文档索引

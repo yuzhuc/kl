@@ -50,17 +50,20 @@ never execute tools or call providers directly. See
 
 | Path | Purpose |
 |---|---|
-| `crates/` | Rust core and capability crates |
+| [`crates/`](crates/README.md) | Rust core and capability crates |
 | `tui/Kl.Tui` | C# terminal client |
 | `tui/Kl.Tui.Tests` | TUI, protocol and core integration tests |
 | `gui/Kl.Gui` | Avalonia desktop client over `Kl.Client` |
 | `gui/Kl.Gui.Tests` | GUI view-model and service tests |
+| `gui/Kl.Gui.HeadlessTests` | Avalonia headless window and interaction tests |
 | `sdk/Kl.Client` | reusable C# JSON-RPC/session client |
 | `schemas/` | protocol and plugin JSON schemas |
 | `benchmarks/` | acceptance tasks and fixtures |
-| `scripts/` | Python build, package, validation, benchmark and demo scripts |
+| `tests/` | cross-language contract, provider and TLS fixtures |
+| `plugins/` | plugin examples and host fixtures |
+| [`scripts/`](scripts/README.md) | Python build, package, validation, benchmark and demo scripts |
 | `docs/` | architecture, security, ADR and API docs |
-| `plan/` | product, UI and hot-update plans |
+| `plan/` | product, UI, hot-update plans and the project handoff note |
 
 Cargo and .NET intermediates remain in repository cache directories. Final local builds are staged to `D:\kl\kl\bin`.
 
@@ -147,8 +150,10 @@ to the executable.
   `KL_CORE_TLS_FINGERPRINT` (see `docs/remote-core.md`).
 - Avalonia desktop GUI over `Kl.Client`: session list and rich history,
   streaming assistant/reasoning events, tool cards with diffs, `allow` /
-  `allow_session` / `deny` approvals, cancel, Core status with retry, and
-  read-only observer sessions when another client holds the write lease.
+  `allow_session` / `deny` approvals, cancel, Core status with retry,
+  read-only observer sessions when another client holds the write lease,
+  and a Codex-style right-hand panel with WebView2 browser tabs and local
+  terminal tabs.
 - GUI surfaces backed by Core RPCs: per-turn agent preset, quality mode, model
   and reasoning effort (tiers from the model's `reasoning_efforts`, choice
   remembered per model), the audit log, skill bodies, approval-mode sync and
@@ -242,15 +247,16 @@ and the release matrix in
 
 ## Documentation
 
-- [`docs/README.md`](docs/README.md)
-- [`docs/architecture/overview.md`](docs/architecture/overview.md)
-- [`docs/project-structure.md`](docs/project-structure.md)
-- [`docs/remote-core.md`](docs/remote-core.md)
-- [`docs/security/policy.md`](docs/security/policy.md)
-- [`docs/plugin-api/README.md`](docs/plugin-api/README.md)
-- [`docs/gui/mvp-spec.md`](docs/gui/mvp-spec.md)
-- [`docs/adr/`](docs/adr/)
-- [`plan/KL方案.md`](plan/KL方案.md)
-- [`plan/gui方案.md`](plan/gui方案.md) — primary GUI product/design specification
-- [`plan/UI方案.md`](plan/UI方案.md)
-- [`plan/up.md`](plan/up.md)
+[`docs/README.md`](docs/README.md) is the documentation index. Main entry
+points:
+
+- [`docs/architecture/overview.md`](docs/architecture/overview.md) — process
+  model, transports, protocol, sessions and boundaries
+- [`docs/project-structure.md`](docs/project-structure.md) — repository layout
+  and crate/project responsibilities
+- [`docs/security/policy.md`](docs/security/policy.md) — policy, approvals,
+  memory, network and sandbox security
+- [`docs/gui/mvp-spec.md`](docs/gui/mvp-spec.md) — GUI architecture and
+  interaction contract
+- [`plan/`](plan/) — product, GUI, UI and hot-update plans plus the project
+  handoff note

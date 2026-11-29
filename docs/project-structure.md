@@ -11,7 +11,7 @@ schemas/      protocol and plugin schemas
 benchmarks/   acceptance tasks and fixtures
 scripts/      Python build, validation, benchmark and demo tooling
 docs/         architecture, security, plugin and ADR docs
-plan/         product, UI and hot-update plans
+plan/         product, UI, hot-update plans and the project handoff note
 tests/        cross-language contract and provider fixtures
 plugins/      plugin examples
 ```
@@ -19,6 +19,8 @@ plugins/      plugin examples
 Cargo caches stay in `target/`; .NET intermediates stay in project `bin/` and
 `obj/` directories. `python scripts/build.py` stages final GUI/TUI files in the
 `bin/` directory under the repository root, while benchmark workspaces are disposable.
+Per-crate documentation lives in [`../crates/README.md`](../crates/README.md);
+script documentation lives in [`../scripts/README.md`](../scripts/README.md).
 
 ## Rust crates
 
@@ -46,8 +48,8 @@ Cargo caches stay in `target/`; .NET intermediates stay in project `bin/` and
 | `tui/Kl.Tui.Tests` | TUI, protocol, server and core integration tests |
 | `gui/Kl.Gui` | Avalonia desktop client over `Kl.Client` |
 | `gui/Kl.Gui.Tests` | GUI view-model and service tests |
-| `gui/Kl.Gui.HeadlessTests` | Avalonia headless layout tests for the shell and settings panes |
-| `gui/Kl.Gui/Views` | Settings pane UserControls split out of `MainWindow.axaml` |
+| `gui/Kl.Gui.HeadlessTests` | Avalonia headless layout, click and interaction tests for the shell, panels and settings |
+| `gui/Kl.Gui/Views/` | Settings and browser UserControls split out of `MainWindow.axaml` |
 | `sdk/Kl.Client` | JSON-RPC connection, session client, DTOs and endpoint discovery |
 
 The TUI and the GUI both use `Kl.Client` and do not own an agent loop.
@@ -65,6 +67,7 @@ execution inside Core.
 - `schemas/plugin/manifest-v1.schema.json` — plugin manifest.
 - `tests/fixtures/protocol/` — shared Rust/.NET contract fixtures.
 - `tests/fixtures/providers/` — live-smoke status and recorded fixtures.
+- `tests/fixtures/tls/` — throwaway certificate for the TLS transport test only.
 - `benchmarks/fixtures/` — self-contained task workspaces.
 
 ## Build and release

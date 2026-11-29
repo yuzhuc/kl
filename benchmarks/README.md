@@ -37,3 +37,9 @@ python scripts/benchmark.py --verify-only
 Use an external workspace for tasks without a local fixture. Keep live provider
 results separate from offline fixture results; never fabricate a pass when a
 credential, server or workspace is missing.
+
+## Related
+
+- [`tasks.json`](tasks.json) — the 23 task definitions
+- [`../scripts/benchmark.py`](../scripts/benchmark.py) — runner and verification entry point
+- [`../docs/README.md`](../docs/README.md) — documentation index

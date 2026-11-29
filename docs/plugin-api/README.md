@@ -69,3 +69,9 @@ fresh store with memory and timeout limits.
 - WASM providers are not supported.
 - Plugin marketplace and remote installation are out of scope.
 - Plugins cannot replace kernel policy, sandbox, audit or session behavior.
+
+## Related
+
+- [`../../plugins/examples/README.md`](../../plugins/examples/README.md) — example sidecar and WASM plugins
+- [`../../schemas/plugin/manifest-v1.schema.json`](../../schemas/plugin/manifest-v1.schema.json) — manifest schema
+- [`../architecture/overview.md`](../architecture/overview.md) — process model and plugin boundaries

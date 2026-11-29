@@ -8,7 +8,7 @@
 >
 > Shared client: `sdk/Kl.Client`
 >
-> Verification: GUI projects `269 passed / 0 failed` (260 view-model/service + 9 headless); TUI `55 passed`
+> Verification: GUI projects `389 passed / 0 failed` (322 view-model/service + 67 headless); TUI `55 passed`
 >
 > Product/design authority: [`plan/gui方案.md`](../../plan/gui方案.md); this file remains the GUI implementation and Core-contract reference.
 
@@ -44,10 +44,11 @@ re-takes the write lease without reopening the session.
 
 ## 4. Window layout
 
-- 40px custom title bar with application menus and window controls.
-- 52px rail: chat/home, plugins, automation, more, settings; project and code
-  review can be pinned under the rail divider.
-- Resizable session/project sidebar, approximately 280px by default, with
+- 36px custom title bar with application menus and window controls.
+- 52px rail: chat, projects, automation, plugins, more; project shortcuts and
+  code review can be pinned under the rail divider, and settings sits at the
+  bottom.
+- Resizable session/project sidebar, 238px by default (up to 468px), with
   collapse/expand animation.
 - Main content: chat, projects, plugins, automation and settings pages.
 - Settings opens as a full-window page over a dimmed backdrop: a rounded,
@@ -55,6 +56,21 @@ re-takes the write lease without reopening the session.
   right. It is not a modal dialog.
 - Project navigation opens an in-app project page. The system folder picker is
   only opened by the explicit “Add project” action.
+
+### Right-hand panel
+
+- The chat header toggles a Codex-style mixed panel: browser tabs plus terminal
+  tabs, a tab strip, and collapse controls. It docks on the right by default at
+  462px (260px when docked at the bottom) and resizes between 320/180px and
+  600px while the chat keeps a 352px minimum width.
+- Browser tabs render through WebView2 with an address pill, Codex-style open
+  and search cards, URL/search/file-path input and local file support. The
+  profile lives in `~/.kl/gui/webview2`, separate from the user's Edge profile;
+  the runtime is preinstalled on Windows 11.
+- Terminal tabs keep the local ConPTY lifecycle, multiple shells and their
+  process lifetimes.
+- Opening, collapsing and resizing are animated, and dragging the splitter
+  grabs the live extent so a closing panel can be caught mid-animation.
 
 ## 5. Chat surface
 
@@ -202,7 +218,7 @@ so overlapping tools keep independent cards, output and status.
 | G5 Approval/cancel/error | Done |
 | G6 Settings/status | Done for current Core-backed scope |
 | G7 Ruler, Markdown code, drag/drop and previews | Done |
-| G8 Tests/local build | Done: 267 GUI tests pass (including Avalonia headless layout, click and language-switch flows), `bin/gui` build available |
+| G8 Tests/local build | Done: GUI test suites pass (view-model/service plus Avalonia headless layout, click and language-switch flows), `bin/gui` build available |
 | G9 Release archive and automatic reconnect UX | Done: auto reconnect with backoff, observer takeover, `--gui` release packaging on win-x64, win-arm64 and osx-arm64 |
 | G10 Parallel tools, model/key settings, library and motion | Done: per-`CallId` tool routing, Core-backed model/API-key form, local library page, activity chevron rotation, panel/menu/dialog fades, page fades, pulsing run state, sidebar section height animation |
 | G11 Composer `/` and `@` menus | Done: slash commands with Core actions, workspace file mentions with prefix ranking, keyboard and click selection |
@@ -218,13 +234,16 @@ so overlapping tools keep independent cards, output and status.
 | G21 Settings usability | Done: the settings pane is remembered across launches and the active nav row scrolls into view; Ctrl+F focuses settings search, Esc clears the filter before closing; profile stats and popular plugins use real workspace/session/plugin counts |
 | G22 Localization | Done: complete zh-Hans / English catalog, live switching from Appearance, system-language default, migrated state values (approval mode, automation status, timestamps) and an i18n checker |
 | G23 Composer reasoning effort | Done: per-turn `reasoning_effort` through `turn.start`, tiers generated from the model's `reasoning_efforts` (with fallback), per-model saved choice in GUI state, raw-id labels, strength-coloured text, a fixed effort slot in a centred chip and a self-sizing model list |
+| G24 Right-hand browser/terminal panel | Done: browser tabs over WebView2 with an isolated profile, terminal tabs over ConPTY, tab strip and collapse controls, right/bottom docking with drag-to-resize |
 
 ## 11. Verification
 
+Run from the repository root:
+
 ```powershell
-dotnet test D:\kl\kl\kl.sln -c Release --nologo
-python D:\kl\kl\scripts\build.py
-D:\kl\kl\bin\gui\kl.exe
+dotnet test kl.sln -c Release --nologo
+python scripts/build.py
+bin\gui\kl.exe
 ```
 
 Required checks before release:

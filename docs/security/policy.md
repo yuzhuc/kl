@@ -101,7 +101,7 @@ show only whether it is configured; they never read the file or echo the value.
 - MCP servers use the Core startup workspace, not a per-session workspace.
 - DNS rebinding protection is based on pre-request resolution; pinning the
   connection address would be a later hardening step.
-- Projection from `events.jsonl` is best-effort after context compaction; exact
+- Projection from the event log is best-effort after context compaction; exact
   compacted tails require `state.json`. A missing or corrupt state file still
   rebuilds valid tool pairs and the compaction summary.
 - The release RID list is fixed; adding a RID requires an ADR.

@@ -1,4 +1,4 @@
-# Provider live smoke
+# Provider live-smoke fixtures
 
 `scripts/live-smoke.py` performs a minimal real call for each configured
 native provider and records successful output as a fixture.
@@ -16,3 +16,8 @@ Run:
 ```powershell
 python scripts/live-smoke.py
 ```
+
+## Related
+
+- [`../../../scripts/live-smoke.py`](../../../scripts/live-smoke.py) — smoke script
+- [`../../../docs/README.md`](../../../docs/README.md) — documentation index

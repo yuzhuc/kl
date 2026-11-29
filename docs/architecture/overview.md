@@ -54,6 +54,9 @@ tool, calls a provider or evaluates policy itself.
 - `kl.handshake` negotiates the protocol version before session/turn methods.
 - `kl.ping` and `kl.doctor` work before the handshake for diagnostics.
 - `kl serve` uses a Windows named pipe or a Unix/macOS filesystem UDS.
+- `kl-core --serve --listen host:port` serves the same protocol over TCP,
+  optionally with TLS and a pinned certificate fingerprint, for remote
+  clients (see [`../remote-core.md`](../remote-core.md)).
 - `server.info` exposes the endpoint and transport.
 - `session.attach` replays stored events after `after_seq` and subscribes the
   connection to live events. Clients that load history through the protocol can
@@ -83,15 +86,18 @@ model's advertised `reasoning_efforts` and never rewrites configuration.
 
 ## Sessions, replay and reconnect
 
-- `session.json` stores metadata.
-- `state.json` stores the current message projection used for exact resume.
-- `events.jsonl` is the append-only event log used for replay, audit and a
-  best-effort projection when state is missing or empty.
+- Each session is a rollout file under `sessions/YYYY/MM/DD/`: a meta line,
+  event lines and an optional state line holding the projection through a
+  sequence. `session_index.jsonl` and `history.jsonl` sit at the home root.
+- The state line supports exact resume; the event log is used for replay,
+  audit and a best-effort projection when state is missing.
+- Legacy per-session `session.json`, `events.jsonl` and `state.json`
+  directories are migrated when the store opens.
 - The event projection rebuilds valid assistant tool calls and paired tool
   results, and restores compaction summaries. Exact compacted tails still rely
-  on `state.json`.
+  on the persisted state line.
 - Sessions support resume, fork, rename, delete and history queries.
-- Local-server attach replays `events.jsonl` by sequence, permits multiple
+- Local-server attach replays the rollout event log by sequence, permits multiple
   subscribers and enforces a single write lease.
 - `KlSessionClient` consumes replay, drops stale sequences, records `LastSeq`
   and can reconnect from that sequence. `session.history` carries reasoning,

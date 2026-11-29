@@ -1,35 +1,49 @@
 # KL GUI
 
-The active desktop client is `Kl.Gui`, an Avalonia client for local KL
-sessions. It is a `Kl.Client` protocol client: the GUI opens/resumes sessions
-through `KlSessionClient` and renders Core events. Sessions, provider calls,
-tool execution, policy, sandboxing, approvals and audit stay inside Rust
-`kl-core`; the GUI never calls a provider or executes a tool directly.
+`Kl.Gui` is the Avalonia 12 desktop client for local KL sessions. It is a
+`Kl.Client` protocol client: the GUI opens and resumes sessions through
+`KlSessionClient` and renders Core events. Sessions, provider calls, tool
+execution, policy, sandboxing, approvals and audit stay inside Rust `kl-core`;
+the GUI never calls a provider or executes a tool directly.
 
-Features: session list and rich history, streaming assistant/reasoning events,
-tool cards with output and diffs, `allow` / `allow_session` / `deny` approvals,
-cancel, per-turn token usage, a model chip with per-turn model and
-reasoning-effort selection (tiers come from the model's `reasoning_efforts` and
-the choice is remembered per model), Core status with retry, read-only observer
-sessions and automations that run as throwaway Core sessions. The GUI settings
-page shows Core runtime information read-only; provider, model and API keys are
-configured in `~/.kl/config.toml`, `~/.kl/providers/` and `~/.kl/credentials/`.
-
-The right-hand Codex-style panel is a mixed browser/terminal panel. Browser
+The right-hand panel is a Codex-style mixed browser/terminal panel. Browser
 tabs use the Microsoft Edge WebView2 Runtime (preinstalled on Windows 11) and
 keep their profile under `~/.kl/gui/webview2`, separate from the user's Edge
-profile; terminal tabs keep the existing local ConPTY lifecycle.
+profile; terminal tabs keep the local ConPTY lifecycle. See
+[`Kl.Gui/README.md`](Kl.Gui/README.md) for the architecture, feature list and
+UI notes.
 
-GUI state (workspaces, layout, automations, per-model reasoning effort) lives
-under `~/.kl/gui`; KL sessions and events are owned by Core under
-`~/.kl/sessions`. The GUI binary looks for `kl-core` next to itself, in
-`target/{debug,release}`, or at `KL_CORE_PATH`; `python scripts/build.py` stages
-`kl-core.exe` into `bin/gui` automatically.
+## Build, test, run
 
 ```powershell
 dotnet build gui/Kl.Gui/Kl.Gui.csproj
 dotnet test gui/Kl.Gui.Tests/Kl.Gui.Tests.csproj
-python scripts/build.py     # publishes bin/gui and bin/tui with core/ subdirectories
+dotnet test gui/Kl.Gui.HeadlessTests/Kl.Gui.HeadlessTests.csproj
+
+python scripts/build.py                  # publish bin/gui and bin/tui with Core binaries
+python scripts/build.py --skip-checks    # faster packaging loop
+python scripts/smoke_gui.py --rid win-x64 --output bin
 ```
 
-See `Kl.Gui/README.md` for the architecture and Chinese feature notes.
+`python scripts/build.py` stages `kl-core.exe` and `kl-sandbox-runner.exe` next
+to each client; start the packaged app with `D:\kl\kl\bin\run-gui.bat`. When
+running a component build, put `kl-core` in `target/{debug,release}` or set
+`KL_CORE_PATH`.
+
+## Data
+
+- `~/.kl/gui/` — GUI state: workspaces, layout, automations and per-model
+  reasoning effort (`state.json`). No API keys are stored here.
+- `~/.kl/gui/webview2/` — WebView2 profile for the built-in browser; safe to
+  delete and rebuilt on launch.
+- `~/.kl/sessions/` — sessions, messages and events, owned by Core.
+
+Configuration (`~/.kl/config.toml`, `~/.kl/providers/`,
+`~/.kl/credentials/`) belongs to Core. The GUI shows whether a provider key is
+configured and never reads `credentials/*.key`.
+
+## Related
+
+- [`Kl.Gui/README.md`](Kl.Gui/README.md) — architecture, features, UI details
+- [`../docs/gui/mvp-spec.md`](../docs/gui/mvp-spec.md) — GUI specification and release checks
+- [`../README.md`](../README.md) — project overview
