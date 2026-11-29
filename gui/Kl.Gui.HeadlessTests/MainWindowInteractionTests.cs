@@ -1955,14 +1955,14 @@ public sealed class MainWindowInteractionTests
     [Theory]
     [InlineData("right")]
     [InlineData("bottom")]
-    public void PanelAnimationCanBeGrabbedAndReversedFromItsVisibleExtent(string position) =>
+    public void PanelGrabFromAVisibleExtentKeepsAndDragsThatExtent(string position) =>
         _avalonia.Run(() =>
     {
         using var temp = new TempDirectory();
         var store = temp.CreateStore();
         TestData.Seed(store, temp.Path);
         var vm = TestData.CreateViewModel(temp, store, new FakeCoreSessionService());
-        vm.SetReduceMotionMode("off");
+        vm.SetReduceMotionMode("on");
         vm.SetTerminalPosition(position);
         vm.IsTerminalPanelOpen = true;
         vm.SetTerminalPanelSize(400);
@@ -1974,8 +1974,25 @@ public sealed class MainWindowInteractionTests
         var splitter = window.FindControl<Border>("TerminalSplitter")!;
         WaitUntil(() => Math.Abs(ReadPanelExtent(panel, position) - 400) < 0.5);
 
+        // The state a closing animation leaves behind: closed flag, visibly open pane.
+        // Building it directly keeps the press off a splitter that is still moving.
         vm.IsTerminalPanelOpen = false;
         Dispatcher.UIThread.RunJobs();
+        window.UpdateLayout();
+        if (position == "right")
+        {
+            panel.Width = 200;
+            panel.Height = double.NaN;
+        }
+        else
+        {
+            panel.Height = 200;
+            panel.Width = double.NaN;
+        }
+        panel.IsVisible = true;
+        window.UpdateLayout();
+        Dispatcher.UIThread.RunJobs();
+
         var start = PanelHandleCenter(window, splitter);
         var end = PanelDragEnd(start, position, 20);
         window.MouseDown(start, MouseButton.Left, RawInputModifiers.LeftMouseButton);

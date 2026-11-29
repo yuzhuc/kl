@@ -689,4 +689,70 @@ public sealed partial class MainWindowViewModel : ObservableObject
         }
         OnPropertyChanged(nameof(ShowFullAccessWarning));
     }
+
+    private const int MaxAgentsFileCharacters = 64 * 1024;
+    private bool _isAgentsEditorOpen;
+    private string _agentsDraft = string.Empty;
+    private string _agentsStatus = string.Empty;
+
+    public bool IsAgentsEditorOpen
+    {
+        get => _isAgentsEditorOpen;
+        private set => SetProperty(ref _isAgentsEditorOpen, value);
+    }
+
+    public string AgentsDraft
+    {
+        get => _agentsDraft;
+        set
+        {
+            if (SetProperty(ref _agentsDraft, value))
+            {
+                SetAgentsStatus(string.Empty);
+            }
+        }
+    }
+
+    public string AgentsStatus => _agentsStatus;
+    public bool HasAgentsStatus => _agentsStatus.Length > 0;
+    public string AgentsPathText => _agentsPath;
+
+    private string _agentsEditorHint = string.Empty;
+    public string AgentsEditorHint
+    {
+        get => _agentsEditorHint;
+        private set => SetProperty(ref _agentsEditorHint, value);
+    }
+
+    /// <summary>Opens the editor with the global instructions file, if present.</summary>
+    public void OpenAgentsEditor() => OpenAgentsEditorAt(
+        Path.Combine(_homeDirectory, "AGENTS.md"),
+        Loc.T("全局指令会附加到每次请求的系统提示中，保存后下一个回合生效。"));
+
+    /// <summary>Edits the selected project's AGENTS.md; Core reads it for turns in that workspace.</summary>
+    public void OpenProjectAgentsEditor(WorkspaceItemViewModel workspace) => OpenAgentsEditorAt(
+        Path.Combine(workspace.Path, "AGENTS.md"),
+        Loc.F("项目指令会附加到 {0} 的每次请求中，保存后下一个回合生效。", (workspace.Name)));
+
+    private void OpenAgentsEditorAt(string path, string hint)
+    {
+        _agentsPath = path;
+        AgentsEditorHint = hint;
+        OnPropertyChanged(nameof(AgentsPathText));
+        try
+        {
+            SetProperty(ref _agentsDraft, File.Exists(_agentsPath) ? File.ReadAllText(_agentsPath) : string.Empty,
+                nameof(AgentsDraft));
+            SetAgentsStatus(string.Empty);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            SetProperty(ref _agentsDraft, string.Empty, nameof(AgentsDraft));
+            SetAgentsStatus(Loc.F("无法读取 AGENTS.md：{0}", (error.Message)));
+        }
+
+        IsAgentsEditorOpen = true;
+    }
+
+    public void CloseAgentsEditor() => IsAgentsEditorOpen = false;
 }

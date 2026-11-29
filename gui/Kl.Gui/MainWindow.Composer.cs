@@ -706,4 +706,451 @@ public partial class MainWindow : Window
         }
         _ = _viewModel.ShutdownAsync();
     }
+
+    private void OnReasoningFlyoutOpened(object? sender, EventArgs eventArgs)
+    {
+        _viewModel.IsComposerEffortFlyoutOpen = true;
+        ResetComposerPanels();
+        _viewModel.RefreshComposerReasoningEfforts();
+        _viewModel.RefreshComposerModelSelection();
+        // Open at the current tier instantly; slides are only for presses and releases.
+        StopReasoningSlide();
+        UpdateReasoningThumb();
+        Dispatcher.UIThread.Post(UpdateReasoningThumb, DispatcherPriority.Render);
+    }
+
+    private void OnReasoningFlyoutClosed(object? sender, EventArgs eventArgs)
+    {
+        _viewModel.IsComposerEffortFlyoutOpen = false;
+        ResetComposerPanels();
+    }
+
+    /// <summary>
+    /// Swaps to the model list like Codex: the card height tweens while the effort
+    /// view slides up and out and the list slides up from below.
+    /// </summary>
+    private void OnComposerModelPickerClicked(object? sender, RoutedEventArgs eventArgs)
+    {
+        if (ComposerModelPanel.IsVisible)
+        {
+            return;
+        }
+
+        _viewModel.RefreshComposerModelSelection();
+
+        // Park the list below the card so it can enter from +10px.
+        ComposerModelPanel.Opacity = 0;
+        ComposerModelPanelTransform.Y = 10;
+        ComposerModelPanel.IsVisible = true;
+
+        // Measure at natural width so the auto-sized card can follow the longest model name.
+        ComposerModelPanel.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        var targetHeight = ComposerModelPanel.DesiredSize.Height + 10;
+        // Hold the popup window at the taller card while the height tweens: the OS
+        // coalesces per-frame window resizes, which turns the animation into steps.
+        ReasoningFlyoutHost.Height = Math.Max(ReasoningFlyoutCard.Bounds.Height, targetHeight) + 4;
+        AnimateComposerCardHeight(targetHeight);
+
+        Dispatcher.UIThread.Post(() =>
+        {
+            ComposerModelPanel.Opacity = 1;
+            ComposerModelPanelTransform.Y = 0;
+            ComposerEffortTopRow.Opacity = 0;
+            ComposerEffortTopRowTransform.Y = -10;
+            ComposerEffortSliderMotion.Opacity = 0;
+            ComposerEffortSliderMotionTransform.Y = -10;
+        }, DispatcherPriority.Render);
+
+        _composerPanelSwitchTimer?.Stop();
+        var timer = new DispatcherTimer { Interval = ComposerPanelSwitchDuration };
+        timer.Tick += (_, _) =>
+        {
+            timer.Stop();
+            if (ReferenceEquals(_composerPanelSwitchTimer, timer))
+            {
+                _composerPanelSwitchTimer = null;
+                ComposerEffortPanel.IsVisible = false;
+                ReasoningFlyoutCard.Height = double.NaN;
+                ReasoningFlyoutHost.Height = targetHeight + 4;
+            }
+        };
+        _composerPanelSwitchTimer = timer;
+        timer.Start();
+    }
+
+    /// <summary>Restores the effort page and clears the height tween for the next open.</summary>
+    private void ResetComposerPanels()
+    {
+        _composerPanelSwitchTimer?.Stop();
+        _composerPanelSwitchTimer = null;
+        StopComposerCardHeightAnimation();
+        ReasoningFlyoutCard.Height = double.NaN;
+        ReasoningFlyoutHost.Height = double.NaN;
+        ComposerEffortPanel.IsVisible = true;
+        ComposerEffortTopRow.Opacity = 1;
+        ComposerEffortTopRowTransform.Y = 0;
+        ComposerEffortSliderMotion.Opacity = 1;
+        ComposerEffortSliderMotionTransform.Y = 0;
+        ComposerModelPanel.Opacity = 0;
+        ComposerModelPanelTransform.Y = 10;
+        ComposerModelPanel.IsVisible = false;
+    }
+
+    private void OnComposerModelClicked(object? sender, RoutedEventArgs eventArgs)
+    {
+        if (sender is Control { DataContext: ComposerModelRow row })
+        {
+            _viewModel.SelectComposerModel(row);
+            ReasoningChipButton.Flyout?.Hide();
+        }
+    }
+
+    private void OnReasoningTrackSizeChanged(object? sender, SizeChangedEventArgs eventArgs) =>
+        UpdateReasoningThumb();
+
+    private bool _reasoningDragging;
+    private bool _reasoningPressTracked;
+    private double _reasoningPressX;
+    private double _reasoningPressScreenX;
+    private double _reasoningDragFraction;
+    private double _reasoningShownFraction;
+    private DispatcherTimer? _reasoningSlideTimer;
+    private double? _reasoningSlideTarget;
+    private DispatcherTimer? _composerPanelSwitchTimer;
+    private DispatcherTimer? _composerCardHeightTimer;
+    private static readonly TimeSpan ReasoningSlideDuration = TimeSpan.FromMilliseconds(260);
+    private static readonly TimeSpan ComposerPanelSwitchDuration = TimeSpan.FromMilliseconds(340);
+    private static readonly TimeSpan ComposerCardHeightDuration = TimeSpan.FromMilliseconds(320);
+    private static readonly Easing ComposerEnterEase =
+        new SplineEasing { X1 = 0.19, Y1 = 1, X2 = 0.22, Y2 = 1 };
+    private const double ReasoningThumbPressedScale = 32.0 / 28.0;
+
+    /// <summary>The XAML translate transform that slides the knob without a layout pass.</summary>
+    private TranslateTransform ReasoningThumbTransform =>
+        (TranslateTransform)((TransformGroup)ReasoningThumb.RenderTransform!).Children[1];
+
+    /// <summary>The XAML scale transform that grows the knob around its centre while held.</summary>
+    private ScaleTransform ReasoningThumbScaleTransform =>
+        (ScaleTransform)((TransformGroup)ReasoningThumb.RenderTransform!).Children[0];
+
+    private TranslateTransform ComposerEffortTopRowTransform =>
+        (TranslateTransform)ComposerEffortTopRow.RenderTransform!;
+
+    private TranslateTransform ComposerEffortSliderMotionTransform =>
+        (TranslateTransform)ComposerEffortSliderMotion.RenderTransform!;
+
+    private TranslateTransform ComposerModelPanelTransform =>
+        (TranslateTransform)ComposerModelPanel.RenderTransform!;
+
+    private void SetReasoningThumbPressed(bool pressed)
+    {
+        var scale = pressed ? ReasoningThumbPressedScale : 1.0;
+        ReasoningThumbScaleTransform.ScaleX = scale;
+        ReasoningThumbScaleTransform.ScaleY = scale;
+    }
+
+    /// <summary>
+    /// Layout height transitions do not tick inside the flyout, so the card height
+    /// is tweened here with Codex's --cubic-enter curve.
+    /// </summary>
+    private void AnimateComposerCardHeight(double target)
+    {
+        StopComposerCardHeightAnimation();
+        var from = ReasoningFlyoutCard.Bounds.Height;
+        if (Math.Abs(target - from) < 0.5)
+        {
+            ReasoningFlyoutCard.Height = target;
+            return;
+        }
+
+        var started = Environment.TickCount64;
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(16) };
+        timer.Tick += (_, _) =>
+        {
+            var t = Math.Clamp(
+                (Environment.TickCount64 - started) / ComposerCardHeightDuration.TotalMilliseconds, 0, 1);
+            if (t >= 1)
+            {
+                StopComposerCardHeightAnimation();
+                ReasoningFlyoutCard.Height = target;
+                return;
+            }
+
+            ReasoningFlyoutCard.Height = from + (target - from) * ComposerEnterEase.Ease(t);
+        };
+        _composerCardHeightTimer = timer;
+        timer.Start();
+    }
+
+    private void StopComposerCardHeightAnimation()
+    {
+        _composerCardHeightTimer?.Stop();
+        _composerCardHeightTimer = null;
+    }
+
+    /// <summary>
+    /// Slides the knob to a fraction over <see cref="ReasoningSlideDuration"/> so
+    /// clicks glide instead of snapping; the tween is driven here to keep the
+    /// 260ms cubic-out curve used for presses and releases.
+    /// </summary>
+    private void SlideReasoningThumb(double target)
+    {
+        StopReasoningSlide();
+        var from = _reasoningShownFraction;
+        if (Math.Abs(target - from) < 0.005)
+        {
+            PositionReasoningThumb(target);
+            return;
+        }
+
+        _reasoningSlideTarget = target;
+        var started = Environment.TickCount64;
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(16) };
+        timer.Tick += (_, _) =>
+        {
+            var t = Math.Clamp(
+                (Environment.TickCount64 - started) / ReasoningSlideDuration.TotalMilliseconds,
+                0,
+                1);
+            if (t >= 1)
+            {
+                StopReasoningSlide();
+                PositionReasoningThumb(target);
+                return;
+            }
+
+            var eased = 1 - Math.Pow(1 - t, 3); // CubicEaseOut
+            PositionReasoningThumb(from + (target - from) * eased);
+        };
+        _reasoningSlideTimer = timer;
+        timer.Start();
+    }
+
+    private void StopReasoningSlide()
+    {
+        _reasoningSlideTimer?.Stop();
+        _reasoningSlideTimer = null;
+        _reasoningSlideTarget = null;
+    }
+
+    private void OnReasoningTrackPressed(object? sender, PointerPressedEventArgs eventArgs)
+    {
+        if (!eventArgs.GetCurrentPoint(ReasoningTrack).Properties.IsLeftButtonPressed)
+        {
+            return;
+        }
+
+        _reasoningDragging = true;
+        _reasoningPressTracked = false;
+        SetReasoningThumbPressed(true);
+        _reasoningPressX = eventArgs.GetPosition(ReasoningTrack).X;
+        // Screen X, not track X: changing the preview label resizes the chip, which
+        // moves this popup (and the track) under a stationary pointer.
+        _reasoningPressScreenX = ReasoningTrack.PointToScreen(eventArgs.GetPosition(ReasoningTrack)).X;
+        eventArgs.Pointer.Capture(ReasoningTrack);
+        // Slide to the clicked position; the first real movement takes over as a drag.
+        if (FractionForX(_reasoningPressX) is { } pressed)
+        {
+            _reasoningDragFraction = pressed;
+            _viewModel.PreviewReasoningEffort(EffortForFraction(pressed));
+            SlideReasoningThumb(pressed);
+        }
+
+        eventArgs.Handled = true;
+    }
+
+    private void OnReasoningTrackMoved(object? sender, PointerEventArgs eventArgs)
+    {
+        if (!_reasoningDragging)
+        {
+            return;
+        }
+
+        var position = eventArgs.GetPosition(ReasoningTrack);
+        var x = position.X;
+        var screenX = ReasoningTrack.PointToScreen(position).X;
+        if (!_reasoningPressTracked)
+        {
+            // Ignore click jitter so the press animation is not cut short.
+            if (Math.Abs(screenX - _reasoningPressScreenX) < 8)
+            {
+                eventArgs.Handled = true;
+                return;
+            }
+
+            _reasoningPressTracked = true;
+            StopReasoningSlide();
+        }
+
+        DragReasoningThumb(x);
+        eventArgs.Handled = true;
+    }
+
+    private void OnReasoningTrackReleased(object? sender, PointerReleasedEventArgs eventArgs)
+    {
+        if (!_reasoningDragging)
+        {
+            return;
+        }
+
+        _reasoningDragging = false;
+        SetReasoningThumbPressed(false);
+        eventArgs.Pointer.Capture(null);
+        var count = _viewModel.ComposerReasoningEffortOptions.Count;
+        var tierFraction = count > 1
+            ? Math.Round(_reasoningDragFraction * (count - 1)) / (count - 1)
+            : 0;
+        _viewModel.SetComposerReasoningEffort(EffortForFraction(_reasoningDragFraction));
+        _viewModel.ClearReasoningEffortPreview();
+        SlideReasoningThumb(tierFraction);
+    }
+
+    /// <summary>Drops the drag if capture is lost (for example on Alt+Tab).</summary>
+    private void OnReasoningTrackCaptureLost(object? sender, PointerCaptureLostEventArgs eventArgs)
+    {
+        if (!_reasoningDragging)
+        {
+            return;
+        }
+
+        _reasoningDragging = false;
+        SetReasoningThumbPressed(false);
+        StopReasoningSlide();
+        _viewModel.ClearReasoningEffortPreview();
+        UpdateReasoningThumb();
+    }
+
+    /// <summary>
+    /// Moves the knob continuously under the pointer; the label previews the
+    /// nearest tier and the knob snaps onto that tier on release.
+    /// </summary>
+    private void DragReasoningThumb(double x)
+    {
+        if (FractionForX(x) is not { } fraction)
+        {
+            return;
+        }
+
+        _reasoningDragFraction = fraction;
+        _viewModel.PreviewReasoningEffort(EffortForFraction(fraction));
+        PositionReasoningThumb(fraction);
+    }
+
+    /// <summary>Maps a pointer X to a knob fraction; null before layout.</summary>
+    private double? FractionForX(double x)
+    {
+        var width = ReasoningTrack.Bounds.Width;
+        var thumbWidth = ReasoningThumb.Bounds.Width;
+        var travel = width - thumbWidth;
+        if (travel <= 0)
+        {
+            return null;
+        }
+
+        // Map the pointer to the thumb centre so the knob stays under the cursor.
+        return Math.Clamp((x - (thumbWidth / 2)) / travel, 0, 1);
+    }
+
+    private void UpdateReasoningThumb()
+    {
+        if (_reasoningDragging)
+        {
+            return;
+        }
+
+        var count = _viewModel.ComposerReasoningEffortOptions.Count;
+        var index = Math.Clamp(_viewModel.ComposerReasoningEffortIndex, 0, Math.Max(0, count - 1));
+        var fraction = count > 1 ? index / (count - 1.0) : 0;
+
+        // A live slide already lands on this fraction; a fast write, a same-tier
+        // click or a re-post after layout must not cut it short.
+        if (_reasoningSlideTimer is not null
+            && _reasoningSlideTarget is { } target
+            && Math.Abs(target - fraction) < 0.005)
+        {
+            return;
+        }
+
+        StopReasoningSlide();
+        _reasoningDragFraction = fraction;
+        PositionReasoningThumb(fraction);
+    }
+
+    private void PositionReasoningThumb(double fraction)
+    {
+        var width = ReasoningTrack.Bounds.Width;
+        var thumbWidth = ReasoningThumb.Bounds.Width;
+        var travel = Math.Max(0, width - thumbWidth);
+        ReasoningThumbTransform.X = travel * fraction;
+
+        // The fill runs from the track start to the thumb centre.
+        ReasoningFill.Width = Math.Clamp(travel * fraction + (thumbWidth / 2), 0, width);
+
+        // One dot per tier, centred on where the thumb stops.
+        var count = Math.Max(1, _viewModel.ComposerReasoningEffortOptions.Count);
+        var offset = (thumbWidth / 2) - 2;
+        var ticks = new[]
+        {
+            ReasoningTick0, ReasoningTick1, ReasoningTick2, ReasoningTick3,
+            ReasoningTick4, ReasoningTick5, ReasoningTick6, ReasoningTick7
+        };
+        for (var index = 0; index < ticks.Length; index++)
+        {
+            var visible = index < count;
+            ticks[index].IsVisible = visible;
+            if (!visible)
+            {
+                continue;
+            }
+            Canvas.SetLeft(ticks[index], count > 1 ? travel * index / (count - 1.0) + offset : offset);
+            Canvas.SetTop(ticks[index], 2);
+        }
+
+        _reasoningShownFraction = fraction;
+        UpdateReasoningFillColor(fraction);
+    }
+
+    /// <summary>
+    /// The whole fill turns from the accent blue towards purple as the knob
+    /// moves right; the tier, not the position inside the bar, picks the colour.
+    /// A faint left-to-right ramp keeps the bar from looking flat.
+    /// </summary>
+    private void UpdateReasoningFillColor(double fraction)
+    {
+        var purple = _viewModel.ReasoningPurple;
+        var blue = Color.Parse(_viewModel.AccentColorHex);
+        var t = Math.Pow(Math.Clamp(fraction, 0, 1), 0.8);
+        ReasoningFill.Background = new LinearGradientBrush
+        {
+            StartPoint = new RelativePoint(0, 0.5, RelativeUnit.Relative),
+            EndPoint = new RelativePoint(1, 0.5, RelativeUnit.Relative),
+            GradientStops =
+            {
+                // The left end keeps a visible blue lean; the right end carries the
+                // full tier purple so the bar keeps a left-to-right gradient.
+                new GradientStop(LerpColor(blue, purple, t * (0.3 + 0.3 * t)), 0),
+                new GradientStop(LerpColor(blue, purple, t), 1)
+            }
+        };
+    }
+
+    private static Color LerpColor(Color from, Color to, double t) => Color.FromArgb(
+        Lerp(from.A, to.A, t),
+        Lerp(from.R, to.R, t),
+        Lerp(from.G, to.G, t),
+        Lerp(from.B, to.B, t));
+
+    private static byte Lerp(byte from, byte to, double t) =>
+        (byte)Math.Round(from + (to - from) * t);
+
+    private string EffortForFraction(double fraction)
+    {
+        var options = _viewModel.ComposerReasoningEffortOptions;
+        if (options.Count == 0)
+        {
+            return "default";
+        }
+        var index = (int)Math.Round(Math.Clamp(fraction, 0, 1) * (options.Count - 1));
+        return options[Math.Clamp(index, 0, options.Count - 1)].Id;
+    }
 }
