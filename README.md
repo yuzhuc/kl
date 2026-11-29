@@ -19,9 +19,12 @@ Core, TUI, security, context/memory tools, local multi-client transport and
 release packaging are implemented. The GUI is a `Kl.Client` protocol client:
 sessions, streaming events, tool activity, approvals, cancellation, history and
 automation all run inside `kl-core`, and provider/model/API-key configuration is
-managed by Core. The release bundle ships the GUI under `gui/` on Windows and
-macOS RIDs. Real provider/MCP live smoke is still open; it needs credentials or
-a configured local server.
+managed by Core. The local core runs as a detached `kl-core --daemon` process:
+closing the window hides the GUI to the tray while the core keeps serving other
+clients, and the tray's quit action stops both. Login startup (Windows, Linux
+and macOS) launches `kl.exe --tray`. The release bundle ships the GUI under
+`gui/` on Windows and macOS RIDs. Real provider/MCP live smoke is still open; it
+needs credentials or a configured local server.
 
 ## Architecture
 
@@ -56,7 +59,7 @@ never execute tools or call providers directly. See
 | `gui/Kl.Gui` | Avalonia desktop client over `Kl.Client` |
 | `gui/Kl.Gui.Tests` | GUI view-model and service tests |
 | `gui/Kl.Gui.HeadlessTests` | Avalonia headless window and interaction tests |
-| `sdk/Kl.Client` | reusable C# JSON-RPC/session client |
+| [`sdk/Kl.Client`](sdk/README.md) | reusable C# JSON-RPC/session client |
 | `schemas/` | protocol and plugin JSON schemas |
 | `benchmarks/` | acceptance tasks and fixtures |
 | `tests/` | cross-language contract, provider and TLS fixtures |
@@ -65,7 +68,7 @@ never execute tools or call providers directly. See
 | `docs/` | architecture, security, ADR and API docs |
 | `plan/` | product, UI, hot-update plans and the project handoff note |
 
-Cargo and .NET intermediates remain in repository cache directories. Final local builds are staged to `D:\kl\kl\bin`.
+Cargo and .NET intermediates remain in repository cache directories. Final local builds are staged to `D:\kl\bin`.
 
 ## Prerequisites
 
@@ -87,8 +90,8 @@ The build script keeps Cargo and .NET caches inside the repository and publishes
 the final GUI/TUI files to the `bin` directory under the repository root:
 
 ```text
-Caches:        D:\kl\kl\target, project bin/obj directories
-Final outputs: D:\kl\kl\bin\gui, D:\kl\kl\bin\tui
+Caches:        D:\kl\target, project bin/obj directories
+Final outputs: D:\kl\bin\gui, D:\kl\bin\tui
 ```
 
 Local builds are self-contained by default and include the .NET 10 runtime, so
@@ -123,8 +126,12 @@ dotnet run --project tui/Kl.Tui -- serve
 After `python scripts/build.py`, the desktop GUI can be started with:
 
 ```powershell
-D:\kl\kl\bin\run-gui.bat
+D:\kl\bin\run-gui.bat
 ```
+
+Closing the window hides it to the tray; `kl.exe --tray` starts hidden for login
+startup. The tray icon toggles the window (bringing it forward when covered) and
+its quit action sends `kl.shutdown` to the local core before exiting.
 
 The build stages `kl-core.exe` and `kl-sandbox-runner.exe` next to each app, and
 the clients find Core automatically. When running from a component build, point
@@ -234,8 +241,10 @@ and the release matrix in
 - Real Provider/MCP live smoke requires credentials or a local MCP server.
 - A packaged `kl serve` smoke test is still pending; Windows bundles now include
   `kl-sandbox-runner.exe`.
-- The GUI is a Core client and ships in release bundles; launching the packaged
-  app on real runners and the automatic multi-window reconnect UX are Phase 2.
+- The GUI is a Core client and ships in Windows/macOS release bundles, but the
+  packaged app has not been launched on real release runners. Linux bundles
+  still ship the TUI only. The tray is verified on Windows; login startup has
+  not been verified on any platform, and the Linux/macOS tray path is untested.
 - Provider prompt caching is not complete. Session rewind is available through
   `turn.start` (`rewind_from_seq`); it hides the old event interval from history
   and attach replay, but does not undo tool side effects. Forked sessions copy

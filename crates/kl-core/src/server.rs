@@ -472,8 +472,15 @@ pub fn run_server(
         .filter(|value| !value.trim().is_empty())
         .unwrap_or_else(|| DEFAULT_ENDPOINT.to_owned());
     let (listener, transport, advertised_endpoint) =
-        create_listener(&context.home, &endpoint_name)?;
-    let state = start_server(context, transport, advertised_endpoint, None)?;
+        match create_listener(&context.home, &endpoint_name) {
+            Ok(listener) => listener,
+            Err(_) if local_endpoint_responding(&context.home, &endpoint_name) => {
+                eprintln!("kl-core is already running for this home; reusing it");
+                return Ok(());
+            }
+            Err(error) => return Err(error.into()),
+        };
+    let state = start_server(context, transport, advertised_endpoint, None, true)?;
     for connection in listener.incoming() {
         let stream = match connection {
             Ok(stream) => stream,
@@ -511,7 +518,7 @@ pub fn run_tcp_server(
         ("tcp", "tcp")
     };
     let endpoint = format!("{scheme}://{bound}");
-    let state = start_server(context, transport.to_owned(), endpoint, token)?;
+    let state = start_server(context, transport.to_owned(), endpoint, token, false)?;
     let active = Arc::new(AtomicUsize::new(0));
     for connection in listener.incoming() {
         let stream = match connection {
@@ -569,6 +576,8 @@ struct ServerState {
     leases: Arc<Mutex<LeaseTable>>,
     server_info: ServerInfoResult,
     token: Option<String>,
+    home: PathBuf,
+    local: bool,
 }
 
 fn start_server(
@@ -576,6 +585,7 @@ fn start_server(
     transport: String,
     endpoint: String,
     token: Option<String>,
+    local: bool,
 ) -> Result<ServerState, CoreError> {
     let broadcaster = Broadcaster::new();
     let core = Arc::new(Mutex::new(Core::new(
@@ -613,7 +623,9 @@ fn start_server(
         broadcaster,
         leases,
         server_info,
+        home: context.home,
         token,
+        local,
     })
 }
 
@@ -655,6 +667,8 @@ fn spawn_connection<R: BufRead + Send + 'static, W: Write + Send + 'static>(
     let client_leases = Arc::clone(&state.leases);
     let client_info = state.server_info.clone();
     let token = state.token.clone();
+    let home = state.home.clone();
+    let local = state.local;
     thread::spawn(move || {
         handle_client(
             reader,
@@ -666,6 +680,8 @@ fn spawn_connection<R: BufRead + Send + 'static, W: Write + Send + 'static>(
                 client_id,
                 attached: subscriptions,
                 token,
+                home,
+                local,
             },
         );
         broadcaster.unsubscribe(client_id);
@@ -682,6 +698,8 @@ struct ClientConnection {
     client_id: u64,
     attached: Arc<Mutex<HashSet<String>>>,
     token: Option<String>,
+    home: PathBuf,
+    local: bool,
 }
 
 fn handle_client<R: BufRead>(receiver: R, connection: ClientConnection) {
@@ -693,6 +711,8 @@ fn handle_client<R: BufRead>(receiver: R, connection: ClientConnection) {
         client_id,
         attached,
         token,
+        home,
+        local,
     } = connection;
     let mut reader = receiver;
     let mut line = String::new();
@@ -771,6 +791,17 @@ fn handle_client<R: BufRead>(receiver: R, connection: ClientConnection) {
                     id,
                     serde_json::to_value(&server_info).unwrap_or(Value::Null),
                 ),
+                methods::SHUTDOWN => {
+                    if local {
+                        success(id, serde_json::json!({ "stopping": true }))
+                    } else {
+                        failure(
+                            Some(id),
+                            error_codes::INVALID_REQUEST,
+                            "kl.shutdown is only available on the local transport",
+                        )
+                    }
+                }
                 methods::SESSION_ATTACH => {
                     handle_attach(id, &message.params, &core, &attached, &leases, client_id)
                 }
@@ -851,12 +882,26 @@ fn handle_client<R: BufRead>(receiver: R, connection: ClientConnection) {
             }
         };
         let _ = send_response(&response_tx, response);
+        if method == methods::SHUTDOWN && local {
+            // Give the writer task time to flush the response, then remove the
+            // discovery files and leave the process.
+            thread::sleep(Duration::from_millis(200));
+            cleanup_server_files(&home, &server_info.endpoint, &server_info.transport);
+            std::process::exit(0);
+        }
     }
 
     leases
         .lock()
         .unwrap_or_else(|error| error.into_inner())
         .release_owner(client_id);
+}
+
+fn cleanup_server_files(home: &Path, endpoint: &str, transport: &str) {
+    let _ = std::fs::remove_file(home.join("server.json"));
+    if transport == "unix-socket" {
+        let _ = std::fs::remove_file(endpoint);
+    }
 }
 
 fn handle_attach(
@@ -1057,6 +1102,120 @@ fn send_response(tx: &mpsc::SyncSender<String>, value: Value) -> io::Result<()> 
         .map_err(|_| io::Error::new(io::ErrorKind::BrokenPipe, "client writer closed"))
 }
 
+/// Connects to the local server and asks it to shut down. Used by
+/// `kl-core --shutdown` and by the GUI tray.
+pub fn stop_local_server(home: Option<PathBuf>, endpoint: Option<String>) -> Result<(), CoreError> {
+    let context = ServerContext::resolve(None, home);
+    let mut endpoint = endpoint.filter(|value| !value.trim().is_empty());
+    if endpoint.is_none() {
+        let file = context.home.join("server.json");
+        if let Ok(bytes) = std::fs::read(&file) {
+            if let Ok(value) = serde_json::from_slice::<Value>(&bytes) {
+                endpoint = value
+                    .get("endpoint")
+                    .and_then(Value::as_str)
+                    .map(str::to_owned);
+            }
+        }
+    }
+    let endpoint = endpoint.unwrap_or_else(|| DEFAULT_ENDPOINT.to_owned());
+    let stream = connect_local(&context.home, &endpoint).map_err(|error| {
+        CoreError::Io(io::Error::other(format!(
+            "cannot connect to local core: {error}"
+        )))
+    })?;
+    let (reader, mut writer) = stream.split();
+    let mut reader = BufReader::new(reader);
+    let handshake = serde_json::json!({
+        "jsonrpc": "2.0",
+        "id": 1,
+        "kl_protocol": PROTOCOL_VERSION,
+        "method": methods::HANDSHAKE,
+        "params": {
+            "client_name": "kl-core-stop",
+            "client_version": CORE_VERSION,
+            "protocol_versions": [PROTOCOL_VERSION]
+        }
+    });
+    writer.write_all(handshake.to_string().as_bytes())?;
+    writer.write_all(
+        b"
+",
+    )?;
+    writer.flush()?;
+    let mut line = String::new();
+    reader.read_line(&mut line)?;
+    let shutdown = serde_json::json!({
+        "jsonrpc": "2.0",
+        "id": 2,
+        "kl_protocol": PROTOCOL_VERSION,
+        "method": methods::SHUTDOWN
+    });
+    writer.write_all(shutdown.to_string().as_bytes())?;
+    writer.write_all(
+        b"
+",
+    )?;
+    writer.flush()?;
+    line.clear();
+    reader.read_line(&mut line)?;
+    let response: Value = serde_json::from_str(&line).map_err(|error| {
+        CoreError::Io(io::Error::other(format!(
+            "invalid shutdown response: {error}"
+        )))
+    })?;
+    if response.get("error").is_some() {
+        return Err(CoreError::Io(io::Error::other(format!(
+            "core rejected shutdown: {line}"
+        ))));
+    }
+    Ok(())
+}
+
+fn connect_local(home: &Path, endpoint: &str) -> io::Result<LocalSocketStream> {
+    #[cfg(windows)]
+    {
+        let _ = home;
+        let name = endpoint.to_ns_name::<GenericNamespaced>()?;
+        LocalSocketStream::connect(name)
+    }
+    #[cfg(unix)]
+    {
+        let path = if Path::new(endpoint).is_absolute() {
+            PathBuf::from(endpoint)
+        } else {
+            home.join(format!("{endpoint}.sock"))
+        };
+        let text = path.to_string_lossy().into_owned();
+        let name = text.as_str().to_fs_name::<GenericFilePath>()?;
+        LocalSocketStream::connect(name)
+    }
+}
+
+fn local_endpoint_responding(home: &Path, endpoint: &str) -> bool {
+    #[cfg(windows)]
+    {
+        let _ = home;
+        endpoint
+            .to_ns_name::<GenericNamespaced>()
+            .map(|name| LocalSocketStream::connect(name).is_ok())
+            .unwrap_or(false)
+    }
+    #[cfg(unix)]
+    {
+        let path = if Path::new(endpoint).is_absolute() {
+            PathBuf::from(endpoint)
+        } else {
+            home.join(format!("{endpoint}.sock"))
+        };
+        let text = path.to_string_lossy().into_owned();
+        text.as_str()
+            .to_fs_name::<GenericFilePath>()
+            .map(|name| LocalSocketStream::connect(name).is_ok())
+            .unwrap_or(false)
+    }
+}
+
 fn create_listener(
     home: &Path,
     endpoint: &str,
@@ -1081,6 +1240,17 @@ fn create_listener(
         };
         let text = path.to_string_lossy().into_owned();
         let name = text.as_str().to_fs_name::<GenericFilePath>()?;
+        if path.exists() {
+            // A crashed core can leave the socket file behind; only remove it
+            // when nothing is listening on it.
+            if LocalSocketStream::connect(name).is_ok() {
+                return Err(io::Error::new(
+                    io::ErrorKind::AddrInUse,
+                    "local core endpoint is already in use",
+                ));
+            }
+            let _ = std::fs::remove_file(&path);
+        }
         let listener = ListenerOptions::new()
             .name(name)
             // Existing endpoints fail closed; the server must not steal a live listener.

@@ -28,3 +28,7 @@ __pycache__/
 
 # Test run artifacts
 **/TestResults/
+
+# Local user config and cross-compile toolchain
+/.codex/
+/tools/

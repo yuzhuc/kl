@@ -5,6 +5,7 @@ using System.ComponentModel;
 using Avalonia.Animation;
 using Avalonia.Animation.Easings;
 using Avalonia.Controls;
+using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Input.Platform;
@@ -73,8 +74,11 @@ public partial class MainWindow : Window
     private bool _moreMenuPinned;
     private bool _moreMenuHovered;
     private bool _windowActive = true;
-    private bool _forceClose;
     private bool _closeRequestedByShortcut;
+    private bool _exiting;
+
+    /// <summary>Set by the app shell when the window should hide to the tray on close.</summary>
+    public static bool CloseToTrayEnabled { get; set; }
 
     private static MainWindowViewModel CreateDefaultViewModel()
     {
@@ -93,7 +97,9 @@ public partial class MainWindow : Window
                 Token = ReadRemoteToken(KlDataPaths.Default.RemoteTokenFilePath),
                 TlsFingerprint = string.IsNullOrWhiteSpace(state.RemoteCoreTlsFingerprint)
                     ? null
-                    : state.RemoteCoreTlsFingerprint.Trim()
+                    : state.RemoteCoreTlsFingerprint.Trim(),
+                BackgroundCore = remoteEndpoint is null
+                    && Environment.GetEnvironmentVariable("KL_GUI_SMOKE_EXIT") != "1"
             }),
             dispatcher: action => Dispatcher.UIThread.Post(action));
     }
@@ -470,9 +476,51 @@ public partial class MainWindow : Window
 
     private void OnConfirmCloseClicked(object? sender, RoutedEventArgs eventArgs)
     {
-        _forceClose = true;
         _viewModel.CloseCloseConfirm();
+        if (CloseToTrayEnabled)
+        {
+            Hide();
+            return;
+        }
         Close();
+    }
+
+    /// <summary>Shuts the background core down and ends the UI process.</summary>
+    public async Task ExitBackgroundAsync()
+    {
+        if (_exiting)
+        {
+            return;
+        }
+        _exiting = true;
+        StopShellTimers();
+        try
+        {
+            if (_viewModel.IsBusy)
+            {
+                await _viewModel.CancelAsync();
+            }
+            await _viewModel.ShutdownCoreAsync();
+        }
+        catch (Exception)
+        {
+            // The core may already be gone; still close the UI.
+        }
+        await _viewModel.ShutdownAsync();
+        if (Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
+        {
+            desktop.Shutdown();
+        }
+        else
+        {
+            Close();
+        }
+    }
+
+    private void StopShellTimers()
+    {
+        _automationTimer.Stop();
+        _providerRefreshTimer.Stop();
     }
 
     private void OnCancelCloseClicked(object? sender, RoutedEventArgs eventArgs) =>

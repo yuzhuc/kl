@@ -1,6 +1,9 @@
 # KL 项目介绍
 
-> 给新对话 / 新参与者快速建立项目全貌。最后更新：2026-11-25。
+> 给新对话 / 新参与者快速建立项目全貌。最后更新：2026-11-30。
+>
+> 当前分支 `dev`，最近提交 `55128de`。仓库根目录是 `D:\kl`
+> （2026-11-30 从 `D:\kl\kl` 上移一层；`.codex/`、`tools/` 为本地目录，已 gitignore）。
 > 本文是交接说明，不是产品文档；细节以 `README.md` 和 `docs/` 为准。
 
 ## 一句话
@@ -20,14 +23,14 @@ Terminal.Gui TUI 和可复用 SDK 都只是 JSON-RPC 客户端，不自己执行
 ## 进程架构
 
 ```text
-TUI (tui/Kl.Tui)     Headless/CI          GUI (gui/Kl.Gui)
+TUI (tui/Kl.Tui)     Headless/CI          GUI (gui/Kl.Gui)  ←→ 托盘 / 开机启动
         \                  |                  /
          \                 |                 /
           +----------- Kl.Client -----------+
                              |
             JSON-RPC 2.0 / stdio 或本地 socket
                              |
-                      Rust Core (kl-core)
+                 Rust Core (kl-core，可独立后台运行)
               protocol / sessions / events / audit
               agent / tools / policy / sandbox
               providers / skills / hooks / MCP / plugins
@@ -38,6 +41,11 @@ TUI (tui/Kl.Tui)     Headless/CI          GUI (gui/Kl.Gui)
 - 协议：一行一个 JSON-RPC 2.0 消息；`kl.handshake` 协商版本，事件带每会话递增 `seq`。
 - 传输：stdio 子进程，或 `kl serve` 的 Windows named pipe / Unix UDS；
   远程 Core 支持 TCP / TLS（`--token`、证书指纹固定）。
+- 后台 Core：GUI 首次启动时用 `kl-core --daemon` 拉起脱离 UI 的 core；
+  endpoint 按 KL home 路径哈希命名，实际地址写入 `~/.kl/server.json`。
+  已在运行的实例会被复用，日志在 `~/.kl/logs/core.log`。
+- 关闭窗口只隐藏 UI；core 继续运行。托盘菜单“退出 KL 后台”发 `kl.shutdown`
+  （仅本地传输可用），先停 core 再退出 UI。
 - 会话：`session.attach` 回放 + 实时订阅；`session.lease` 保证一个写者，
   其他客户端是只读观察者；支持 resume、fork、compact、rewind。
 - 客户端按 `session_id + seq` 去重，重连从 `LastSeq` 继续。
@@ -47,7 +55,7 @@ TUI (tui/Kl.Tui)     Headless/CI          GUI (gui/Kl.Gui)
 | 路径 | 作用 |
 |---|---|
 | `crates/kl-protocol` | 协议 DTO、方法、错误、事件 schema |
-| `crates/kl-core` | 核心服务器、会话、Agent 编排、扩展接线 |
+| `crates/kl-core` | 核心服务器、后台 daemon、会话、Agent 编排、扩展接线 |
 | `crates/kl-agent` | provider 中立的回合循环、工具分发、压缩、重试 |
 | `crates/kl-provider` | OpenAI Chat / Responses、Anthropic 适配器与模型元数据 |
 | `crates/kl-tools` | 内置工具（文件、搜索、shell、git、worktree、job、subagent、memory、todo、ask_user、web_fetch） |
@@ -59,13 +67,13 @@ TUI (tui/Kl.Tui)     Headless/CI          GUI (gui/Kl.Gui)
 | `crates/kl-index` | 浅层仓库索引、测试选择提示 |
 | `crates/kl-plugin-host` | sidecar/WASM 插件宿主、完整性校验 |
 | `crates/kl-exec` | 进程启动、超时、取消、有界输出 |
-| `sdk/Kl.Client` | C# JSON-RPC / 会话客户端（TUI 和 GUI 共用） |
+| `sdk/Kl.Client` | C# JSON-RPC / 会话 / 后台 core 启动客户端（TUI 和 GUI 共用） |
 | `tui/Kl.Tui` | Terminal.Gui v2 终端客户端 |
-| `gui/Kl.Gui` | Avalonia 12.1.4 桌面客户端 |
-| `gui/Kl.Gui.Tests` | GUI ViewModel / 服务测试 |
-| `gui/Kl.Gui.HeadlessTests` | Avalonia headless 布局测试 |
+| `gui/Kl.Gui` | Avalonia 12.1.4 桌面客户端（含托盘、开机启动） |
+| `gui/Kl.Gui.Tests` | GUI ViewModel / 服务测试（322） |
+| `gui/Kl.Gui.HeadlessTests` | Avalonia headless 布局/交互测试（68） |
 | `schemas/` | 协议与插件 JSON schema |
-| `tests/fixtures/` | Rust/.NET 共享协议夹具、provider 夹具 |
+| `tests/fixtures/` | Rust/.NET 共享协议夹具、provider / TLS 夹具 |
 | `benchmarks/` | 验收任务与工作区 |
 | `scripts/` | 构建、打包、协议/i18n 校验、基准、演示/冒烟 |
 | `docs/` | 架构、安全、插件、GUI、ADR 文档 |
@@ -81,8 +89,11 @@ TUI (tui/Kl.Tui)     Headless/CI          GUI (gui/Kl.Gui)
 - MCP stdio 服务器、本地 sidecar/WASM 插件、插件完整性校验。
 - 自动 provider 重试（指数退避、可取消）、按回合/累计 token 用量。
 - 本地多客户端、远程 Core（TCP/TLS）、只读观察者。
+- 后台 core：脱离 UI 运行、单实例复用、`kl.shutdown` 本地关闭。
 - GUI：会话列表与富历史、流式回复/推理、工具卡片与 diff、批准、取消、
-  审计、skills、插件重载、设置页；远程 Core 下禁用本地 Git/worktree/import。
+  审计、skills、插件重载、设置页、右侧浏览器/终端面板；
+  关闭窗口驻留托盘，托盘点击切换显示/置顶，可选开机启动（`--tray`）。
+- 远程 Core 下禁用本地 Git/worktree/import；GUI 只显示 key 是否已配置。
 
 ## 构建、测试、运行
 
@@ -104,12 +115,14 @@ cargo test --workspace
 dotnet test kl.sln
 python scripts/check_i18n.py
 python scripts/check_protocol.py
+python scripts/check_docs.py
 ```
 
-- 输出：`D:\kl\kl\bin\gui`、`D:\kl\kl\bin\tui`；`kl-core.exe` 与 `kl-sandbox-runner.exe` 放在两个客户端旁边。
-- 本地构建默认 self-contained，包含 .NET 10 Runtime；加 `--framework-dependent` 可生成精简版（目标机需安装 .NET 10 Runtime）；加 `--single-file` 会把运行时和依赖打进 `kl.exe`，目录只剩 `kl.exe`、`kl-core.exe`、`kl-sandbox-runner.exe`。
-- Windows 的 Rust 二进制静态链接 CRT，`kl-core.exe` 和 `kl-sandbox-runner.exe` 不依赖 VC++ Redistributable。
-- GUI 启动：`D:\kl\kl\bin\run-gui.bat`（或直接 `D:\kl\kl\bin\gui\kl.exe`）。
+- 输出：`D:\kl\bin\gui`、`D:\kl\bin\tui`；`kl-core.exe` 与 `kl-sandbox-runner.exe` 放在两个客户端旁边。
+- 本地构建默认 self-contained，包含 .NET 10 Runtime；加 `--framework-dependent` 可生成精简版；加 `--single-file` 会把运行时和依赖打进 `kl.exe`。
+- Windows 的 Rust 二进制静态链接 CRT，不依赖 VC++ Redistributable。
+- GUI 启动：`D:\kl\bin\run-gui.bat`（或直接 `D:\kl\bin\gui\kl.exe`）。
+  `kl.exe --tray` 启动后直接隐藏到托盘，供开机启动使用。
 - 组件运行时可用 `KL_CORE_PATH` 指向自编译的 `kl-core`。
 
 ## 配置与数据
@@ -121,9 +134,11 @@ python scripts/check_protocol.py
 - `agents/*.toml` — 自定义 Agent 预设。
 - `skills/` — 用户 skills。
 - `mcp.toml` — MCP stdio 服务器。
-- `gui/state.json` — GUI UI 状态（工作区、布局、automations、按模型的推理强度选择等）。
+- `gui/state.json` — GUI UI 状态（工作区、布局、automations、开机启动、按模型的推理强度选择等）。
 - `sessions/` — Core 拥有的会话、消息、事件。
 - `plugins/` — GUI/Core 共享插件目录。
+- `server.json` — 本地后台 core 的 endpoint 发现文件；core 退出时删除。
+- `logs/core.log` — 后台 core 日志（由 `--daemon` 重定向）。
 
 工作区级：`AGENTS.md`、`.kl/memory/`、项目 skills 会被发现。
 权限模式：`ask`、`plan`、`acceptEdits`、`dontAsk`、`auto`、`read-only`。
@@ -134,7 +149,13 @@ GUI 状态路径可被 `KL_GUI_STATE` 覆盖；`KL_HOME` 可覆盖整个 home。
 
 - 栈：Avalonia 12.1.4 / .NET 10，编译 XAML。
 - 外壳：`gui/Kl.Gui/MainWindow.axaml` + `MainWindow.*.cs` 分部类
-  （Chrome、Layout、Sessions、Settings、Appearance 等）。
+  （Chrome、Layout、Sessions、Settings、Appearance、Composer、Notifications 等）。
+- 托盘与生命周期：`gui/Kl.Gui/App.axaml.cs`（TrayIcon、`--tray`、
+  `ShutdownMode.OnExplicitShutdown`、点击切换与置顶探测）、
+  `MainWindow.axaml.cs`（`ExitBackgroundAsync`）、
+  `MainWindow.Composer.cs`（关闭转隐藏）。
+- 开机启动：`gui/Kl.Gui/Services/StartupRegistration.cs`
+  （Windows HKCU Run、Linux `~/.config/autostart/kl.desktop`、macOS LaunchAgent）。
 - 设置页拆在 `gui/Kl.Gui/Views/*.axaml`；ViewModel 按领域拆分在
   `gui/Kl.Gui/ViewModels/MainWindowViewModel.*.cs`。
 - Core 接入：`Services/CoreSessionService.cs`、`CoreSessionPresenter.cs`、
@@ -145,31 +166,33 @@ GUI 状态路径可被 `KL_GUI_STATE` 覆盖；`KL_HOME` 可覆盖整个 home。
   2. `python scripts/i18n_extract.py` 生成 `S.<sha8>` 并改写 XAML；
   3. 在 `gui/Kl.Gui/Resources/i18n/catalog.json` 补 `en`；
   4. `python scripts/check_i18n.py` 必须通过。
-  当前目录 1033 条。
+  当前目录 1051 条。
 - 测试：`dotnet test gui/Kl.Gui.Tests`（ViewModel/服务）、
   `dotnet test gui/Kl.Gui.HeadlessTests`（真实 Avalonia headless 布局/交互）。
 
-## 当前状态（2026-11-25）
+## 当前状态（2026-11-30）
 
-- 分支：`dev`，基线 `960d760`；历史已于 2026-11-25 压缩。
-- 在 `960d760` 时工作区干净；开始改动前仍先 `git status` 确认。
-- 测试：`dotnet test kl.sln` = 260 GUI + 7 headless + 55 TUI 全绿；
-  `cargo test --workspace` 全绿。
+- 分支 `dev`，最近提交 `55128de`；仓库根为 `D:\kl`。
+- 测试：`dotnet test kl.sln` = 322 GUI + 68 headless + 55 TUI 全绿；
+  `cargo test --workspace` 全绿；`check_protocol` / `check_i18n` / `check_docs` 通过。
 - 最近完成：
-  - `turn.start` 新增 `reasoning_effort`，按模型 `reasoning_efforts` 校验，
-    只影响本回合，不写配置；SDK / `CoreSessionService` / Composer 全链路。
-  - 输入框强度滑条按当前模型的支持级别动态生成档位；选择按 `provider/model`
-    存到 `~/.kl/gui/state.json` 的 `ModelReasoningEfforts`；回落链：
-    已保存 → 模型默认 → 更低的最近档 → 第一档。
-  - 强度标签统一显示原始 id（`low`/`medium`/`max` 等），颜色按档位从强调蓝渐变到紫色。
-  - 胶囊布局：模型名自然宽度 + 48px 强度槽，整体居中；打开浮层时显示
-    「选择模型与强度」；模型列表弹层宽度按最长模型名自适应（最小 254px）。
-  - 设置页模型编辑表单补上可用强度勾选 + 默认强度。
+  - `kl-core --daemon` 后台运行：脱离 UI、按 home 隔离 socket、
+    `server.json` 发现、复用已运行实例、`~/.kl/logs/core.log`。
+  - `kl.shutdown` 仅本地传输可用，关闭时清理 `server.json` 与 UDS。
+  - GUI 托盘：关闭窗口只隐藏；点击托盘显示/置顶，再次点击隐藏；
+    托盘菜单“退出 KL 后台”先停 core 再退出 UI。
+  - 跨平台开机启动：Windows HKCU Run、Linux autostart、macOS LaunchAgent，
+    启动参数 `--tray`。
+  - 仓库从 `D:\kl\kl` 上移到 `D:\kl`；`.codex/`、`tools/` 已 gitignore。
+  - 文档：crates/sdk/scripts/plugin 各目录 README，架构与 GUI 规范同步到后台 core。
 
-## 已知缺口（来自 README）
+## 已知缺口
 
 - 真实 Provider / MCP live smoke 需要凭据或本地 MCP 服务器。
-- 打包后的 `kl serve` smoke 未完成；多窗口自动重连 UX 仍是 Phase 2。
+- release workflow 没有测试门禁（不跑 `cargo test` / `dotnet test`）；
+  Linux 包仍只有 TUI，不带 GUI。
+- 打包后的 GUI 未在真实 release runner 上启动验证；托盘只验证过 Windows，
+  三个平台的登录项都未实机验证。
 - Provider prompt caching 未完成；会话 rewind 不撤销工具副作用；
   fork 会话不带事件，rewind/regenerate 不可用。
 - MCP 服务器在 Core 启动工作区启动，不是每会话工作区。
@@ -195,5 +218,5 @@ GUI 状态路径可被 `KL_GUI_STATE` 覆盖；`KL_HOME` 可覆盖整个 home。
 - 不打印、缓存或提交 `.env`、`credentials/*.key`、auth/session 内容。
 - 改 provider 配置必须通过 Core RPC 或明确的配置编辑，并保留用户已有设置。
 - 新依赖需先确认；能用现有实现就不要加抽象。
-- 非平凡逻辑要有测试；改完跑对应测试和 `check_i18n.py` / `check_protocol.py`。
-- GUI 的体验类改动优先在真实应用里验证（`D:\kl\kl\bin\gui\kl.exe`）。
+- 非平凡逻辑要有测试；改完跑对应测试和 `check_i18n.py` / `check_protocol.py` / `check_docs.py`。
+- GUI 的体验类改动优先在真实应用里验证（`D:\kl\bin\gui\kl.exe`）。

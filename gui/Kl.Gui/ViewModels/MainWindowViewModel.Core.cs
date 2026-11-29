@@ -1441,6 +1441,9 @@ public sealed partial class MainWindowViewModel
         }
     }
 
+    public Task ShutdownCoreAsync(CancellationToken cancellationToken = default) =>
+        _core.ShutdownCoreAsync(cancellationToken);
+
     public async Task ShutdownAsync()
     {
         _turnCancellation?.Cancel();

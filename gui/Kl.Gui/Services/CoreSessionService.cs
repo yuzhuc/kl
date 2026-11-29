@@ -97,6 +97,9 @@ public interface ICoreSessionService : IAsyncDisposable
     /// <summary>Runs <c>kl.doctor</c> against a fresh Core connection.</summary>
     Task<JsonElement> DoctorAsync(CancellationToken cancellationToken);
 
+    /// <summary>Stops the shared local core, if one is reachable.</summary>
+    Task ShutdownCoreAsync(CancellationToken cancellationToken);
+
     /// <summary>Reads <c>mcp.list</c> from the shared Core connection.</summary>
     Task<JsonElement> ListMcpToolsAsync(CancellationToken cancellationToken);
 
@@ -443,6 +446,25 @@ public sealed class CoreSessionService : ICoreSessionService
             Protocol.SessionCompact,
             new { session_id = session.SessionId },
             cancellationToken);
+    }
+
+    public async Task ShutdownCoreAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            if (_session is not null)
+            {
+                await _session.ShutdownCoreAsync(cancellationToken).ConfigureAwait(false);
+                return;
+            }
+            await using var client = await KlCoreClient.ConnectAsync(_catalogOptions, cancellationToken)
+                .ConfigureAwait(false);
+            await client.ShutdownAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception)
+        {
+            // No local core reachable, or the endpoint is remote; nothing to stop.
+        }
     }
 
     public async Task<JsonElement> DoctorAsync(CancellationToken cancellationToken)
@@ -1302,6 +1324,8 @@ public sealed class UnavailableCoreSessionService : ICoreSessionService
         throw new InvalidOperationException(Loc.T("KL Core 不可用。"));
 
     public bool ResolveApproval(string approvalId, string decision) => false;
+
+    public Task ShutdownCoreAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 }

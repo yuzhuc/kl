@@ -57,6 +57,15 @@ tool, calls a provider or evaluates policy itself.
 - `kl-core --serve --listen host:port` serves the same protocol over TCP,
   optionally with TLS and a pinned certificate fingerprint, for remote
   clients (see [`../remote-core.md`](../remote-core.md)).
+- The GUI starts `kl-core --daemon` for the local transport: the core runs
+  detached from the UI process, publishes `server.json` and serves all clients
+  in that KL home. The endpoint name derives from a hash of the KL home, so
+  separate homes never collide; the daemon log lives at `~/.kl/logs/core.log`,
+  and `server.json` plus the Unix socket are removed on exit. `kl.shutdown`
+  (local transport only) stops it. Closing the GUI window hides it to the tray
+  instead of exiting; tray clicks toggle or raise the window, and login startup
+  launches `kl.exe --tray` on Windows (HKCU Run), Linux (autostart entry) and
+  macOS (LaunchAgent).
 - `server.info` exposes the endpoint and transport.
 - `session.attach` replays stored events after `after_seq` and subscribes the
   connection to live events. Clients that load history through the protocol can

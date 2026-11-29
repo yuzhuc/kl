@@ -335,3 +335,112 @@ fn turn_requires_a_lease() {
     );
     assert_eq!(turn["error"]["code"], -32009);
 }
+
+#[test]
+fn local_shutdown_replies_then_stops_the_server() {
+    let mut server = TestServer::start();
+    let mut client = server.connect();
+    client.handshake();
+
+    let response = client.request("kl.shutdown", json!({}));
+    assert_eq!(response["result"]["stopping"], true, "{response}");
+
+    let deadline = Instant::now() + Duration::from_secs(5);
+    loop {
+        if let Some(status) = server.child.try_wait().unwrap() {
+            assert!(status.success(), "core exited with {status}");
+            break;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "core did not stop after kl.shutdown"
+        );
+        thread::sleep(Duration::from_millis(50));
+    }
+    assert!(!server.home.join("server.json").exists());
+    #[cfg(unix)]
+    assert!(
+        !server
+            .home
+            .join(format!("{}.sock", server.endpoint))
+            .exists()
+    );
+}
+
+#[test]
+fn second_local_server_reuses_the_running_instance() {
+    let server = TestServer::start();
+    let mut client = server.connect();
+    client.handshake();
+
+    let second = Command::new(env!("CARGO_BIN_EXE_kl-core"))
+        .arg("--serve")
+        .arg("--home")
+        .arg(&server.home)
+        .arg("--config")
+        .arg(server.temp.path().join("kl.toml"))
+        .arg("--socket")
+        .arg(&server.endpoint)
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .expect("run second core");
+    assert!(second.success(), "second core exited with {second}");
+
+    let pong = client.request("kl.ping", json!({"nonce": "still-here"}));
+    assert_eq!(pong["result"]["pong"], true, "{pong}");
+}
+
+#[test]
+fn daemon_starts_a_detached_server_that_can_be_stopped() {
+    let temp = tempfile::tempdir().unwrap();
+    let home = temp.path().join(".kl");
+    std::fs::create_dir_all(&home).unwrap();
+    std::fs::write(temp.path().join("script.json"), r#"[{"text":"hello"}]"#).unwrap();
+    std::fs::write(
+        temp.path().join("kl.toml"),
+        r#"
+[agent]
+provider = "scripted"
+model = "scripted"
+scripted_path = "script.json"
+"#,
+    )
+    .unwrap();
+    let endpoint = format!("kl-daemon-{}", uuid::Uuid::new_v4());
+    let status = Command::new(env!("CARGO_BIN_EXE_kl-core"))
+        .arg("--daemon")
+        .arg("--home")
+        .arg(&home)
+        .arg("--config")
+        .arg(temp.path().join("kl.toml"))
+        .arg("--socket")
+        .arg(&endpoint)
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .expect("run kl-core --daemon");
+    assert!(status.success());
+
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while !home.join("server.json").exists() {
+        assert!(
+            Instant::now() < deadline,
+            "daemon did not publish server.json"
+        );
+        thread::sleep(Duration::from_millis(50));
+    }
+
+    let mut client = RpcClient::new(connect_endpoint(&home, &endpoint));
+    client.handshake();
+    assert_eq!(
+        client.request("kl.shutdown", json!({}))["result"]["stopping"],
+        true
+    );
+
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while home.join("server.json").exists() {
+        assert!(Instant::now() < deadline, "daemon kept its discovery file");
+        thread::sleep(Duration::from_millis(50));
+    }
+}

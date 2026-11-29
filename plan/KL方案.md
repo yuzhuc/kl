@@ -1,8 +1,8 @@
-# KL 方案 V14
+# KL 方案 V15
 
-> 更新日期：2026-11-25
+> 更新日期：2026-11-30
 >
-> `dev` / `main` 基线：`960d760`
+> `dev` 基线：`55128de`；仓库根目录为 `D:\kl`
 >
 > 说明：本文件是产品总方案；具体界面与交互见 `plan/UI方案.md`，GUI 技术契约见
 > `docs/gui/mvp-spec.md`，热更新见 `plan/up.md`。
@@ -48,16 +48,20 @@ SDK ─┘
 
 | 模块 | 状态 | 说明 |
 |---|---|---|
-| Rust Core | 可用 | 13 个 crate；会话、Agent、工具、策略、沙箱、审计和本地多客户端传输已实现 |
-| `Kl.Client` | 可用 | stdio、本地 server、attach/replay、LastSeq 重连、writer lease、observer |
+| Rust Core | 可用 | 13 个 crate；会话、Agent、工具、策略、沙箱、审计、本地多客户端传输和后台 daemon 已实现 |
+| `Kl.Client` | 可用 | stdio、本地 server、后台 core 启动、attach/replay、LastSeq 重连、writer lease、observer |
 | TUI | 可用 | Terminal.Gui 2 客户端；命令、审批、历史和 server 模式已接入 |
-| GUI | 可用，持续美化 | Avalonia 12.1.4；Core 协议客户端；Codex 风格三栏、会话树、聊天活动行、标尺、设置与项目页已实现 |
-| GUI 测试 | 通过 | 260 GUI + 9 Avalonia headless passed；TUI 55 passed |
+| GUI | 可用，持续美化 | Avalonia 12.1.4；Core 协议客户端；Codex 风格三栏、会话树、聊天活动行、标尺、设置与项目页、托盘和开机启动已实现 |
+| 后台运行 | 可用 | `kl-core --daemon` 脱离 UI、`server.json` 发现、单实例复用、`kl.shutdown` 本地关闭；关闭窗口驻留托盘 |
+| GUI 测试 | 通过 | 322 GUI + 68 Avalonia headless passed；TUI 55 passed |
 | 本地构建 | 可用 | 默认 self-contained（含 .NET 10 运行时），静态 MSVC CRT；GUI/TUI 发布到 `bin/` |
 | 正式发布 | 部分完成 | release 归档已包含 GUI（win-x64/win-arm64/osx-arm64）和 `kl-sandbox-runner.exe`；release 尚未接测试门禁；Linux 包暂不含 GUI；真实 Provider/MCP live smoke 仍待凭据 |
 
-最近一批 GUI 工作集中在：
+最近一批工作集中在：
 
+- 后台 core 与托盘：`--daemon` 脱离 UI、按 home 隔离 endpoint、单实例复用；
+  关闭窗口只隐藏，托盘点击切换显示/置顶，退出菜单先停 core 再退出 UI。
+- 跨平台开机启动：Windows HKCU Run、Linux autostart、macOS LaunchAgent（`--tray`）。
 - Codex 风格左侧 rail、会话侧栏和可拖拽宽度。
 - 项目、置顶、分组、搜索、拖拽排序、悬浮预览卡和 section menu。
 - 聊天页颜色、字体、气泡、composer 和 Markdown 代码块对齐。
@@ -77,6 +81,8 @@ SDK ─┘
 - 统一 Tool Pipeline：校验、Hook、Policy、审批、Sandbox、执行、结果边界和 Audit。
 - 会话持久化、resume、fork、compaction、memory 和审批规则。
 - 本地 server：attach/replay、seq 去重、断线重连、单 writer、多 observer。
+- 后台进程：`kl-core --daemon` 独立于 UI 运行，`server.json` 发现 endpoint，
+  已运行实例直接复用；`kl.shutdown` 仅本地传输可用并清理 endpoint 文件。
 - Windows AppContainer、Linux bubblewrap、macOS Seatbelt 沙箱边界。
 - MCP server 通过 SandboxManager 启动。
 - `skill.list` / `skill.get` 技能发现与正文读取。
@@ -93,12 +99,14 @@ SDK ─┘
 - composer：`/` 命令菜单、`@` 文件菜单、三档权限胶囊和推理强度滑杆。
 - 页面：聊天、项目、插件、自动化、设置。
 - 数据目录：`~/.kl/gui/state.json`、`~/.kl/plugins`、Core 管理的 `~/.kl/sessions`。
+- 托盘与生命周期：关闭窗口隐藏 UI，core 继续运行；托盘点击显示/置顶或隐藏；
+  “退出 KL 后台”停止 core 后退出 UI；可选开机启动（Windows/Linux/macOS）。
 
 ### 4.3 构建与数据
 
 ```text
-缓存：D:\kl\kl\target、项目 bin/obj
-输出：D:\kl\kl\bin\gui、D:\kl\kl\bin\tui
+缓存：D:\kl\target、项目 bin/obj
+输出：D:\kl\bin\gui、D:\kl\bin\tui
 状态：%USERPROFILE%\.kl\gui\state.json
 插件：%USERPROFILE%\.kl\plugins
 会话：%USERPROFILE%\.kl\sessions（Core 管理）
@@ -125,7 +133,8 @@ SDK ─┘
 3. UI 方案第 8 节列出的交互缺口（技能启停、图片拖入、设置跨页搜索等）。
 
 已完成：并发工具卡片按 `CallId` 配对、断线自动重连与 LastSeq 恢复、
-Provider/模型/凭证编辑经 Core 协议、对话中切换模型与推理强度。
+Provider/模型/凭证编辑经 Core 协议、对话中切换模型与推理强度、
+后台 core 与托盘驻留、跨平台开机启动。
 
 ### P2：后续能力
 
@@ -153,9 +162,13 @@ python scripts/build.py
 GUI 单独验收：
 
 ```powershell
-dotnet test D:\kl\kl\gui\Kl.Gui.Tests\Kl.Gui.Tests.csproj -c Release --nologo
-D:\kl\kl\bin\gui\kl.exe
+dotnet test D:\kl\gui\Kl.Gui.Tests\Kl.Gui.Tests.csproj -c Release --nologo
+dotnet test D:\kl\gui\Kl.Gui.HeadlessTests\Kl.Gui.HeadlessTests.csproj -c Release --nologo
+D:\kl\bin\gui\kl.exe
 ```
+
+托盘验收：关闭窗口后 core 仍存活、托盘可再次唤出；托盘“退出 KL 后台”后
+`~/.kl/server.json` 被删除、core 与 UI 都退出。
 
 ---
 

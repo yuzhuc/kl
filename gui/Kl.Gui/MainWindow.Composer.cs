@@ -687,19 +687,25 @@ public partial class MainWindow : Window
 
     private void OnWindowClosing(object? sender, WindowClosingEventArgs eventArgs)
     {
-        var action = _viewModel.CloseWindowAction;
-        var confirm = action == "always"
-            || (action == "shortcut" && _closeRequestedByShortcut);
-        if (!_forceClose && confirm)
+        if (CloseToTrayEnabled && !_exiting && !IsSmoke)
         {
             eventArgs.Cancel = true;
+            var action = _viewModel.CloseWindowAction;
+            var confirm = action == "always"
+                || (action == "shortcut" && _closeRequestedByShortcut);
             _closeRequestedByShortcut = false;
-            _viewModel.OpenCloseConfirm();
+            if (confirm)
+            {
+                _viewModel.OpenCloseConfirm();
+            }
+            else
+            {
+                Hide();
+            }
             return;
         }
 
-        _automationTimer.Stop();
-        _providerRefreshTimer.Stop();
+        StopShellTimers();
         if (_viewModel.IsBusy)
         {
             _ = _viewModel.CancelAsync();

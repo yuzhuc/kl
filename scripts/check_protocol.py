@@ -26,6 +26,7 @@ SCHEMA_ROOT_OWNERS = {
     "review": "review.run",
 }
 UNSCHEMATIZED_METHODS = [
+    "kl.shutdown",
     "session.resume",
     "session.list",
     "session.fork",

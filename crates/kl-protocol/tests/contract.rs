@@ -67,6 +67,18 @@ fn ping_messages_match_shared_contract() {
 }
 
 #[test]
+fn shutdown_messages_match_shared_contract() {
+    let request = read("shutdown_request.json");
+    let message: IncomingMessage = serde_json::from_value(request).unwrap();
+    assert_eq!(message.kl_protocol, Some(1));
+    assert_eq!(message.method.as_deref(), Some(methods::SHUTDOWN));
+    assert!(message.params.is_null());
+
+    let response = read("shutdown_result.json");
+    assert_eq!(response["result"]["stopping"], true);
+}
+
+#[test]
 fn event_notification_matches_shared_contract() {
     let value = read("event_turn_started.json");
     let notification: EventNotification = serde_json::from_value(value.clone()).unwrap();

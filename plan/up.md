@@ -1,6 +1,6 @@
 # KL 热更新计划
 
-> 状态：草案，2026-11-25
+> 状态：草案，2026-11-30
 >
 > 目标：参考 Unity 的 HybridCLR + YooAsset 思路，为 KL 做按文件增量更新。
 > 说明：HybridCLR / YooAsset 依赖 Unity 的 IL2CPP 与 AssetBundle，不能直接用于
@@ -12,7 +12,8 @@
 - **运行中替换主程序 C# 代码：做不到。** Windows 会锁定正在运行的
   `kl.exe` / `kl.dll`；.NET 没有 HybridCLR 等价物。
 - **`kl-core` 可以进程级热重启。** GUI 不退出，停掉 core、替换文件、
-  重启 core，客户端自动重连并 resume。
+  重启 core，客户端自动重连并 resume。后台 core 已经把 core 生命周期
+  从 UI 分离，热重启不需要改动 GUI 的进程模型。
 - **本地化、主题、图片、字体、prompt、skills 可以运行中热加载。**
   前提是把它们从嵌入资源改成外部文件，加 `FileSystemWatcher`。
 - **插件程序集可以热重载。** 用 `AssemblyLoadContext` 卸载旧 DLL、加载新

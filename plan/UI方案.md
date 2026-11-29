@@ -1,14 +1,14 @@
 # KL UI 方案 V3
 
-> 更新日期：2026-11-25
+> 更新日期：2026-11-30
 >
-> 代码基线：`dev` `960d760`
+> 代码基线：`dev` `55128de`
 >
 > 目标客户端：Codex Desktop 风格 Avalonia GUI
 >
 > 技术范围：GUI 只通过 `Kl.Client` 渲染 Core 事件，不复制 Agent/Tool/Policy 逻辑
 >
-> 验收基线：GUI `260 passed / 0 failed`（另有 9 Avalonia headless、TUI 55）
+> 验收基线：GUI `322 passed / 0 failed`（另有 68 Avalonia headless、TUI 55）
 >
 > 主规范：[`plan/gui方案.md`](gui方案.md)。本文保留为 V3 设计记录；全量产品、视觉、交互与验收规范以主规范为准。
 
@@ -283,13 +283,15 @@ CoreState = Connecting | ReadyWriter | ReadyObserver | TurnRunning |
 | Codex 设置页全量对齐（UI-only 新栏目） | 已完成 |
 | 设置页交互与动效（分页/分段/详情浮层/淡入） | 已完成 |
 | 设置页使用习惯优化（记忆栏目/快捷搜索/导航定位） | 已完成 |
-| GUI 测试 | `260 passed / 0 failed`（另有 headless 9、TUI 55） |
+| 后台 core 与托盘驻留 | 已完成：`--daemon` 脱离 UI、单实例复用、关闭窗口只隐藏、托盘点击显示/置顶/隐藏、退出菜单停止 core |
+| 跨平台开机启动 | 已实现：Windows HKCU Run、Linux autostart、macOS LaunchAgent（`--tray`）；各平台登录项均未实机验证 |
+| GUI 测试 | `322 passed / 0 failed`（另有 headless 68、TUI 55） |
 
 ---
 
 ## 8. 当前缺口
 
-> 2026-11-25 按 `960d760` 复核。
+> 2026-11-30 按 `55128de` 复核。
 
 1. 大历史 transcript 尚未虚拟化；标尺依赖已实现的容器，需先改标尺算法再虚拟化。
 2. `@` 菜单只有文件，没有 Skills / Plugins 分组；`/` 命令不支持带参数；
@@ -334,9 +336,11 @@ CoreState = Connecting | ReadyWriter | ReadyObserver | TurnRunning |
 ### 命令验收
 
 ```powershell
-dotnet test D:\kl\kl\gui\Kl.Gui.Tests\Kl.Gui.Tests.csproj -c Release --nologo
+dotnet test D:\kl\gui\Kl.Gui.Tests\Kl.Gui.Tests.csproj -c Release --nologo
 # 离线环境使用：
-dotnet test D:\kl\kl\kl.sln -c Release --nologo -p:NuGetAudit=false
-python D:\kl\kl\scripts\build.py --skip-checks
-D:\kl\kl\bin\gui\kl.exe
+dotnet test D:\kl\kl.sln -c Release --nologo -p:NuGetAudit=false
+python D:\kl\scripts\build.py --skip-checks
+D:\kl\bin\gui\kl.exe
+# 托盘验收：关闭窗口后 core 仍存活，托盘可再次唤出；
+# 托盘“退出 KL 后台”后 core 与 UI 都退出，server.json 被删除。
 ```

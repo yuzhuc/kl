@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Net.Sockets;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Threading.Channels;
@@ -209,6 +210,25 @@ public sealed class KlCoreClient : IAsyncDisposable
             }
         }
 
+        if (options.BackgroundCore)
+        {
+            try
+            {
+                if (await TryStartBackgroundCoreAsync(options, cancellationToken)
+                        .ConfigureAwait(false) is { } background)
+                {
+                    return (background, true);
+                }
+            }
+            catch (Exception error) when (error is IOException
+                or System.ComponentModel.Win32Exception
+                or InvalidOperationException
+                or TimeoutException)
+            {
+                // Fall through to the stdio child when the daemon cannot start.
+            }
+        }
+
         var client = Start(options);
         try
         {
@@ -221,6 +241,88 @@ public sealed class KlCoreClient : IAsyncDisposable
             throw;
         }
     }
+
+    private static async Task<KlCoreClient?> TryStartBackgroundCoreAsync(
+        KlClientOptions options,
+        CancellationToken cancellationToken)
+    {
+        var corePath = CoreLocator.Find(options.CorePath);
+        var startInfo = new ProcessStartInfo(corePath)
+        {
+            UseShellExecute = false,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            CreateNoWindow = true
+        };
+        startInfo.ArgumentList.Add("--daemon");
+        startInfo.ArgumentList.Add("--socket");
+        startInfo.ArgumentList.Add(BackgroundSocketName(options.HomePath));
+        if (!string.IsNullOrWhiteSpace(options.ConfigPath))
+        {
+            startInfo.ArgumentList.Add("--config");
+            startInfo.ArgumentList.Add(Path.GetFullPath(options.ConfigPath));
+        }
+        if (!string.IsNullOrWhiteSpace(options.HomePath))
+        {
+            startInfo.ArgumentList.Add("--home");
+            startInfo.ArgumentList.Add(Path.GetFullPath(options.HomePath));
+        }
+        if (!string.IsNullOrWhiteSpace(options.ConfigPath))
+        {
+            startInfo.Environment["KL_CONFIG"] = Path.GetFullPath(options.ConfigPath);
+        }
+        if (!string.IsNullOrWhiteSpace(options.HomePath))
+        {
+            startInfo.Environment["KL_HOME"] = Path.GetFullPath(options.HomePath);
+        }
+
+        using var process = Process.Start(startInfo)
+            ?? throw new InvalidOperationException($"failed to start {corePath}");
+        _ = process.StandardOutput.ReadToEndAsync(cancellationToken);
+        _ = process.StandardError.ReadToEndAsync(cancellationToken);
+        await process.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
+        // A concurrent start can lose the endpoint race even though another
+        // client is already bringing the core up, so always re-check discovery.
+        var deadline = DateTime.UtcNow.AddSeconds(process.ExitCode == 0 ? 10 : 2);
+        while (DateTime.UtcNow < deadline)
+        {
+            if (ResolveEndpoint(options) is not null)
+            {
+                return await ConnectAsync(options, cancellationToken).ConfigureAwait(false);
+            }
+            await Task.Delay(100, cancellationToken).ConfigureAwait(false);
+        }
+        return null;
+    }
+
+    /// <summary>Per-home pipe/socket name so isolated KL homes never share a core.</summary>
+    private static string BackgroundSocketName(string? homePath)
+    {
+        var home = homePath;
+        if (string.IsNullOrWhiteSpace(home))
+        {
+            home = Environment.GetEnvironmentVariable("KL_HOME");
+        }
+        if (string.IsNullOrWhiteSpace(home))
+        {
+            home = Path.Combine(
+                Environment.GetEnvironmentVariable("USERPROFILE")
+                    ?? Environment.GetEnvironmentVariable("HOME")
+                    ?? Directory.GetCurrentDirectory(),
+                ".kl");
+        }
+        var full = Path.GetFullPath(home);
+        if (OperatingSystem.IsWindows())
+        {
+            full = full.ToUpperInvariant();
+        }
+        var hash = SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(full));
+        return "kl-core-" + Convert.ToHexString(hash)[..8].ToLowerInvariant();
+    }
+
+    /// <summary>Asks the local core to shut down and remove its discovery file.</summary>
+    public Task<JsonElement> ShutdownAsync(CancellationToken cancellationToken = default) =>
+        RequestAsync(Protocol.Shutdown, null, cancellationToken);
 
     private static string? ResolveExplicitEndpoint(KlClientOptions options)
     {

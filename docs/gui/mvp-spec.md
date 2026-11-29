@@ -2,13 +2,13 @@
 
 > Status: implemented Core client and Codex-style desktop shell
 >
-> Baseline: `dev` (history squashed 2026-11-25)
+> Baseline: `dev` `55128de` (history squashed 2026-11-25)
 >
 > Stack: Avalonia 12.1.4, .NET 10
 >
 > Shared client: `sdk/Kl.Client`
 >
-> Verification: GUI projects `389 passed / 0 failed` (322 view-model/service + 67 headless); TUI `55 passed`
+> Verification: GUI projects `390 passed / 0 failed` (322 view-model/service + 68 headless); TUI `55 passed`
 >
 > Product/design authority: [`plan/gui方案.md`](../../plan/gui方案.md); this file remains the GUI implementation and Core-contract reference.
 
@@ -34,6 +34,14 @@ policy, sandboxing, approvals, audit and persistence stay inside `kl-core`.
 selects stdio or a discovered local server. The SDK provides attach/replay,
 `session_id + seq` de-duplication, reconnect from LastSeq, writer lease and
 read-only observer sessions.
+
+The local core normally runs as a detached `kl-core --daemon` process. The GUI
+publishes the per-home endpoint through `~/.kl/server.json`, reuses a live daemon
+and starts one when needed. Closing the window hides the GUI to the tray; the
+tray icon toggles visibility (raising the window when it is covered) and its
+quit action sends `kl.shutdown` before exiting the UI. `--tray` starts hidden
+for login startup, which writes HKCU Run on Windows, an autostart entry on Linux
+or a LaunchAgent on macOS.
 
 When the transport drops, the GUI retries by itself: four attempts with
 backoff. On the local-server transport it re-attaches and replays events after
@@ -235,6 +243,7 @@ so overlapping tools keep independent cards, output and status.
 | G22 Localization | Done: complete zh-Hans / English catalog, live switching from Appearance, system-language default, migrated state values (approval mode, automation status, timestamps) and an i18n checker |
 | G23 Composer reasoning effort | Done: per-turn `reasoning_effort` through `turn.start`, tiers generated from the model's `reasoning_efforts` (with fallback), per-model saved choice in GUI state, raw-id labels, strength-coloured text, a fixed effort slot in a centred chip and a self-sizing model list |
 | G24 Right-hand browser/terminal panel | Done: browser tabs over WebView2 with an isolated profile, terminal tabs over ConPTY, tab strip and collapse controls, right/bottom docking with drag-to-resize |
+| G25 Background core, tray and login startup | Done: detached `kl-core --daemon` with per-home discovery and reuse, close-to-tray, tray toggle/raise, tray quit stopping Core, Windows/Linux/macOS login entries launching `--tray`; tray verified on Windows, login entries not yet verified on real hosts |
 
 ## 11. Verification
 

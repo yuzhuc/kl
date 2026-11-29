@@ -26,6 +26,7 @@ pub mod methods {
     pub const PING: &str = "kl.ping";
     pub const DOCTOR: &str = "kl.doctor";
     pub const SERVER_INFO: &str = "server.info";
+    pub const SHUTDOWN: &str = "kl.shutdown";
     pub const SESSION_CREATE: &str = "session.create";
     pub const SESSION_RESUME: &str = "session.resume";
     pub const SESSION_HISTORY: &str = "session.history";

@@ -19,8 +19,11 @@ plugins/      plugin examples
 Cargo caches stay in `target/`; .NET intermediates stay in project `bin/` and
 `obj/` directories. `python scripts/build.py` stages final GUI/TUI files in the
 `bin/` directory under the repository root, while benchmark workspaces are disposable.
-Per-crate documentation lives in [`../crates/README.md`](../crates/README.md);
-script documentation lives in [`../scripts/README.md`](../scripts/README.md).
+Local-only directories such as `.codex/` and `tools/` (cross-compile helpers) sit
+in the same root and are gitignored.
+Per-crate documentation lives in [`../crates/README.md`](../crates/README.md),
+SDK documentation in [`../sdk/README.md`](../sdk/README.md), and script
+documentation in [`../scripts/README.md`](../scripts/README.md).
 
 ## Rust crates
 
@@ -51,6 +54,11 @@ script documentation lives in [`../scripts/README.md`](../scripts/README.md).
 | `gui/Kl.Gui.HeadlessTests` | Avalonia headless layout, click and interaction tests for the shell, panels and settings |
 | `gui/Kl.Gui/Views/` | Settings and browser UserControls split out of `MainWindow.axaml` |
 | `sdk/Kl.Client` | JSON-RPC connection, session client, DTOs and endpoint discovery |
+
+The GUI can start the local core as a detached `kl-core --daemon` process; the
+SDK resolves the per-home endpoint from `~/.kl/server.json`, so a second window
+reuses the running core instead of spawning another one. Window close hides the
+GUI (the core keeps running) and the tray quit action calls `kl.shutdown`.
 
 The TUI and the GUI both use `Kl.Client` and do not own an agent loop.
 `KlSessionClient` supports stdio, local-server connect, attach/replay, sequence

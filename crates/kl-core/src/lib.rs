@@ -82,7 +82,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 mod server;
 
-pub use server::{run_server, run_tcp_server};
+pub use server::{run_server, run_tcp_server, stop_local_server};
 
 pub const FEATURES: &[&str] = &[
     "events",

@@ -10,6 +10,7 @@ entry point is [`../README.md`](../README.md).
 | [`architecture/overview.md`](architecture/overview.md) | Process model, transports, protocol, sessions and boundaries |
 | [`project-structure.md`](project-structure.md) | Repository layout and crate/project responsibilities |
 | [`../crates/README.md`](../crates/README.md) | Crate index with per-crate responsibilities |
+| [`../sdk/README.md`](../sdk/README.md) | Shared C# client: transports, sessions and presenter contract |
 | [`remote-core.md`](remote-core.md) | Remote Core over TCP/TLS: endpoints, tokens, pinning and client config |
 | [`security/policy.md`](security/policy.md) | Policy, approvals, memory, network and sandbox security |
 | [`plugin-api/README.md`](plugin-api/README.md) | Manifest, sidecar, WASM and integrity contract |
@@ -37,8 +38,11 @@ The GUI is a Core-backed Avalonia desktop client with a Codex-style rail,
 resizable session/project sidebar, activity rows, Shell panels, Markdown code
 blocks, conversation ruler, a model chip with per-turn model/reasoning-effort
 selection, full settings/project pages, a right-hand browser/terminal panel and
-shared `~/.kl` data. The GUI test projects are green at 389 tests (322
-view-model/service, 67 Avalonia headless) and the TUI project at 55.
+shared `~/.kl` data. The local core runs detached as `kl-core --daemon`; closing
+the window hides the GUI to the tray, tray clicks toggle or raise it, and the
+tray quit action stops the core through `kl.shutdown`. Login startup is
+available on Windows, Linux and macOS. The GUI test projects are green at 390
+tests (322 view-model/service, 68 Avalonia headless) and the TUI project at 55.
 
 Real Provider/MCP live smoke remains open (it needs credentials or a running
 local MCP server).
@@ -47,6 +51,7 @@ local MCP server).
 
 - `python scripts/check_docs.py` — verifies the documentation claims asserted in
   [`../scripts/check_docs.py`](../scripts/check_docs.py).
+- `python scripts/check_i18n.py` — checks the zh/en catalog against the XAML.
 - `python scripts/benchmark.py --verify-only` — checks that each fixture's
   solution passes and its initial state fails.
 

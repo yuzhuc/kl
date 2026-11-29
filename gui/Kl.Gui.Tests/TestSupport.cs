@@ -557,6 +557,8 @@ internal sealed class FakeCoreSessionService : ICoreSessionService
         return ApprovalResolver?.Invoke(approvalId, decision) ?? true;
     }
 
+    public Task ShutdownCoreAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+
     public ValueTask DisposeAsync()
     {
         Disposed = true;

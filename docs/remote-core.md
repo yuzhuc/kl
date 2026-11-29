@@ -120,6 +120,8 @@ await using var client = await KlCoreClient.ConnectOrStartAsync(options);
   timeout; use TLS for untrusted networks.
 - One core per home directory: two servers sharing a home would race on the
   session store.
+- `kl.shutdown` is accepted only on the local named pipe / UDS; TCP and TLS
+  clients cannot stop a remote core.
 - The saved GUI endpoint applies after a restart; 重连 re-runs the saved
   connection. Environment variables still win for one-off sessions.
 - The remote endpoint is not advertised to other machines; clients need the

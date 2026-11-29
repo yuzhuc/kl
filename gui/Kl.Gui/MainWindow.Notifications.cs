@@ -349,7 +349,7 @@ public partial class MainWindow : Window
         }
     }
 
-    private void OnExitClicked(object? sender, RoutedEventArgs eventArgs) => Close();
+    private void OnExitClicked(object? sender, RoutedEventArgs eventArgs) => _ = ExitBackgroundAsync();
 
     private async void OnRegenerateMessageClicked(object? sender, RoutedEventArgs eventArgs)
     {

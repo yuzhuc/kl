@@ -51,6 +51,36 @@ public sealed class MainWindowHeadlessTests
     });
 
     [Fact]
+    public void ClosingTheWindowHidesItWhenTrayModeIsOn() => _avalonia.Run(() =>
+    {
+        using var temp = new TempDirectory();
+        var store = temp.CreateStore();
+        TestData.Seed(store, temp.Path);
+        var vm = TestData.CreateViewModel(temp, store, new FakeCoreSessionService());
+        var window = new MainWindow(vm);
+        var closed = false;
+        window.Closed += (_, _) => closed = true;
+
+        MainWindow.CloseToTrayEnabled = true;
+        try
+        {
+            window.Show();
+            Dispatcher.UIThread.RunJobs();
+            window.Close();
+            Dispatcher.UIThread.RunJobs();
+
+            Assert.False(closed);
+            Assert.False(window.IsVisible);
+        }
+        finally
+        {
+            MainWindow.CloseToTrayEnabled = false;
+            window.Close();
+            Dispatcher.UIThread.RunJobs();
+        }
+    });
+
+    [Fact]
     public void SettingsSearchHidesNonMatchingCards() => _avalonia.Run(() =>
     {
         using var temp = new TempDirectory();

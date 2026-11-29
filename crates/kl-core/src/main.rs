@@ -1,13 +1,16 @@
 use kl_core::{Emitter, run_server, run_tcp_server, run_with_io_args};
 use kl_protocol::CORE_VERSION;
+use std::fs::OpenOptions;
 use std::io::{self, BufReader};
-use std::path::PathBuf;
-use std::process::ExitCode;
+use std::path::{Path, PathBuf};
+use std::process::{Command, ExitCode, Stdio};
 
 fn main() -> ExitCode {
     let mut config = None;
     let mut home = None;
     let mut serve = false;
+    let mut daemon = false;
+    let mut shutdown = false;
     let mut socket = None;
     let mut listen = None;
     let mut token = None;
@@ -35,6 +38,8 @@ fn main() -> ExitCode {
                 }
             },
             "--serve" => serve = true,
+            "--daemon" => daemon = true,
+            "--shutdown" => shutdown = true,
             "--listen" => match args.next() {
                 Some(address) if !address.trim().is_empty() => listen = Some(address),
                 Some(_) => {
@@ -106,6 +111,32 @@ fn main() -> ExitCode {
         }
     };
 
+    if shutdown {
+        return match kl_core::stop_local_server(home, socket) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(error) => {
+                eprintln!("kl-core: failed to stop the background core: {error}");
+                ExitCode::FAILURE
+            }
+        };
+    }
+
+    if daemon {
+        if listen.is_some() {
+            eprintln!(
+                "kl-core: --daemon serves the local transport only; use --serve --listen for TCP"
+            );
+            return ExitCode::from(2);
+        }
+        return match spawn_daemon(config, home, socket) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(error) => {
+                eprintln!("kl-core: failed to start background core: {error}");
+                ExitCode::FAILURE
+            }
+        };
+    }
+
     if tls.is_some() && listen.is_none() {
         eprintln!("kl-core: --tls-cert/--tls-key require --listen");
         return ExitCode::from(2);
@@ -168,4 +199,60 @@ fn is_loopback_address(address: &str) -> bool {
             .parse::<std::net::IpAddr>()
             .map(|ip| ip.is_loopback())
             .unwrap_or(false)
+}
+
+/// Starts a detached `kl-core --serve` child and returns immediately.
+fn spawn_daemon(
+    config: Option<PathBuf>,
+    home: Option<PathBuf>,
+    socket: Option<String>,
+) -> io::Result<()> {
+    let executable = std::env::current_exe()?;
+    let mut command = Command::new(executable);
+    command.arg("--serve");
+    if let Some(config) = &config {
+        command.arg("--config").arg(config);
+    }
+    if let Some(home) = &home {
+        command.arg("--home").arg(home);
+    }
+    if let Some(socket) = &socket {
+        command.arg("--socket").arg(socket);
+    }
+    command
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(daemon_log(home.as_deref()));
+
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        command.process_group(0);
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        command.creation_flags(CREATE_NO_WINDOW);
+    }
+
+    let child = command.spawn()?;
+    println!("kl-core started in the background (pid {})", child.id());
+    Ok(())
+}
+
+fn daemon_log(home: Option<&Path>) -> Stdio {
+    let home = home.map(Path::to_path_buf).unwrap_or_else(kl_core::kl_home);
+    let directory = home.join("logs");
+    if std::fs::create_dir_all(&directory).is_err() {
+        return Stdio::null();
+    }
+    match OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(directory.join("core.log"))
+    {
+        Ok(file) => Stdio::from(file),
+        Err(_) => Stdio::null(),
+    }
 }

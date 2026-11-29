@@ -7,6 +7,10 @@
     "zh": "悬停交互元素时切换为指针光标",
     "en": "Show a pointer cursor over interactive elements"
   },
+  "S.0043cddc": {
+    "zh": "打开 KL",
+    "en": "Open KL"
+  },
   "S.005a7747": {
     "zh": "扫描 Codex 和 Claude 的说明文件与技能，合并到 KL 的 AGENTS.md 和 skills 目录。",
     "en": "Scan Codex and Claude instruction files and skills, then merge them into KL's AGENTS.md and skills directory."
@@ -3006,6 +3010,10 @@
   "S.b70d059b": {
     "zh": "还没有审计记录。",
     "en": "No audit records yet."
+  },
+  "S.b70e88f2": {
+    "zh": "退出 KL 后台",
+    "en": "Quit KL background"
   },
   "S.b71d0d10": {
     "zh": "供应商凭据",

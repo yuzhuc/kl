@@ -23,6 +23,13 @@ public sealed class KlClientOptions
     /// endpoints. Falls back to the <c>KL_CORE_TLS_FINGERPRINT</c> variable.
     /// </summary>
     public string? TlsFingerprint { get; init; }
+
+    /// <summary>
+    /// When no core is discoverable, start a detached background core instead
+    /// of a stdio child. Defaults to false so embedded/test clients keep the
+    /// stdio lifecycle.
+    /// </summary>
+    public bool BackgroundCore { get; init; }
 }
 
 public sealed class KlSessionOptions

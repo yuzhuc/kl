@@ -173,3 +173,28 @@ fn exposing_tcp_beyond_loopback_requires_a_token() {
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(stderr.contains("--token is required"), "{stderr}");
 }
+
+#[test]
+fn shutdown_is_rejected_on_the_remote_transport() {
+    let server = TcpServer::start(None);
+    let mut client = server.connect();
+    assert!(
+        client
+            .request("kl.handshake", handshake(None))
+            .get("error")
+            .is_none()
+    );
+
+    let rejected = client.request("kl.shutdown", json!({}));
+    assert_eq!(rejected["error"]["code"], -32600, "{rejected}");
+    assert!(
+        rejected["error"]["message"]
+            .as_str()
+            .unwrap_or_default()
+            .contains("local"),
+        "{rejected}"
+    );
+
+    let pong = client.request("kl.ping", json!({"nonce": "still-here"}));
+    assert_eq!(pong["result"]["pong"], true, "{pong}");
+}

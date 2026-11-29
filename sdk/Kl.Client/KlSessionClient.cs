@@ -277,6 +277,10 @@ public sealed class KlSessionClient : IAsyncDisposable
     public Task<JsonElement> ListSessionsAsync(CancellationToken cancellationToken = default) =>
         Client.ListSessionsAsync(cancellationToken);
 
+    /// <summary>Stops the shared local core; other clients reconnect on demand.</summary>
+    public Task<JsonElement> ShutdownCoreAsync(CancellationToken cancellationToken = default) =>
+        Client.RequestAsync(Protocol.Shutdown, null, cancellationToken);
+
     public async Task<string> ForkAsync(
         CancellationToken cancellationToken = default)
     {

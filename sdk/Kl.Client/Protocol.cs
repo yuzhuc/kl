@@ -15,6 +15,7 @@ public static class Protocol
     public const string Ping = "kl.ping";
     public const string Doctor = "kl.doctor";
     public const string ServerInfo = "server.info";
+    public const string Shutdown = "kl.shutdown";
     public const string SessionCreate = "session.create";
     public const string SessionResume = "session.resume";
     public const string SessionHistory = "session.history";
