@@ -125,6 +125,7 @@ pub struct ApprovalRequest {
     pub resource: String,
     pub args: Value,
     pub reason: String,
+    pub remember: bool,
 }
 
 pub trait EventSink: Send + Sync {
@@ -939,8 +940,9 @@ impl Agent {
                 resource: request.resource.clone(),
                 args: args.clone(),
                 reason,
+                remember: !tool.always_ask(),
             });
-            approved = Some(decision == ApprovalDecision::Allow);
+            approved = Some(decision != ApprovalDecision::Deny);
             if decision == ApprovalDecision::Deny {
                 let message = "approval denied by user".to_owned();
                 audit.approved = Some(false);

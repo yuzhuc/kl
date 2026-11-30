@@ -587,6 +587,9 @@ pub fn host_allowed(allowed: &[String], host: &str) -> bool {
 }
 
 fn is_git_read_only(subcommand: &str, args: &[&str]) -> bool {
+    if args.iter().any(|arg| !is_safe_git_read_arg(arg)) {
+        return false;
+    }
     if args.iter().any(|arg| {
         *arg == "--output"
             || arg.starts_with("--output=")
@@ -617,6 +620,29 @@ fn is_git_read_only(subcommand: &str, args: &[&str]) -> bool {
         "stash" => args.first().is_some_and(|arg| *arg == "list"),
         _ => false,
     }
+}
+
+fn is_safe_git_read_arg(arg: &str) -> bool {
+    let option = arg.split('=').next().unwrap_or(arg);
+    if option == "-C"
+        || option.starts_with("--git-dir")
+        || option.starts_with("--work-tree")
+        || option.starts_with("--namespace")
+        || option.starts_with("--super-prefix")
+        || option.starts_with("--no-index")
+    {
+        return false;
+    }
+    let bytes = arg.as_bytes();
+    let drive_absolute = bytes.len() >= 3
+        && bytes[0].is_ascii_alphabetic()
+        && bytes[1] == b':'
+        && matches!(bytes[2], b'/' | b'\\');
+    !drive_absolute
+        && !Path::new(arg).is_absolute()
+        && !arg.starts_with('/')
+        && !arg.starts_with('\\')
+        && !arg.split(['/', '\\']).any(|part| part == "..")
 }
 
 #[cfg(test)]

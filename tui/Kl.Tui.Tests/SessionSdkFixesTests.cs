@@ -121,6 +121,23 @@ public sealed class SessionSdkFixesTests
     }
 
     [Fact]
+    public async Task CancelledRequestDoesNotStayPending()
+    {
+        await using var server = new FakeCoreServer();
+        server.IgnoreMethod("test.hang");
+        using var timeout = new CancellationTokenSource(TestTimeout);
+        await using var client = await KlCoreClient.ConnectAsync(
+            new KlClientOptions { Endpoint = server.Endpoint },
+            timeout.Token);
+        using var cancel = new CancellationTokenSource(TimeSpan.FromMilliseconds(50));
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            () => client.RequestAsync("test.hang", null, cancel.Token));
+
+        Assert.Equal(0, client.PendingRequestCount);
+    }
+
+    [Fact]
     public async Task PresenterReceivesSequenceAndCorrelationIds()
     {
         var presenter = new RecordingPresenter();

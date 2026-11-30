@@ -3051,3 +3051,15 @@ fn turn_start_applies_a_per_turn_reasoning_effort_override() {
         .unwrap_err();
     assert_eq!(rejected.code, error_codes::INVALID_PARAMS);
 }
+
+#[test]
+fn writable_probe_does_not_overwrite_an_existing_file() {
+    let temp = tempfile::tempdir().unwrap();
+    let existing = temp.path().join(".write-probe");
+    std::fs::write(&existing, "keep").unwrap();
+
+    let check = check_writable_dir(temp.path(), "writable");
+
+    assert!(check.ok, "{}", check.detail);
+    assert_eq!(std::fs::read_to_string(existing).unwrap(), "keep");
+}

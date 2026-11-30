@@ -43,9 +43,6 @@ class Program
         }
 
         return builder
-#if DEBUG
-            .WithDeveloperTools()
-#endif
             .WithInterFont()
             .LogToTrace();
     }

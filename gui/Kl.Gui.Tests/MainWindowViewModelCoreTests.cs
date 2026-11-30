@@ -214,6 +214,30 @@ public sealed class MainWindowViewModelCoreTests
     }
 
     [Fact]
+    public void CoreDeltasAreCoalescedIntoOneUiDispatch()
+    {
+        using var temp = new TempDirectory();
+        var store = temp.CreateStore();
+        var core = new FakeCoreSessionService();
+        var dispatches = new List<Action>();
+        var vm = new MainWindowViewModel(
+            store,
+            temp.CreatePluginCatalog(),
+            core,
+            dispatches.Add,
+            temp.Path);
+        dispatches.Clear();
+
+        core.Raise(new SessionEvent(SessionEventKind.TurnStarted, TurnId: "turn-1"));
+        core.Raise(new SessionEvent(SessionEventKind.AssistantDelta, Text: "a", TurnId: "turn-1"));
+        core.Raise(new SessionEvent(SessionEventKind.AssistantDelta, Text: "b", TurnId: "turn-1"));
+
+        var dispatch = Assert.Single(dispatches);
+        dispatch();
+        Assert.Equal("ab", Assert.Single(vm.Messages, item => item.IsAssistant).Text);
+    }
+
+    [Fact]
     public async Task CoreEventsMapToTranscriptItemsAndUsage()
     {
         using var temp = new TempDirectory();

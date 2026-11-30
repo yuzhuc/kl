@@ -107,10 +107,15 @@ the C runtime statically, so they do not need the Visual C++ Redistributable.
 For component-level development:
 
 ```powershell
-cargo build --release -p kl-core
-dotnet build tui/Kl.Tui/Kl.Tui.csproj
-dotnet build gui/Kl.Gui/Kl.Gui.csproj
+cargo check --workspace
+cargo test --workspace --lib
+dotnet build kl.sln
+dotnet test kl.sln --no-build --no-restore -m:4
 ```
+
+The `-m:4` test command runs the independent GUI, TUI and headless test
+projects in parallel. Use the project-specific `dotnet test ... --filter`
+commands when iterating on one area.
 
 Common TUI commands:
 
@@ -203,13 +208,15 @@ and `read-only`; unknown model prices are never invented.
 
 ## Sandbox and security
 
-- `strict` mode requires a real OS backend and fails closed when unavailable.
+- `strict` is the default sandbox mode. It requires a real OS backend and fails closed when unavailable.
 - Windows uses AppContainer with filesystem, child-process and loopback network
   isolation.
 - Linux uses `bubblewrap` with read-only host mounts, writable workspace roots
   and an isolated network namespace when network access is denied.
 - macOS uses a deny-by-default Seatbelt profile through `sandbox-exec`.
 - Shell commands and MCP servers run through the same sandbox boundary.
+- The GUI's integrated local terminal is a user-owned interactive shell outside
+  Core, so it is not sandboxed, approval-gated or audited by KL.
 - High-risk actions require approval. A decision can be `allow`, `deny`, or
   `allow for this session` (`allow_session`); session rules are persisted in
   session state.

@@ -19,6 +19,7 @@ internal sealed class FakeCoreServer : IAsyncDisposable
     private readonly List<JsonElement> _attachRequests = new();
     private readonly List<string> _requestMethods = new();
     private readonly Queue<JsonElement[]> _attachReplays = new();
+    private readonly HashSet<string> _ignoredMethods = new();
     private readonly object _sync = new();
     private readonly string _endpoint;
     private int _disposeState;
@@ -88,6 +89,15 @@ internal sealed class FakeCoreServer : IAsyncDisposable
                             : null)
                     .ToList();
             }
+        }
+    }
+
+    /// <summary>Leaves matching requests unanswered for timeout tests.</summary>
+    public void IgnoreMethod(string method)
+    {
+        lock (_sync)
+        {
+            _ignoredMethods.Add(method);
         }
     }
 
@@ -244,6 +254,10 @@ internal sealed class FakeCoreServer : IAsyncDisposable
         lock (_sync)
         {
             _requestMethods.Add(method);
+            if (_ignoredMethods.Contains(method))
+            {
+                return null;
+            }
         }
 
         if (method == "session.lease")

@@ -22,9 +22,11 @@ public sealed class TerminalGuiMainWindow : Runnable
     private readonly TuiSessionPresenter _presenter;
     private readonly bool _autoApprove;
     private readonly TextView _transcript;
+    private readonly StringBuilder _transcriptText;
     private readonly TextField _composer;
     private readonly Label _footer;
     private readonly CancellationTokenSource _lifetime = new();
+    private bool _transcriptFlushScheduled;
     private bool _busy;
     private string? _queued;
     private bool _reasoningOpen;
@@ -46,6 +48,10 @@ public sealed class TerminalGuiMainWindow : Runnable
         _autoApprove = autoApprove;
         Title = "KL";
 
+        var transcriptText = BuildBanner() + (string.IsNullOrWhiteSpace(initialText)
+            ? string.Empty
+            : Environment.NewLine + initialText);
+        _transcriptText = new StringBuilder(transcriptText);
         _transcript = new TextView
         {
             X = 0,
@@ -53,9 +59,7 @@ public sealed class TerminalGuiMainWindow : Runnable
             Width = Dim.Fill(),
             Height = Dim.Fill(3),
             ReadOnly = true,
-            Text = BuildBanner() + (string.IsNullOrWhiteSpace(initialText)
-                ? string.Empty
-                : Environment.NewLine + initialText)
+            Text = transcriptText
         };
         var prompt = new Label
         {
@@ -92,7 +96,11 @@ public sealed class TerminalGuiMainWindow : Runnable
         SetFooter();
     }
 
-    public void Stop() => _lifetime.Cancel();
+    public void Stop()
+    {
+        _lifetime.Cancel();
+        FlushTranscript();
+    }
 
     public void FocusInput()
     {
@@ -170,12 +178,42 @@ public sealed class TerminalGuiMainWindow : Runnable
         {
             await foreach (var sessionEvent in _presenter.Events.ReadAllAsync(_lifetime.Token))
             {
-                _app.Invoke(() => Apply(sessionEvent));
+                var batch = new List<SessionEvent> { sessionEvent };
+                while (batch.Count < 256 && _presenter.Events.TryRead(out var next))
+                {
+                    batch.Add(next);
+                }
+                _app.Invoke(() => ApplyBatch(batch));
             }
         }
         catch (OperationCanceledException)
         {
             // Window closed.
+        }
+    }
+
+    private void ApplyBatch(IReadOnlyList<SessionEvent> events)
+    {
+        for (var index = 0; index < events.Count;)
+        {
+            var sessionEvent = events[index];
+            if (sessionEvent.Kind is SessionEventKind.AssistantDelta or SessionEventKind.ReasoningDelta)
+            {
+                var text = new StringBuilder(sessionEvent.Text);
+                var next = index + 1;
+                while (next < events.Count
+                       && events[next].Kind == sessionEvent.Kind
+                       && string.Equals(events[next].TurnId, sessionEvent.TurnId, StringComparison.Ordinal))
+                {
+                    text.Append(events[next].Text);
+                    next++;
+                }
+                Apply(sessionEvent with { Text = text.ToString() });
+                index = next;
+                continue;
+            }
+            Apply(sessionEvent);
+            index++;
         }
     }
 
@@ -599,8 +637,9 @@ public sealed class TerminalGuiMainWindow : Runnable
 
     private void ClearTranscript()
     {
-        _transcript.Text = BuildBanner();
-        _transcript.MoveEnd();
+        _transcriptText.Clear();
+        _transcriptText.Append(BuildBanner());
+        FlushTranscript();
     }
 
     private void Append(string text)
@@ -609,9 +648,24 @@ public sealed class TerminalGuiMainWindow : Runnable
         {
             return;
         }
-        _transcript.Text = string.IsNullOrEmpty(_transcript.Text)
-            ? text
-            : _transcript.Text + text;
+        _transcriptText.Append(text);
+        if (_transcriptFlushScheduled)
+        {
+            return;
+        }
+        _transcriptFlushScheduled = true;
+        // TextView accepts a full string, so cap redraw cost at roughly 60fps.
+        _app.AddTimeout(TimeSpan.FromMilliseconds(16), () =>
+        {
+            _transcriptFlushScheduled = false;
+            FlushTranscript();
+            return false;
+        });
+    }
+
+    private void FlushTranscript()
+    {
+        _transcript.Text = _transcriptText.ToString();
         _transcript.MoveEnd();
         SetNeedsDraw();
     }

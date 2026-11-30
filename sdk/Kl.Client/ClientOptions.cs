@@ -43,4 +43,5 @@ public sealed class KlSessionOptions
     public string? Agent { get; set; }
     public string? ReasoningEffort { get; set; }
     public bool Verbose { get; init; }
+    internal TimeSpan LeaseRenewalInterval { get; init; } = TimeSpan.FromMinutes(1);
 }

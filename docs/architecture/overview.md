@@ -26,7 +26,10 @@ sessions or evaluates policy for protocol clients. TUI, GUI and headless clients
 use `Kl.Client`. The GUI is a protocol client only: it starts or resumes
 `kl-core` through `KlSessionClient` (stdio when no local server is available,
 otherwise the discovered local server) and renders events; it never executes a
-tool, calls a provider or evaluates policy itself.
+tool, calls a provider or evaluates policy itself. The GUI's integrated local
+terminal is the one exception: it launches a user-owned interactive shell
+directly on the client machine and is not covered by Core sandboxing, approval
+or audit.
 
 ## Repository boundaries
 
@@ -96,8 +99,8 @@ model's advertised `reasoning_efforts` and never rewrites configuration.
 ## Sessions, replay and reconnect
 
 - Each session is a rollout file under `sessions/YYYY/MM/DD/`: a meta line,
-  event lines and an optional state line holding the projection through a
-  sequence. `session_index.jsonl` and `history.jsonl` sit at the home root.
+  event lines and checkpoint meta/state lines holding the latest projection.
+  `session_index.jsonl` and `history.jsonl` sit at the home root.
 - The state line supports exact resume; the event log is used for replay,
   audit and a best-effort projection when state is missing.
 - Legacy per-session `session.json`, `events.jsonl` and `state.json`

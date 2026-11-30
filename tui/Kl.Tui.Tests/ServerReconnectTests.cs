@@ -6,6 +6,28 @@ namespace Kl.Tui.Tests;
 public sealed class ServerReconnectTests
 {
     [Fact]
+    public async Task WriterRenewsSessionLease()
+    {
+        await using var server = new FakeCoreServer();
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        await using var session = await KlSessionClient.StartAsync(
+            new KlClientOptions { Endpoint = server.Endpoint },
+            new KlSessionOptions
+            {
+                SessionId = "session-1",
+                Workspace = Path.GetTempPath(),
+                LeaseRenewalInterval = TimeSpan.FromMilliseconds(30)
+            },
+            new RecordingPresenter(),
+            timeout.Token);
+
+        await WaitForAsync(
+            () => server.RequestMethods.Count(method => method == Protocol.SessionLease) >= 2,
+            timeout.Token);
+        Assert.True(session.IsWriter);
+    }
+
+    [Fact]
     public async Task SkipInitialReplayStartsAtAttachLastSeq()
     {
         await using var server = new FakeCoreServer();

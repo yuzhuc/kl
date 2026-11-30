@@ -203,6 +203,10 @@
     "zh": "否",
     "en": "No"
   },
+  "S.0ca3ead1": {
+    "zh": "本地终端是用户自己的交互 Shell，不由 KL Core 的沙箱、审批或审计保护。",
+    "en": "The local terminal is your own interactive shell and is outside KL Core sandboxing, approvals and audit."
+  },
   "S.0d0cbac2": {
     "zh": "重命名",
     "en": "Rename"

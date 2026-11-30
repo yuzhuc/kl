@@ -76,9 +76,9 @@ pub enum StoreError {
 pub struct SessionStore {
     root: PathBuf,
     paths: std::sync::Arc<Mutex<HashMap<String, PathBuf>>>,
+    sequences: std::sync::Arc<Mutex<HashMap<String, u64>>>,
     // Serializes every rollout write and the read half of read-modify-write.
-    // Lock order: sessions -> sequences -> lock -> paths; no store method
-    // acquires a lock outside this struct.
+    // While held, nested lock order is sequences -> paths.
     lock: std::sync::Arc<Mutex<()>>,
 }
 
@@ -107,6 +107,7 @@ impl SessionStore {
         let store = Self {
             root,
             paths: std::sync::Arc::new(Mutex::new(HashMap::new())),
+            sequences: std::sync::Arc::new(Mutex::new(HashMap::new())),
             lock: std::sync::Arc::new(Mutex::new(())),
         };
         fs::create_dir_all(store.sessions_root())?;
@@ -182,6 +183,7 @@ impl SessionStore {
             .lock()
             .unwrap()
             .insert(data.meta.id.clone(), path);
+        self.remember_seq(&data.meta.id, 0);
         self.append_index(&data.meta)?;
         Ok(data)
     }
@@ -196,6 +198,14 @@ impl SessionStore {
             .resolve_path(id)
             .ok_or_else(|| StoreError::NotFound(id.to_owned()))?;
         let content = read_rollout(&path)?;
+        let last_seq = content
+            .events
+            .iter()
+            .map(|event| event.seq)
+            .chain(content.state.as_ref().map(|state| state.through_seq))
+            .max()
+            .unwrap_or(0);
+        self.remember_seq(id, last_seq);
         let meta = content
             .meta
             .ok_or_else(|| StoreError::NotFound(id.to_owned()))?;
@@ -248,6 +258,7 @@ impl SessionStore {
             .ok_or_else(|| StoreError::NotFound(id.clone()))?;
         fs::remove_file(path)?;
         self.paths.lock().unwrap().remove(&id);
+        self.sequences.lock().unwrap().remove(&id);
         // Attachments belong to their session, so they go with it.
         let _ = fs::remove_dir_all(self.root.join("attachments").join(&id));
         Ok(())
@@ -305,13 +316,15 @@ impl SessionStore {
         let path = self
             .resolve_path(&data.meta.id)
             .unwrap_or_else(|| self.rollout_path(&data.meta));
+        let existed = path.exists();
         if let Some(parent) = path.parent() {
             fs::create_dir_all(parent)?;
         }
-        let events = if path.exists() {
-            read_rollout(&path)?.events
+        let through_seq = if existed {
+            self.remembered_seq(&data.meta.id)
+                .unwrap_or(read_rollout_last_seq(&path)?)
         } else {
-            Vec::new()
+            0
         };
         let mut meta = data.meta.clone();
         meta.message_count = data.messages.len();
@@ -320,29 +333,29 @@ impl SessionStore {
         meta.task = meta.name.clone().or(task);
         meta.prompt = prompt;
         meta.last_message = last_message;
-        let through_seq = events.iter().map(|event| event.seq).max().unwrap_or(0);
         let mut bytes = serde_json::to_vec(&serde_json::json!({
-            "type": "meta",
-            "meta": &meta,
-        }))?;
-        bytes.push(b'\n');
-        for event in &events {
-            bytes.extend(serde_json::to_vec(event)?);
-            bytes.push(b'\n');
-        }
-        bytes.extend(serde_json::to_vec(&serde_json::json!({
             "type": "state",
             "through_seq": through_seq,
             "messages": &data.messages,
             "approval_rules": &data.approval_rules,
+        }))?;
+        bytes.push(b'\n');
+        bytes.extend(serde_json::to_vec(&serde_json::json!({
+            "type": "meta",
+            "meta": &meta,
         }))?);
         bytes.push(b'\n');
-        write_atomic(&path, &bytes)?;
+        if existed {
+            append_rollout(&path, &bytes)?;
+        } else {
+            write_atomic(&path, &bytes)?;
+            self.append_index(&meta)?;
+        }
         self.paths
             .lock()
             .unwrap()
             .insert(data.meta.id.clone(), path);
-        self.append_index(&meta)?;
+        self.remember_seq(&data.meta.id, through_seq);
         Ok(())
     }
 
@@ -391,6 +404,7 @@ impl SessionStore {
         if let CoreEvent::UserMessage { text, .. } = event {
             self.append_history(session_id, text)?;
         }
+        self.remember_seq(session_id, seq);
         Ok(())
     }
 
@@ -409,15 +423,32 @@ impl SessionStore {
 
     pub fn last_seq(&self, session_id: &str) -> Result<u64, StoreError> {
         let _guard = self.write_guard();
+        if let Some(seq) = self.remembered_seq(session_id) {
+            return Ok(seq);
+        }
         match self.resolve_path(session_id) {
-            Some(path) => Ok(read_rollout(&path)?
-                .events
-                .iter()
-                .map(|event| event.seq)
-                .max()
-                .unwrap_or(0)),
+            Some(path) => {
+                let seq = read_rollout(&path)?
+                    .events
+                    .iter()
+                    .map(|event| event.seq)
+                    .max()
+                    .unwrap_or(0);
+                self.remember_seq(session_id, seq);
+                Ok(seq)
+            }
             None => Ok(0),
         }
+    }
+
+    fn remembered_seq(&self, id: &str) -> Option<u64> {
+        self.sequences.lock().unwrap().get(id).copied()
+    }
+
+    fn remember_seq(&self, id: &str, seq: u64) {
+        let mut sequences = self.sequences.lock().unwrap();
+        let current = sequences.entry(id.to_owned()).or_insert(0);
+        *current = (*current).max(seq);
     }
 
     fn rollout_path(&self, meta: &SessionMeta) -> PathBuf {
@@ -616,21 +647,74 @@ fn read_rollout(path: &Path) -> Result<RolloutContent, StoreError> {
 }
 
 fn read_rollout_meta(path: &Path) -> Option<SessionMeta> {
-    let file = fs::File::open(path).ok()?;
-    for line in BufReader::new(file).lines() {
-        let line = line.ok()?;
-        if line.trim().is_empty() {
+    let mut file = fs::File::open(path).ok()?;
+    let length = file.metadata().ok()?.len();
+    let start = length.saturating_sub(64 * 1024);
+    file.seek(SeekFrom::Start(start)).ok()?;
+    let mut tail = Vec::new();
+    file.read_to_end(&mut tail).ok()?;
+    let tail = if start == 0 {
+        tail.as_slice()
+    } else {
+        tail.iter()
+            .position(|byte| *byte == b'\n')
+            .map_or(&[][..], |index| &tail[index + 1..])
+    };
+    for line in tail.split(|byte| *byte == b'\n').rev() {
+        if line.iter().all(u8::is_ascii_whitespace) {
             continue;
         }
-        let value: Value = serde_json::from_str(&line).ok()?;
+        let Ok(value) = serde_json::from_slice::<Value>(line) else {
+            continue;
+        };
         if value.get("type").and_then(Value::as_str) == Some("meta") {
             return value
                 .get("meta")
                 .and_then(|meta| serde_json::from_value(meta.clone()).ok());
         }
-        return None;
     }
-    None
+    read_rollout(path).ok()?.meta
+}
+fn read_rollout_last_seq(path: &Path) -> Result<u64, StoreError> {
+    let file = fs::File::open(path)?;
+    let mut last_seq = 0;
+    let mut lines = BufReader::new(file).lines();
+    while let Some(line) = lines.next() {
+        let line = line?;
+        if line.trim().is_empty() {
+            continue;
+        }
+        let value: Value = match serde_json::from_str(&line) {
+            Ok(value) => value,
+            Err(error)
+                if lines
+                    .by_ref()
+                    .all(|rest| rest.is_ok_and(|line| line.trim().is_empty())) =>
+            {
+                eprintln!("ignoring torn rollout tail at {}: {error}", path.display());
+                break;
+            }
+            Err(error) => return Err(error.into()),
+        };
+        if let Some(seq) = value.get("seq").and_then(Value::as_u64) {
+            last_seq = last_seq.max(seq);
+        }
+    }
+    Ok(last_seq)
+}
+
+fn append_rollout(path: &Path, bytes: &[u8]) -> Result<(), StoreError> {
+    let mut file = OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .read(true)
+        .write(true)
+        .open(path)?;
+    heal_torn_tail(&mut file, path)?;
+    file.seek(SeekFrom::End(0))?;
+    file.write_all(bytes)?;
+    file.flush()?;
+    Ok(())
 }
 
 fn read_legacy_events(path: &Path) -> Vec<StoredEvent> {
@@ -884,7 +968,7 @@ fn heal_torn_tail(file: &mut fs::File, path: &Path) -> std::io::Result<()> {
         .iter()
         .rposition(|byte| *byte == b'\n')
         .map_or(0, |index| index + 1);
-    if serde_json::from_slice::<StoredEvent>(&bytes[cut..]).is_ok() {
+    if serde_json::from_slice::<Value>(&bytes[cut..]).is_ok() {
         file.write_all(b"\n")?;
     } else {
         file.set_len(cut as u64)?;

@@ -429,6 +429,8 @@ public sealed class KlCoreClient : IAsyncDisposable
 
     public ChannelReader<JsonElement> Notifications => _rpc.Notifications;
 
+    internal int PendingRequestCount => _rpc.PendingCount;
+
     public Task<JsonElement> CreateSessionAsync(
         string workspace,
         string? provider,

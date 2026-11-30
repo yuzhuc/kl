@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.Json;
 using Kl.Client;
 using Kl.Gui.Models;
@@ -22,6 +23,10 @@ public sealed partial class MainWindowViewModel
     private ChatItemViewModel? _activeToolItem;
     private readonly Dictionary<string, ChatItemViewModel> _toolItemsByCallId = new(StringComparer.Ordinal);
     private readonly Dictionary<string, ChatItemViewModel> _approvalItems = new(StringComparer.Ordinal);
+    private const int CoreEventCapacity = 4096;
+    private readonly object _coreEventGate = new();
+    private readonly List<SessionEvent> _pendingCoreEvents = [];
+    private bool _coreEventDispatchPending;
 
     private string _coreStatusText = Loc.T("正在连接 KL Core…");
     private string _coreBannerText = string.Empty;
@@ -204,8 +209,65 @@ public sealed partial class MainWindowViewModel
 
     public bool HasUsageText => ShowContextUsage && UsageText.Length > 0;
 
-    private void OnCoreEventReceived(SessionEvent sessionEvent) =>
-        _dispatch(() => ApplyCoreEvent(sessionEvent));
+    private void OnCoreEventReceived(SessionEvent sessionEvent)
+    {
+        lock (_coreEventGate)
+        {
+            while (_pendingCoreEvents.Count >= CoreEventCapacity)
+            {
+                Monitor.Wait(_coreEventGate);
+            }
+            _pendingCoreEvents.Add(sessionEvent);
+            if (_coreEventDispatchPending)
+            {
+                return;
+            }
+            _coreEventDispatchPending = true;
+        }
+        _dispatch(DrainCoreEvents);
+    }
+
+    private void DrainCoreEvents()
+    {
+        List<SessionEvent> events;
+        lock (_coreEventGate)
+        {
+            events = [.. _pendingCoreEvents];
+            _pendingCoreEvents.Clear();
+            _coreEventDispatchPending = false;
+            Monitor.PulseAll(_coreEventGate);
+        }
+
+        for (var index = 0; index < events.Count;)
+        {
+            var sessionEvent = events[index];
+            if (IsDelta(sessionEvent))
+            {
+                var text = new StringBuilder(sessionEvent.Text);
+                var next = index + 1;
+                while (next < events.Count
+                       && events[next].Kind == sessionEvent.Kind
+                       && string.Equals(events[next].TurnId, sessionEvent.TurnId, StringComparison.Ordinal))
+                {
+                    text.Append(events[next].Text);
+                    next++;
+                }
+                ApplyCoreEvent(sessionEvent with { Text = text.ToString() });
+                index = next;
+                continue;
+            }
+
+            ApplyCoreEvent(sessionEvent);
+            index++;
+        }
+
+        _activeAssistant?.FlushBufferedText();
+        _activeReasoning?.FlushBufferedText();
+        _activeToolItem?.FlushBufferedText();
+    }
+
+    private static bool IsDelta(SessionEvent sessionEvent) =>
+        sessionEvent.Kind is SessionEventKind.AssistantDelta or SessionEventKind.ReasoningDelta;
 
     private async Task InitializeCoreAsync()
     {

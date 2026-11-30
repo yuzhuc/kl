@@ -12,11 +12,13 @@ namespace Kl.Gui.Services;
 /// </summary>
 public sealed class CoreSessionPresenter : ISessionPresenter, ISessionApprovalDecisionPresenter
 {
-    private readonly Channel<SessionEvent> _events = Channel.CreateUnbounded<SessionEvent>(
-        new UnboundedChannelOptions
+    private const int EventCapacity = 4096;
+    private readonly Channel<SessionEvent> _events = Channel.CreateBounded<SessionEvent>(
+        new BoundedChannelOptions(EventCapacity)
         {
             SingleReader = true,
             SingleWriter = false,
+            FullMode = BoundedChannelFullMode.Wait,
             AllowSynchronousContinuations = false
         });
 
@@ -24,11 +26,8 @@ public sealed class CoreSessionPresenter : ISessionPresenter, ISessionApprovalDe
 
     public ChannelReader<SessionEvent> Events => _events.Reader;
 
-    public ValueTask OnEventAsync(SessionEvent sessionEvent, CancellationToken cancellationToken)
-    {
-        _events.Writer.TryWrite(sessionEvent);
-        return ValueTask.CompletedTask;
-    }
+    public ValueTask OnEventAsync(SessionEvent sessionEvent, CancellationToken cancellationToken) =>
+        _events.Writer.WriteAsync(sessionEvent, cancellationToken);
 
     public async ValueTask<bool> RequestApprovalAsync(
         ApprovalRequestEvent request,
@@ -45,27 +44,36 @@ public sealed class CoreSessionPresenter : ISessionPresenter, ISessionApprovalDe
         var completion = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
         _approvals[request.ApprovalId] = completion;
 
-        _events.Writer.TryWrite(new SessionEvent(
-            SessionEventKind.ApprovalRequested,
-            Name: request.Name,
-            Args: request.Args,
-            ApprovalId: request.ApprovalId,
-            Action: request.Action,
-            Resource: request.Resource,
-            Reason: request.Reason,
-            CallId: request.CallId));
-
         try
         {
+            await _events.Writer.WriteAsync(new SessionEvent(
+                SessionEventKind.ApprovalRequested,
+                Name: request.Name,
+                Args: request.Args,
+                ApprovalId: request.ApprovalId,
+                Action: request.Action,
+                Resource: request.Resource,
+                Reason: request.Reason,
+                CallId: request.CallId), cancellationToken).ConfigureAwait(false);
             return await completion.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
         }
         catch (OperationCanceledException)
         {
             // Turn cancelled or session closed while the panel was open.
-            _events.Writer.TryWrite(new SessionEvent(
-                SessionEventKind.ApprovalResolved,
-                ApprovalId: request.ApprovalId,
-                Decision: "deny"));
+            try
+            {
+                await _events.Writer.WriteAsync(new SessionEvent(
+                    SessionEventKind.ApprovalResolved,
+                    ApprovalId: request.ApprovalId,
+                    Decision: "deny"), CancellationToken.None).ConfigureAwait(false);
+            }
+            catch (ChannelClosedException)
+            {
+            }
+            return "deny";
+        }
+        catch (ChannelClosedException)
+        {
             return "deny";
         }
         finally

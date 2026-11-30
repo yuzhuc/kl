@@ -89,6 +89,21 @@ public sealed class StateAndServiceTests
     }
 
     [Fact]
+    public void StateStoreBacksUpCorruptStateBeforeReset()
+    {
+        using var temp = new TempDirectory();
+        var statePath = Path.Combine(temp.Path, "state.json");
+        File.WriteAllText(statePath, "{broken");
+        var store = new StateStore(statePath);
+
+        var state = store.Load();
+
+        Assert.Empty(state.Workspaces);
+        var backup = Assert.Single(Directory.GetFiles(temp.Path, "state.json.corrupt-*"));
+        Assert.Equal("{broken", File.ReadAllText(backup));
+    }
+
+    [Fact]
     public void ProviderCacheRoundTripsCardsAndModelsWithoutCredentials()
     {
         using var temp = new TempDirectory();

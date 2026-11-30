@@ -33,9 +33,12 @@ const DEFAULT_ENDPOINT: &str = "kl-core";
 const DEFAULT_LEASE_MS: u64 = 300_000;
 const MAX_LEASE_MS: u64 = 86_400_000;
 const TLS_HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(10);
+const PRE_AUTH_TIMEOUT: Duration = Duration::from_secs(10);
+const PRE_AUTH_POLL: Duration = Duration::from_secs(1);
 const TLS_WRITE_TIMEOUT: Duration = Duration::from_secs(30);
 const MAX_PENDING_LINES: usize = 1024;
 const MAX_TCP_CONNECTIONS: usize = 64;
+const MAX_MESSAGE_BYTES: usize = 8 * 1024 * 1024;
 
 /// Loads a certificate chain and private key, prints the leaf fingerprint and
 /// returns the server config used for `--listen --tls-cert/--tls-key`.
@@ -116,11 +119,21 @@ fn pem_blocks(text: &str, label: &str) -> Vec<Vec<u8>> {
 struct TlsState {
     stream: Mutex<Option<rustls::StreamOwned<rustls::ServerConnection, TcpStream>>>,
     closed: AtomicBool,
+    authenticated: AtomicBool,
+    pre_auth_deadline: Instant,
 }
 
 impl TlsState {
     fn stream_closed() -> io::Error {
         io::Error::new(io::ErrorKind::BrokenPipe, "TLS connection closed")
+    }
+
+    fn pre_auth_expired(&self) -> bool {
+        !self.authenticated.load(Ordering::Relaxed) && Instant::now() >= self.pre_auth_deadline
+    }
+
+    fn mark_authenticated(&self) {
+        self.authenticated.store(true, Ordering::Relaxed);
     }
 
     fn close(&self) {
@@ -152,6 +165,14 @@ impl io::Read for TlsReader {
             if self.state.closed.load(Ordering::SeqCst) {
                 self.finished = true;
                 return Ok(0);
+            }
+            if self.state.pre_auth_expired() {
+                self.finished = true;
+                self.state.close();
+                return Err(io::Error::new(
+                    io::ErrorKind::TimedOut,
+                    "client handshake timed out",
+                ));
             }
             let mut guard = self
                 .state
@@ -276,7 +297,7 @@ impl Write for TlsWriter {
 fn accept_tls(
     config: Arc<rustls::ServerConfig>,
     socket: TcpStream,
-) -> io::Result<(TlsReader, TlsWriter)> {
+) -> io::Result<(TlsReader, TlsWriter, Arc<TlsState>)> {
     socket.set_nonblocking(true)?;
     let connection = rustls::ServerConnection::new(config)
         .map_err(|error| io::Error::other(error.to_string()))?;
@@ -300,13 +321,18 @@ fn accept_tls(
     let state = Arc::new(TlsState {
         stream: Mutex::new(Some(stream)),
         closed: AtomicBool::new(false),
+        authenticated: AtomicBool::new(false),
+        pre_auth_deadline: Instant::now() + PRE_AUTH_TIMEOUT,
     });
     Ok((
         TlsReader {
             state: Arc::clone(&state),
             finished: false,
         },
-        TlsWriter { state },
+        TlsWriter {
+            state: Arc::clone(&state),
+        },
+        state,
     ))
 }
 
@@ -490,7 +516,7 @@ pub fn run_server(
             }
         };
         let (reader, writer) = stream.split();
-        spawn_connection(&state, BufReader::new(reader), writer, None);
+        spawn_connection(&state, BufReader::new(reader), writer, None, None);
     }
     Ok(())
 }
@@ -541,12 +567,13 @@ pub fn run_tcp_server(
         if let Some(config) = tls_config.clone() {
             let connection_state = state.clone();
             thread::spawn(move || match accept_tls(config, stream) {
-                Ok((reader, writer)) => {
+                Ok((reader, writer, tls_state)) => {
                     spawn_connection(
                         &connection_state,
                         BufReader::new(reader),
                         writer,
                         Some(slot),
+                        Some(ConnectionAuth::Tls(tls_state)),
                     );
                 }
                 Err(error) => {
@@ -554,6 +581,19 @@ pub fn run_tcp_server(
                     drop(slot);
                 }
             });
+            continue;
+        }
+        let auth_stream = match stream.try_clone() {
+            Ok(stream) => stream,
+            Err(error) => {
+                eprintln!("kl-core server connection failed for {peer}: {error}");
+                drop(slot);
+                continue;
+            }
+        };
+        if let Err(error) = auth_stream.set_read_timeout(Some(PRE_AUTH_POLL)) {
+            eprintln!("kl-core server timeout setup failed for {peer}: {error}");
+            drop(slot);
             continue;
         }
         let writer = match stream.try_clone() {
@@ -564,7 +604,16 @@ pub fn run_tcp_server(
                 continue;
             }
         };
-        spawn_connection(&state, BufReader::new(stream), writer, Some(slot));
+        spawn_connection(
+            &state,
+            BufReader::new(stream),
+            writer,
+            Some(slot),
+            Some(ConnectionAuth::Tcp {
+                stream: auth_stream,
+                deadline: Instant::now() + PRE_AUTH_TIMEOUT,
+            }),
+        );
     }
     Ok(())
 }
@@ -637,11 +686,38 @@ impl Drop for ConnectionSlot {
     }
 }
 
+enum ConnectionAuth {
+    Tcp {
+        stream: TcpStream,
+        deadline: Instant,
+    },
+    Tls(Arc<TlsState>),
+}
+
+impl ConnectionAuth {
+    fn deadline(&self) -> Instant {
+        match self {
+            Self::Tcp { deadline, .. } => *deadline,
+            Self::Tls(state) => state.pre_auth_deadline,
+        }
+    }
+
+    fn mark_authenticated(&self) {
+        match self {
+            Self::Tcp { stream, .. } => {
+                let _ = stream.set_read_timeout(None);
+            }
+            Self::Tls(state) => state.mark_authenticated(),
+        }
+    }
+}
+
 fn spawn_connection<R: BufRead + Send + 'static, W: Write + Send + 'static>(
     state: &ServerState,
     reader: R,
     writer: W,
     slot: Option<ConnectionSlot>,
+    auth: Option<ConnectionAuth>,
 ) {
     let (client_id, response_tx, receiver) = state.broadcaster.subscribe();
     let subscriptions = Arc::new(Mutex::new(HashSet::new()));
@@ -682,6 +758,7 @@ fn spawn_connection<R: BufRead + Send + 'static, W: Write + Send + 'static>(
                 token,
                 home,
                 local,
+                auth,
             },
         );
         broadcaster.unsubscribe(client_id);
@@ -700,6 +777,7 @@ struct ClientConnection {
     token: Option<String>,
     home: PathBuf,
     local: bool,
+    auth: Option<ConnectionAuth>,
 }
 
 fn handle_client<R: BufRead>(receiver: R, connection: ClientConnection) {
@@ -713,22 +791,41 @@ fn handle_client<R: BufRead>(receiver: R, connection: ClientConnection) {
         token,
         home,
         local,
+        auth,
     } = connection;
     let mut reader = receiver;
-    let mut line = String::new();
     let mut handshaken = false;
     let mut current_session: Option<String> = None;
 
     loop {
-        line.clear();
-        match reader.read_line(&mut line) {
-            Ok(0) => break,
-            Ok(_) => {}
+        let deadline = (!handshaken)
+            .then(|| auth.as_ref().map(ConnectionAuth::deadline))
+            .flatten();
+        let line = match read_message(&mut reader, deadline) {
+            Ok(Some(line)) => line,
+            Ok(None) => break,
+            Err(error) if error.kind() == io::ErrorKind::InvalidData => {
+                let _ = send_response(
+                    &response_tx,
+                    failure(None, error_codes::PARSE_ERROR, error.to_string()),
+                );
+                break;
+            }
             Err(error) => {
                 eprintln!("kl-core client read failed: {error}");
                 break;
             }
-        }
+        };
+        let line = match String::from_utf8(line) {
+            Ok(line) => line,
+            Err(_) => {
+                let _ = send_response(
+                    &response_tx,
+                    failure(None, error_codes::PARSE_ERROR, "invalid UTF-8 message"),
+                );
+                continue;
+            }
+        };
         if line.trim().is_empty() {
             continue;
         }
@@ -777,8 +874,8 @@ fn handle_client<R: BufRead>(receiver: R, connection: ClientConnection) {
 
         let public_method = matches!(
             method.as_str(),
-            methods::HANDSHAKE | methods::PING | methods::DOCTOR | methods::SERVER_INFO
-        );
+            methods::HANDSHAKE | methods::PING | methods::SERVER_INFO
+        ) || (local && method == methods::DOCTOR);
         let response = if !handshaken && !public_method {
             failure(
                 Some(id),
@@ -881,6 +978,9 @@ fn handle_client<R: BufRead>(receiver: R, connection: ClientConnection) {
                 }
             }
         };
+        if handshaken && let Some(auth) = auth.as_ref() {
+            auth.mark_authenticated();
+        }
         let _ = send_response(&response_tx, response);
         if method == methods::SHUTDOWN && local {
             // Give the writer task time to flush the response, then remove the
@@ -895,6 +995,54 @@ fn handle_client<R: BufRead>(receiver: R, connection: ClientConnection) {
         .lock()
         .unwrap_or_else(|error| error.into_inner())
         .release_owner(client_id);
+}
+
+fn read_message<R: BufRead>(
+    reader: &mut R,
+    deadline: Option<Instant>,
+) -> io::Result<Option<Vec<u8>>> {
+    let mut message = Vec::new();
+    loop {
+        if deadline.is_some_and(|deadline| Instant::now() >= deadline) {
+            return Err(io::Error::new(
+                io::ErrorKind::TimedOut,
+                "client handshake timed out",
+            ));
+        }
+        let available = match reader.fill_buf() {
+            Ok(available) => available,
+            Err(error)
+                if matches!(
+                    error.kind(),
+                    io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut
+                ) =>
+            {
+                if deadline.is_some() {
+                    thread::sleep(Duration::from_millis(2));
+                    continue;
+                }
+                return Err(error);
+            }
+            Err(error) => return Err(error),
+        };
+        if available.is_empty() {
+            return Ok((!message.is_empty()).then_some(message));
+        }
+        let newline = available.iter().position(|byte| *byte == b'\n');
+        let take = newline.unwrap_or(available.len());
+        if message.len() + take > MAX_MESSAGE_BYTES {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                format!("message exceeds {MAX_MESSAGE_BYTES} bytes"),
+            ));
+        }
+        message.extend_from_slice(&available[..take]);
+        let consumed = newline.map_or(available.len(), |index| index + 1);
+        reader.consume(consumed);
+        if newline.is_some() {
+            return Ok(Some(message));
+        }
+    }
 }
 
 fn cleanup_server_files(home: &Path, endpoint: &str, transport: &str) {
@@ -1255,6 +1403,8 @@ fn create_listener(
             .name(name)
             // Existing endpoints fail closed; the server must not steal a live listener.
             .create_sync()?;
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600))?;
         Ok((listener, "unix-socket".to_owned(), text))
     }
 }

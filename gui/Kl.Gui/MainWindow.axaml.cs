@@ -137,7 +137,6 @@ public partial class MainWindow : Window
         Opened += (_, _) =>
         {
             WireSettingsChevrons();
-            ApplyAppearanceResources();
             _accessibleNamesPending = true;
         };
         WatchAccessibleCollections();

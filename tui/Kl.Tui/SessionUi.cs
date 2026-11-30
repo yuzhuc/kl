@@ -98,9 +98,16 @@ public sealed class PlainTextSessionPresenter : ISessionPresenter
 
 public sealed class TuiSessionPresenter : ISessionPresenter, ISessionApprovalDecisionPresenter
 {
+    private const int EventCapacity = 4096;
     private readonly Channel<SessionEvent> _events =
-        Channel.CreateUnbounded<SessionEvent>(
-            new UnboundedChannelOptions { SingleReader = true });
+        Channel.CreateBounded<SessionEvent>(
+            new BoundedChannelOptions(EventCapacity)
+            {
+                SingleReader = true,
+                SingleWriter = false,
+                FullMode = BoundedChannelFullMode.Wait,
+                AllowSynchronousContinuations = false
+            });
     private readonly ConcurrentDictionary<string, TaskCompletionSource<string>> _approvals = new();
     private readonly bool _autoApprove;
 
@@ -111,14 +118,11 @@ public sealed class TuiSessionPresenter : ISessionPresenter, ISessionApprovalDec
 
     public ChannelReader<SessionEvent> Events => _events.Reader;
 
-    public void Publish(SessionEvent sessionEvent) =>
-        _events.Writer.TryWrite(sessionEvent);
+    public ValueTask PublishAsync(SessionEvent sessionEvent, CancellationToken cancellationToken) =>
+        _events.Writer.WriteAsync(sessionEvent, cancellationToken);
 
-    public ValueTask OnEventAsync(SessionEvent sessionEvent, CancellationToken cancellationToken)
-    {
-        Publish(sessionEvent);
-        return ValueTask.CompletedTask;
-    }
+    public ValueTask OnEventAsync(SessionEvent sessionEvent, CancellationToken cancellationToken) =>
+        PublishAsync(sessionEvent, cancellationToken);
 
     public async ValueTask<bool> RequestApprovalAsync(
         ApprovalRequestEvent request,
@@ -133,14 +137,14 @@ public sealed class TuiSessionPresenter : ISessionPresenter, ISessionApprovalDec
         ApprovalRequestEvent request,
         CancellationToken cancellationToken)
     {
-        Publish(new SessionEvent(
+        await PublishAsync(new SessionEvent(
             SessionEventKind.ApprovalRequested,
             Name: request.Name,
             Args: request.Args,
             ApprovalId: request.ApprovalId,
             Action: request.Action,
             Resource: request.Resource,
-            Reason: request.Reason));
+            Reason: request.Reason), cancellationToken).ConfigureAwait(false);
 
         if (_autoApprove)
         {

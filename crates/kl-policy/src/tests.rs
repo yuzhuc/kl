@@ -232,3 +232,29 @@ fn git_read_is_allowed_and_write_asks() {
         );
     }
 }
+
+#[test]
+fn git_read_commands_cannot_redirect_to_external_paths() {
+    let temp = tempfile::tempdir().unwrap();
+    let policy = engine(temp.path(), PolicyConfig::default());
+    for command in [
+        "diff --no-index ../outside.txt inside.txt",
+        "diff --no-index /tmp/outside.txt inside.txt",
+        "show C:\\outside.txt",
+        "show \\outside.txt",
+        "grep needle -- ..\\outside.txt",
+        "diff --git-dir=/tmp/other",
+    ] {
+        assert_eq!(
+            policy.evaluate(Action::GitRead, command).effect,
+            Effect::Ask,
+            "{command}"
+        );
+    }
+    assert_eq!(
+        policy
+            .evaluate(Action::GitRead, "diff -- src/main.rs")
+            .effect,
+        Effect::Allow
+    );
+}

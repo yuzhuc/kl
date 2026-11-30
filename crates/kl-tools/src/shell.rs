@@ -3,7 +3,7 @@ use crate::{
     optional_usize, pty, string_arg, truncate_text,
 };
 use kl_exec::{CommandOutput, CommandSpec};
-use kl_policy::{Action, Effect, is_read_only_git};
+use kl_policy::{Action, Effect};
 use kl_sandbox::SandboxPolicy;
 use serde_json::{Value, json};
 use std::path::PathBuf;
@@ -65,6 +65,7 @@ impl Tool for ShellTool {
         spec.timeout = timeout;
         spec.max_output_bytes = context.max_output_bytes;
         apply_env_policy(context.policy, &mut spec);
+        apply_safe_git_env(&mut spec);
         let policy = SandboxPolicy::workspace(context.policy.workspace());
         if optional_bool(args, "tty") {
             let launcher =
@@ -103,7 +104,7 @@ impl Tool for GitTool {
     }
 
     fn description(&self) -> &'static str {
-        "Run git with an argument array. Read-only commands are allowed; mutations require approval."
+        "Run git with an argument array. Git can execute repository-configured programs, so every call requires approval."
     }
 
     fn parameters(&self) -> Value {
@@ -126,11 +127,7 @@ impl Tool for GitTool {
         let git_args = git_args(args)?;
         let joined = git_args.join(" ");
         Ok(PolicyRequest {
-            action: if is_read_only_git(&joined) {
-                Action::GitRead
-            } else {
-                Action::GitWrite
-            },
+            action: Action::GitWrite,
             resource: joined,
         })
     }
@@ -138,12 +135,7 @@ impl Tool for GitTool {
     fn execute(&self, context: &ToolContext<'_>, args: &Value) -> Result<ToolOutcome, ToolError> {
         let git_args = git_args(args)?;
         let joined = git_args.join(" ");
-        let action = if is_read_only_git(&joined) {
-            Action::GitRead
-        } else {
-            Action::GitWrite
-        };
-        let evaluation = context.policy.evaluate(action, &joined);
+        let evaluation = context.policy.evaluate(Action::GitWrite, &joined);
         if evaluation.effect == Effect::Deny {
             return Err(ToolError::Policy(evaluation.reason));
         }
@@ -152,6 +144,7 @@ impl Tool for GitTool {
         spec.timeout = context.timeout;
         spec.max_output_bytes = context.max_output_bytes;
         apply_env_policy(context.policy, &mut spec);
+        apply_safe_git_env(&mut spec);
         let policy = SandboxPolicy::workspace(context.policy.workspace());
         let output = context
             .sandbox
@@ -198,6 +191,27 @@ fn git_args(args: &Value) -> Result<Vec<String>, ToolError> {
             "`args` must be an array of strings".to_owned(),
         ))
     }
+}
+
+fn apply_safe_git_env(spec: &mut CommandSpec) {
+    let no_hooks = if cfg!(windows) { "NUL" } else { "/dev/null" };
+    let overrides = [
+        ("core.fsmonitor", "false"),
+        ("core.hooksPath", no_hooks),
+        ("diff.external", ""),
+        ("diff.trustExitCode", "false"),
+    ];
+    spec.env
+        .push(("GIT_CONFIG_COUNT".to_owned(), overrides.len().to_string()));
+    for (index, (key, value)) in overrides.into_iter().enumerate() {
+        spec.env
+            .push((format!("GIT_CONFIG_KEY_{index}"), key.to_owned()));
+        spec.env
+            .push((format!("GIT_CONFIG_VALUE_{index}"), value.to_owned()));
+    }
+    spec.env.push(("GIT_PAGER".to_owned(), "cat".to_owned()));
+    spec.env
+        .push(("GIT_TERMINAL_PROMPT".to_owned(), "0".to_owned()));
 }
 
 pub(crate) fn apply_env_policy(policy: &kl_policy::PolicyEngine, spec: &mut CommandSpec) {

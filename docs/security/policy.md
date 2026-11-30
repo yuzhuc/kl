@@ -44,8 +44,9 @@ fail safely.
 
 ## Sandbox backends
 
-`sandbox.mode = "policy"` uses the policy engine only. `strict` requires a real
-OS backend and fails closed when the selected backend is unavailable.
+The default is `sandbox.mode = "strict"`: it requires a real OS backend and
+fails closed when the selected backend is unavailable. `policy` uses the policy
+engine only and does not provide OS isolation.
 
 | Platform | Backend | Main controls |
 |---|---|---|

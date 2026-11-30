@@ -10,9 +10,9 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets\kl.ico</ApplicationIcon>
-    <Version>0.3.0</Version>
-    <FileVersion>0.3.0.1</FileVersion>
-    <InformationalVersion>0.3.0-gui.1</InformationalVersion>
+    <Version>0.1.0</Version>
+    <FileVersion>0.1.0.1</FileVersion>
+    <InformationalVersion>0.1.0</InformationalVersion>
   </PropertyGroup>
 
   <ItemGroup>

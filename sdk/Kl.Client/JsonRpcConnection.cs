@@ -30,8 +30,13 @@ public sealed class JsonRpcConnection : IAsyncDisposable
     private readonly StreamWriter _writer;
     private readonly StreamReader _reader;
     private readonly ConcurrentDictionary<long, TaskCompletionSource<JsonElement>> _pending = new();
-    private readonly Channel<JsonElement> _notifications = Channel.CreateUnbounded<JsonElement>(
-        new UnboundedChannelOptions { SingleReader = true });
+    private const int NotificationCapacity = 4096;
+    private readonly Channel<JsonElement> _notifications = Channel.CreateBounded<JsonElement>(
+        new BoundedChannelOptions(NotificationCapacity)
+        {
+            SingleReader = true,
+            FullMode = BoundedChannelFullMode.Wait
+        });
     private readonly SemaphoreSlim _writeLock = new(1, 1);
     private readonly CancellationTokenSource _shutdown = new();
     private readonly Task _readerTask;
@@ -94,8 +99,17 @@ public sealed class JsonRpcConnection : IAsyncDisposable
 
         using var registration = cancellationToken.Register(
             () => completion.TrySetCanceled(cancellationToken));
-        return await completion.Task.ConfigureAwait(false);
+        try
+        {
+            return await completion.Task.ConfigureAwait(false);
+        }
+        finally
+        {
+            _pending.TryRemove(id, out _);
+        }
     }
+
+    internal int PendingCount => _pending.Count;
 
     private async Task ReadLoopAsync()
     {
@@ -152,7 +166,11 @@ public sealed class JsonRpcConnection : IAsyncDisposable
             && method.ValueKind == JsonValueKind.String
             && method.GetString() == Protocol.Event)
         {
-            _notifications.Writer.TryWrite(message);
+            if (!_notifications.Writer.TryWrite(message))
+            {
+                FailPending(new IOException("core notification backlog exceeded"));
+                _shutdown.Cancel();
+            }
             return;
         }
 

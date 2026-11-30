@@ -198,3 +198,13 @@ fn shutdown_is_rejected_on_the_remote_transport() {
     let pong = client.request("kl.ping", json!({"nonce": "still-here"}));
     assert_eq!(pong["result"]["pong"], true, "{pong}");
 }
+
+#[test]
+fn remote_doctor_requires_authentication() {
+    let server = TcpServer::start(Some("s3cret"));
+    let mut client = server.connect();
+
+    let rejected = client.request("kl.doctor", json!({}));
+    assert_eq!(rejected["error"]["code"], -32002, "{rejected}");
+    assert!(rejected.get("result").is_none(), "{rejected}");
+}

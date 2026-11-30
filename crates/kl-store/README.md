@@ -5,14 +5,15 @@ Session persistence in a Codex-style home layout.
 ## Layout
 
 ```text
-sessions/YYYY/MM/DD/rollout-<stamp>-<id>.jsonl   meta, events, optional state
+sessions/YYYY/MM/DD/rollout-<stamp>-<id>.jsonl   meta, events, checkpoints
 archived_sessions/                                archived rollouts
 session_index.jsonl                               one line per session
 history.jsonl                                     history entries
 ```
 
-Each rollout line is a meta record, an event record or a state record that
-holds the projection through a sequence. Legacy `session.json`, `events.jsonl`
+Each rollout line is a meta record, an event record or a state checkpoint that
+holds the projection through a sequence. Saves append a compact checkpoint
+instead of rewriting the event log. Legacy `session.json`, `events.jsonl`
 and `state.json` directories are migrated on open.
 
 ## Key API

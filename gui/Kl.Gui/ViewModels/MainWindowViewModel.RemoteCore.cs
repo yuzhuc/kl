@@ -195,7 +195,29 @@ public sealed partial class MainWindowViewModel : ObservableObject
             }
             else
             {
-                File.WriteAllText(RemoteTokenPath, token);
+                if (!OperatingSystem.IsWindows() && File.Exists(RemoteTokenPath))
+                {
+                    File.SetUnixFileMode(RemoteTokenPath, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+                }
+                var options = new FileStreamOptions
+                {
+                    Mode = FileMode.Create,
+                    Access = FileAccess.Write,
+                    Share = FileShare.None
+                };
+                if (!OperatingSystem.IsWindows())
+                {
+                    options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+                }
+                using (var stream = new FileStream(RemoteTokenPath, options))
+                using (var writer = new StreamWriter(stream))
+                {
+                    writer.Write(token);
+                }
+                if (!OperatingSystem.IsWindows())
+                {
+                    File.SetUnixFileMode(RemoteTokenPath, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+                }
             }
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)

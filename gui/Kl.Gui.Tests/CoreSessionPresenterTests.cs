@@ -105,6 +105,16 @@ public sealed class CoreSessionPresenterTests
     }
 
     [Fact]
+    public async Task ClosedEventChannelDeniesApprovalWithoutLeavingItPending()
+    {
+        var presenter = new CoreSessionPresenter();
+        presenter.Complete();
+
+        Assert.Equal("deny", await presenter.RequestApprovalDecisionAsync(Approval(), CancellationToken.None));
+        Assert.False(presenter.ResolveApprovalDecision("approval-1", "allow"));
+    }
+
+    [Fact]
     public async Task CompleteClosesTheEventChannel()
     {
         var presenter = new CoreSessionPresenter();

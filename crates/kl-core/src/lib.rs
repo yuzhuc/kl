@@ -392,7 +392,7 @@ impl CoreApprovalGate {
 impl ApprovalGate for CoreApprovalGate {
     fn request(&self, request: ApprovalRequest) -> ApprovalDecision {
         let key = Self::rule_key(&request);
-        if self.is_remembered(&key) {
+        if request.remember && self.is_remembered(&key) {
             let _ = self.hub.emit(
                 &self.session_id,
                 CoreEvent::ToolApprovalResolved {
@@ -434,7 +434,9 @@ impl ApprovalGate for CoreApprovalGate {
             TURN_STATE_WORKING,
         );
         let effective = if decision == ApprovalDecision::AllowSession {
-            self.remember(key);
+            if request.remember {
+                self.remember(key);
+            }
             ApprovalDecision::Allow
         } else {
             decision
@@ -3724,9 +3726,21 @@ fn write_file_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
 
 fn check_writable_dir(path: &Path, name: &str) -> DoctorCheck {
     let result = std::fs::create_dir_all(path).and_then(|()| {
-        let probe = path.join(".write-probe");
-        std::fs::write(&probe, b"ok")?;
-        std::fs::remove_file(&probe)
+        let probe = path.join(format!(".write-probe-{}", uuid::Uuid::new_v4()));
+        let result = (|| {
+            let mut file = std::fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(&probe)?;
+            file.write_all(b"ok")?;
+            file.sync_all()?;
+            drop(file);
+            std::fs::remove_file(&probe)
+        })();
+        if result.is_err() {
+            let _ = std::fs::remove_file(&probe);
+        }
+        result
     });
     DoctorCheck {
         name: name.to_owned(),

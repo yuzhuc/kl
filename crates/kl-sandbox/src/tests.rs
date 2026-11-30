@@ -1,4 +1,13 @@
 use super::*;
+#[cfg(windows)]
+use crate::windows::{ACL_FAILURE_HINT, SPAWN_FAILURE_HINT};
+
+#[cfg(windows)]
+#[test]
+fn appcontainer_errors_include_actionable_diagnostics() {
+    assert!(ACL_FAILURE_HINT.contains("owned and writable"));
+    assert!(SPAWN_FAILURE_HINT.contains("kl-sandbox-runner.exe"));
+}
 
 #[test]
 fn appcontainer_backend_name_round_trips() {
@@ -8,6 +17,11 @@ fn appcontainer_backend_name_round_trips() {
         serde_json::to_string(&config.backend).unwrap(),
         "\"appcontainer\""
     );
+}
+
+#[test]
+fn default_mode_requires_os_isolation() {
+    assert_eq!(SandboxConfig::default().mode, SandboxMode::Strict);
 }
 
 #[test]

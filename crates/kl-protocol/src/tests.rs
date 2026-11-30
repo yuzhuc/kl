@@ -63,9 +63,14 @@ fn event_round_trips() {
 }
 
 fn fixture(name: &str) -> serde_json::Value {
-    let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../tests/fixtures/protocol")
-        .join(name);
+    let manifest = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let current = std::env::current_dir().unwrap();
+    let path = manifest
+        .ancestors()
+        .chain(current.ancestors())
+        .map(|directory| directory.join("tests/fixtures/protocol").join(name))
+        .find(|candidate| candidate.exists())
+        .unwrap_or_else(|| panic!("could not find protocol fixture {name}"));
     let text = std::fs::read_to_string(&path)
         .unwrap_or_else(|error| panic!("failed to read {}: {error}", path.display()));
     serde_json::from_str(&text).expect("fixture must be valid JSON")

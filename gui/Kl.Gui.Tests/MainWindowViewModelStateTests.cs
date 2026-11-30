@@ -322,6 +322,8 @@ public sealed class MainWindowViewModelStateTests
         Assert.Contains("已保存", vm.RemoteCoreStatus);
         Assert.Equal("tcp://10.0.0.5:8787", store.Load().RemoteCoreEndpoint);
         Assert.Equal("s3cret", File.ReadAllText(tokenPath));
+        if (!OperatingSystem.IsWindows())
+            Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(tokenPath));
 
         var reloaded = TestData.CreateViewModel(temp, store, new FakeCoreSessionService());
         Assert.Equal("tcp://10.0.0.5:8787", reloaded.RemoteCoreEndpointDraft);

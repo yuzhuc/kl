@@ -45,8 +45,10 @@ public sealed class StateStore
             return JsonSerializer.Deserialize<AppState>(ReadStateJson(_path), JsonOptions)
                 ?? new AppState();
         }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException or InvalidDataException)
+        catch (Exception error) when (error is JsonException or InvalidDataException)
         {
+            var backup = _path + ".corrupt-" + DateTime.UtcNow.ToString("yyyyMMddHHmmssfff");
+            File.Copy(_path, backup, overwrite: false);
             return new AppState();
         }
     }
@@ -56,10 +58,20 @@ public sealed class StateStore
         var directory = System.IO.Path.GetDirectoryName(_path)!;
         Directory.CreateDirectory(directory);
 
-        var temporary = _path + ".tmp";
+        var temporary = _path + $".tmp-{Environment.ProcessId}-{Guid.NewGuid():N}";
         var json = JsonSerializer.SerializeToUtf8Bytes(state, JsonOptions);
-        File.WriteAllBytes(temporary, state.CompressHistory ? Compress(json) : json);
-        File.Move(temporary, _path, overwrite: true);
+        try
+        {
+            File.WriteAllBytes(temporary, state.CompressHistory ? Compress(json) : json);
+            File.Move(temporary, _path, overwrite: true);
+        }
+        finally
+        {
+            if (File.Exists(temporary))
+            {
+                File.Delete(temporary);
+            }
+        }
     }
 
     /// <summary>Reads either a plain JSON state file or a gzip-compressed one.</summary>

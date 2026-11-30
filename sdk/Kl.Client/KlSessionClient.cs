@@ -25,19 +25,27 @@ public sealed class KlSessionClient : IAsyncDisposable
     private readonly KlSessionOptions _sessionOptions;
     private readonly ISessionPresenter _presenter;
     private readonly CancellationTokenSource _shutdown = new();
-    private readonly Channel<JsonElement> _events = Channel.CreateUnbounded<JsonElement>(
-        new UnboundedChannelOptions { SingleReader = true });
+    private const int EventCapacity = 4096;
+    private readonly Channel<JsonElement> _events = Channel.CreateBounded<JsonElement>(
+        new BoundedChannelOptions(EventCapacity)
+        {
+            SingleReader = true,
+            FullMode = BoundedChannelFullMode.Wait
+        });
     private readonly object _turnCancellationLock = new();
     private readonly object _sequenceLock = new();
     private readonly object _clientLock = new();
     private readonly Dictionary<string, long> _sequenceBySession = new();
     private readonly SemaphoreSlim _reconnectGate = new(1, 1);
+    private readonly object _leaseRenewalLock = new();
     private readonly Task _eventLoop;
     private KlCoreClient? _client;
     private TaskCompletionSource<TurnOutcome>? _turnCompletion;
     private CancellationTokenSource? _turnCancellation;
     private CancellationTokenSource? _pumpCancellation;
     private Task? _pumpTask;
+    private CancellationTokenSource? _leaseRenewalCancellation;
+    private Task? _leaseRenewalTask;
     private string? _currentTurnId;
     private bool _cancelRequested;
     private volatile bool _isWriter;
@@ -140,7 +148,7 @@ public sealed class KlSessionClient : IAsyncDisposable
                 }
                 else
                 {
-                    session.EnqueueReplay(attach);
+                    await session.EnqueueReplayAsync(attach, cancellationToken).ConfigureAwait(false);
                 }
             }
 
@@ -178,6 +186,7 @@ public sealed class KlSessionClient : IAsyncDisposable
         try
         {
             _isWriter = false;
+            await StopLeaseRenewalAsync().ConfigureAwait(false);
             KlCoreClient? previous;
             lock (_clientLock)
             {
@@ -222,7 +231,7 @@ public sealed class KlSessionClient : IAsyncDisposable
                 {
                     _client = next;
                 }
-                EnqueueReplay(attach);
+                await EnqueueReplayAsync(attach, cancellationToken).ConfigureAwait(false);
                 StartPump(next);
             }
             catch (Exception error) when (error is not OperationCanceledException)
@@ -485,12 +494,83 @@ public sealed class KlSessionClient : IAsyncDisposable
             await client.LeaseSessionAsync(SessionId, null, cancellationToken)
                 .ConfigureAwait(false);
             _isWriter = true;
+            await StartLeaseRenewalAsync(client).ConfigureAwait(false);
             return true;
         }
         catch (JsonRpcException error) when (error.Code == SessionBusyCode)
         {
             _isWriter = false;
+            await StopLeaseRenewalAsync().ConfigureAwait(false);
             return false;
+        }
+    }
+
+    private async Task StartLeaseRenewalAsync(KlCoreClient client)
+    {
+        await StopLeaseRenewalAsync().ConfigureAwait(false);
+        var cancellation = new CancellationTokenSource();
+        lock (_leaseRenewalLock)
+        {
+            _leaseRenewalCancellation = cancellation;
+            _leaseRenewalTask = Task.Run(() => RenewLeaseAsync(client, cancellation.Token));
+        }
+    }
+
+    private async Task StopLeaseRenewalAsync()
+    {
+        CancellationTokenSource? cancellation;
+        Task? task;
+        lock (_leaseRenewalLock)
+        {
+            cancellation = _leaseRenewalCancellation;
+            task = _leaseRenewalTask;
+            _leaseRenewalCancellation = null;
+            _leaseRenewalTask = null;
+        }
+        if (cancellation is null || task is null)
+        {
+            return;
+        }
+
+        await cancellation.CancelAsync().ConfigureAwait(false);
+        try
+        {
+            await task.ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            // Normal shutdown.
+        }
+        cancellation.Dispose();
+    }
+
+    private async Task RenewLeaseAsync(KlCoreClient client, CancellationToken cancellationToken)
+    {
+        using var timer = new PeriodicTimer(_sessionOptions.LeaseRenewalInterval);
+        try
+        {
+            while (await timer.WaitForNextTickAsync(cancellationToken).ConfigureAwait(false))
+            {
+                try
+                {
+                    await client.LeaseSessionAsync(SessionId, null, cancellationToken)
+                        .ConfigureAwait(false);
+                }
+                catch (JsonRpcException error) when (error.Code == SessionBusyCode)
+                {
+                    _isWriter = false;
+                    return;
+                }
+                catch (Exception error)
+                    when (error is IOException or InvalidOperationException or ObjectDisposedException)
+                {
+                    return;
+                }
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // Normal shutdown or reconnect.
         }
     }
 
@@ -535,7 +615,7 @@ public sealed class KlSessionClient : IAsyncDisposable
             {
                 if (message.TryGetProperty("params", out var parameters))
                 {
-                    _events.Writer.TryWrite(parameters);
+                    await _events.Writer.WriteAsync(parameters, cancellationToken).ConfigureAwait(false);
                 }
             }
         }
@@ -932,7 +1012,9 @@ public sealed class KlSessionClient : IAsyncDisposable
     /// through the same channel as live events so ordering and de-duplication
     /// behave identically.
     /// </summary>
-    private void EnqueueReplay(JsonElement attach)
+    private async Task EnqueueReplayAsync(
+        JsonElement attach,
+        CancellationToken cancellationToken)
     {
         if (!attach.TryGetProperty("replay", out var replay)
             || replay.ValueKind != JsonValueKind.Array)
@@ -942,7 +1024,7 @@ public sealed class KlSessionClient : IAsyncDisposable
 
         foreach (var entry in replay.EnumerateArray())
         {
-            _events.Writer.TryWrite(entry);
+            await _events.Writer.WriteAsync(entry, cancellationToken).ConfigureAwait(false);
         }
     }
 
@@ -1004,6 +1086,7 @@ public sealed class KlSessionClient : IAsyncDisposable
         _shutdown.Cancel();
         try
         {
+            await StopLeaseRenewalAsync().ConfigureAwait(false);
             await StopPumpAsync().ConfigureAwait(false);
             try
             {

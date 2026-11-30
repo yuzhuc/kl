@@ -60,7 +60,7 @@ pub struct SandboxConfig {
 impl Default for SandboxConfig {
     fn default() -> Self {
         Self {
-            mode: SandboxMode::Policy,
+            mode: SandboxMode::Strict,
             backend: SandboxBackendKind::Auto,
             mxc_command: None,
             probe_timeout_ms: 1500,

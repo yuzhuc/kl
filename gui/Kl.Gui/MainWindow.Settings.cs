@@ -162,8 +162,7 @@ public partial class MainWindow : Window
         Directory.CreateDirectory(_viewModel.KlHomeDirectory);
         Process.Start(new ProcessStartInfo
         {
-            FileName = "explorer.exe",
-            Arguments = $"\"{_viewModel.KlHomeDirectory}\"",
+            FileName = _viewModel.KlHomeDirectory,
             UseShellExecute = true
         });
     }
@@ -310,8 +309,7 @@ public partial class MainWindow : Window
         Directory.CreateDirectory(directory);
         Process.Start(new ProcessStartInfo
         {
-            FileName = "explorer.exe",
-            Arguments = $"\"{directory}\"",
+            FileName = directory,
             UseShellExecute = true
         });
     }
@@ -1048,8 +1046,7 @@ public partial class MainWindow : Window
             Directory.CreateDirectory(path);
             Process.Start(new ProcessStartInfo
             {
-                FileName = "explorer.exe",
-                Arguments = '"' + path + '"',
+                FileName = path,
                 UseShellExecute = true
             });
         }

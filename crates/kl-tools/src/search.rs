@@ -53,6 +53,7 @@ impl Tool for GrepTool {
         if evaluation.effect == Effect::Deny {
             return Err(ToolError::Policy(evaluation.reason));
         }
+        let explicit_sensitive_root = evaluation.effect == Effect::Ask;
         let root = evaluation
             .resolved
             .ok_or_else(|| ToolError::Io("path was not resolved".to_owned()))?;
@@ -80,6 +81,9 @@ impl Tool for GrepTool {
                 if !matcher.is_match(&relative) {
                     continue;
                 }
+            }
+            if !explicit_sensitive_root && !read_allowed(context, entry.path()) {
+                continue;
             }
             let Some(text) = read_text(entry.path()) else {
                 continue;
@@ -163,6 +167,7 @@ impl Tool for GlobTool {
         if evaluation.effect == Effect::Deny {
             return Err(ToolError::Policy(evaluation.reason));
         }
+        let explicit_sensitive_root = evaluation.effect == Effect::Ask;
         let root = evaluation
             .resolved
             .ok_or_else(|| ToolError::Io("path was not resolved".to_owned()))?;
@@ -183,6 +188,9 @@ impl Tool for GlobTool {
             }
             let relative = relative_path(&root, entry.path());
             if matcher.is_match(&relative) {
+                if !explicit_sensitive_root && !read_allowed(context, entry.path()) {
+                    continue;
+                }
                 files.push(relative);
                 if files.len() >= max_results {
                     break;
@@ -246,6 +254,14 @@ fn relative_path(root: &Path, path: &Path) -> String {
         .unwrap_or(path)
         .to_string_lossy()
         .replace('\\', "/")
+}
+
+fn read_allowed(context: &ToolContext<'_>, path: &Path) -> bool {
+    context
+        .policy
+        .evaluate(Action::Read, &path.to_string_lossy())
+        .effect
+        == Effect::Allow
 }
 
 fn read_text(path: &Path) -> Option<String> {

@@ -1,4 +1,5 @@
 ﻿using System.Globalization;
+using System.Text;
 using System.Text.Json;
 using Kl.Gui.Models;
 using Avalonia;
@@ -10,7 +11,11 @@ namespace Kl.Gui.ViewModels;
 public sealed class ChatItemViewModel : ObservableObject
 {
     private string _text;
+    private readonly StringBuilder _textBuilder;
+    private bool _textDirty;
     private string _detail;
+    private readonly StringBuilder _detailBuilder;
+    private bool _detailDirty;
     private string _summary;
     private DateTimeOffset? _timestamp;
     private string _toolLabel;
@@ -44,7 +49,9 @@ public sealed class ChatItemViewModel : ObservableObject
     {
         Kind = kind;
         _text = text;
+        _textBuilder = new StringBuilder(text);
         _detail = detail;
+        _detailBuilder = new StringBuilder(detail);
         _summary = summary;
         _statusKind = NormalizeStatus(statusKind);
         _timestamp = timestamp;
@@ -665,7 +672,8 @@ public sealed class ChatItemViewModel : ObservableObject
     {
         if (text.Length > 0)
         {
-            Text += text;
+            _textBuilder.Append(text);
+            _textDirty = true;
         }
     }
 
@@ -673,7 +681,23 @@ public sealed class ChatItemViewModel : ObservableObject
     {
         if (text.Length > 0)
         {
-            Detail += text;
+            _detailBuilder.Append(text);
+            _detailDirty = true;
+        }
+    }
+
+    /// <summary>Publishes accumulated stream text once per UI batch.</summary>
+    public void FlushBufferedText()
+    {
+        if (_textDirty)
+        {
+            _textDirty = false;
+            Text = _textBuilder.ToString();
+        }
+        if (_detailDirty)
+        {
+            _detailDirty = false;
+            Detail = _detailBuilder.ToString();
         }
     }
 
@@ -692,6 +716,7 @@ public sealed class ChatItemViewModel : ObservableObject
 
     public void Complete(string? status = "completed")
     {
+        FlushBufferedText();
         IsRunning = false;
         IsExpanded = false;
         _statusKind = NormalizeStatus(status);
@@ -710,6 +735,7 @@ public sealed class ChatItemViewModel : ObservableObject
 
     public void Stop(string status = "cancelled")
     {
+        FlushBufferedText();
         IsRunning = false;
         IsExpanded = false;
         _statusKind = NormalizeStatus(status);

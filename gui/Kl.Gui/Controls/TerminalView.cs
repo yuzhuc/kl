@@ -26,6 +26,9 @@ public sealed class TerminalView : Control
 
     private readonly Dictionary<TerminalColor, IBrush> _brushes = [];
     private readonly DispatcherTimer _redrawTimer = new() { Interval = TimeSpan.FromMilliseconds(32) };
+    private readonly DispatcherTimer _outputTimer = new() { Interval = TimeSpan.FromMilliseconds(16) };
+    private readonly object _outputLock = new();
+    private readonly StringBuilder _pendingOutput = new();
     private TerminalBuffer _buffer = new(80, 24);
     private TerminalSession? _session;
     private string? _pendingShell;
@@ -38,6 +41,7 @@ public sealed class TerminalView : Control
     private bool _selecting;
     private int _selectionAnchorRow;
     private int _selectionAnchorColumn;
+    private bool _outputPostPending;
 
     public TerminalView()
     {
@@ -49,6 +53,7 @@ public sealed class TerminalView : Control
             _redrawTimer.Stop();
             InvalidateVisual();
         };
+        _outputTimer.Tick += (_, _) => FlushPendingOutput();
         SizeChanged += (_, _) =>
         {
             UpdateTerminalSize();
@@ -177,16 +182,53 @@ public sealed class TerminalView : Control
         }
     }
 
-    private void OnOutput(string text) =>
+    private void OnOutput(string text)
+    {
+        if (text.Length == 0)
+        {
+            return;
+        }
+
+        lock (_outputLock)
+        {
+            _pendingOutput.Append(text);
+            if (_outputPostPending)
+            {
+                return;
+            }
+            _outputPostPending = true;
+        }
         Dispatcher.UIThread.Post(() =>
         {
-            _buffer.Feed(text);
-            ScheduleRedraw();
+            if (!_outputTimer.IsEnabled)
+            {
+                _outputTimer.Start();
+            }
         });
+    }
+
+    private void FlushPendingOutput()
+    {
+        _outputTimer.Stop();
+        string text;
+        lock (_outputLock)
+        {
+            text = _pendingOutput.ToString();
+            _pendingOutput.Clear();
+            _outputPostPending = false;
+        }
+        if (text.Length == 0)
+        {
+            return;
+        }
+        _buffer.Feed(text);
+        ScheduleRedraw();
+    }
 
     private void OnExited() =>
         Dispatcher.UIThread.Post(() =>
         {
+            FlushPendingOutput();
             _buffer.Feed(Loc.T("\r\n[90m[终端已退出][0m\r\n"));
             InvalidateVisual();
         });

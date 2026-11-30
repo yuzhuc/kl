@@ -1,5 +1,5 @@
 use super::*;
-use kl_policy::PolicyConfig;
+use kl_policy::{Action, PolicyConfig};
 use serde_json::json;
 use std::sync::atomic::AtomicBool;
 
@@ -239,4 +239,199 @@ fn git_status_runs() {
         .execute(&context, &json!({"args": ["status", "--short"]}))
         .unwrap();
     assert!(outcome.success);
+}
+
+#[test]
+fn shell_git_disables_repository_configured_programs() {
+    if std::process::Command::new("git")
+        .arg("--version")
+        .output()
+        .is_err()
+    {
+        return;
+    }
+    let temp = tempfile::tempdir().unwrap();
+    let git = |args: &[&str]| {
+        std::process::Command::new("git")
+            .args(args)
+            .current_dir(temp.path())
+            .status()
+            .unwrap()
+    };
+    git(&["init", "-q"]);
+    git(&["config", "user.email", "test@example.com"]);
+    git(&["config", "user.name", "test"]);
+    std::fs::write(temp.path().join("a.txt"), "before").unwrap();
+    git(&["add", "a.txt"]);
+    git(&["commit", "-qm", "init"]);
+
+    let marker = temp.path().join("external-diff-ran.txt");
+    #[cfg(windows)]
+    let script = {
+        let path = temp.path().join("external-diff.cmd");
+        std::fs::write(
+            &path,
+            format!("@echo ran>\"{}\"\r\n@exit /b 0\r\n", marker.display()),
+        )
+        .unwrap();
+        path
+    };
+    #[cfg(unix)]
+    let script = {
+        use std::os::unix::fs::PermissionsExt;
+        let path = temp.path().join("external-diff.sh");
+        std::fs::write(
+            &path,
+            format!("#!/bin/sh\nprintf ran > '{}'\nexit 0\n", marker.display()),
+        )
+        .unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+        path
+    };
+    let script = script.to_string_lossy().replace('\\', "/");
+    git(&["config", "diff.external", &script]);
+    std::fs::write(temp.path().join("a.txt"), "after").unwrap();
+    let _ = std::process::Command::new("git")
+        .args(["diff", "--ext-diff", "--", "a.txt"])
+        .current_dir(temp.path())
+        .output()
+        .unwrap();
+    assert!(marker.exists(), "test setup did not trigger external diff");
+    std::fs::remove_file(&marker).unwrap();
+
+    let policy = PolicyEngine::new(
+        temp.path(),
+        PolicyConfig {
+            auto_approve_shell: true,
+            ..PolicyConfig::default()
+        },
+    )
+    .unwrap();
+    let cancel = AtomicBool::new(false);
+    let context = context(&policy, &cancel);
+    let outcome = ShellTool
+        .execute(
+            &context,
+            &json!({"command": "git diff --ext-diff -- a.txt"}),
+        )
+        .unwrap();
+    assert!(!marker.exists(), "repository external diff was executed");
+    assert!(
+        !outcome.success,
+        "expected --ext-diff to fail closed: {}",
+        outcome.output
+    );
+}
+
+#[test]
+fn grep_and_glob_skip_sensitive_files() {
+    let temp = tempfile::tempdir().unwrap();
+    std::fs::write(temp.path().join(".env"), "KL_SENSITIVE_VALUE=secret\n").unwrap();
+    std::fs::create_dir(temp.path().join(".ssh")).unwrap();
+    std::fs::write(temp.path().join(".ssh").join("key"), "KL_SENSITIVE_VALUE\n").unwrap();
+    std::fs::write(temp.path().join("visible.txt"), "visible\n").unwrap();
+    let policy = PolicyEngine::new(temp.path(), PolicyConfig::default()).unwrap();
+    let cancel = AtomicBool::new(false);
+    let context = context(&policy, &cancel);
+
+    let grep = GrepTool
+        .execute(
+            &context,
+            &json!({"pattern": "KL_SENSITIVE_VALUE", "path": ".", "glob": ".env"}),
+        )
+        .unwrap();
+    assert!(grep.output.is_empty(), "{}", grep.output);
+
+    let glob = GlobTool
+        .execute(&context, &json!({"pattern": ".env"}))
+        .unwrap();
+    assert!(glob.output.is_empty(), "{}", glob.output);
+
+    let explicit = GrepTool
+        .execute(
+            &context,
+            &json!({"pattern": "KL_SENSITIVE_VALUE", "path": ".ssh"}),
+        )
+        .unwrap();
+    assert!(explicit.output.contains("key:1:"), "{}", explicit.output);
+}
+
+#[test]
+fn read_file_honors_offset_and_limit_without_reading_whole_file() {
+    let temp = tempfile::tempdir().unwrap();
+    std::fs::write(temp.path().join("lines.txt"), "one\ntwo\nthree\n").unwrap();
+    let policy = PolicyEngine::new(temp.path(), PolicyConfig::default()).unwrap();
+    let cancel = AtomicBool::new(false);
+    let context = context(&policy, &cancel);
+
+    let read = ReadFileTool
+        .execute(
+            &context,
+            &json!({"path": "lines.txt", "offset": 2, "limit": 1}),
+        )
+        .unwrap();
+    assert_eq!(read.output, "     2: two");
+    assert!(!read.output.contains("one"));
+    assert!(!read.output.contains("three"));
+}
+
+#[test]
+fn read_file_bounds_a_single_long_line() {
+    let temp = tempfile::tempdir().unwrap();
+    std::fs::write(temp.path().join("long.txt"), "x".repeat(128 * 1024)).unwrap();
+    let policy = PolicyEngine::new(temp.path(), PolicyConfig::default()).unwrap();
+    let cancel = AtomicBool::new(false);
+    let context = ToolContext {
+        policy: &policy,
+        cancel: &cancel,
+        sandbox: Arc::new(SandboxManager::policy_only()),
+        timeout: Duration::from_secs(20),
+        max_output_bytes: 1024,
+    };
+
+    let read = ReadFileTool
+        .execute(&context, &json!({"path": "long.txt"}))
+        .unwrap();
+    assert!(read.output.contains("line truncated"));
+    assert!(read.output.len() < 1200, "{}", read.output.len());
+}
+
+#[test]
+fn edit_file_rejects_invalid_utf8_without_touching_the_file() {
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("binary.txt");
+    let original = [b'x', 0xff, b'y'];
+    std::fs::write(&path, original).unwrap();
+    let policy = PolicyEngine::new(
+        temp.path(),
+        PolicyConfig {
+            auto_approve_edits: true,
+            ..PolicyConfig::default()
+        },
+    )
+    .unwrap();
+    let cancel = AtomicBool::new(false);
+    let context = context(&policy, &cancel);
+
+    let error = EditFileTool
+        .execute(
+            &context,
+            &json!({"path": "binary.txt", "old_string": "x", "new_string": "z"}),
+        )
+        .unwrap_err();
+    assert!(matches!(error, ToolError::Io(message) if message.contains("UTF-8")));
+    assert_eq!(std::fs::read(path).unwrap(), original);
+}
+
+#[test]
+fn all_git_commands_require_git_write_approval() {
+    for args in [
+        json!(["status", "--short"]),
+        json!(["diff", "a.txt"]),
+        json!(["diff", "--no-index", "a.txt", "C:\\outside.txt"]),
+        json!(["commit", "-m", "x"]),
+    ] {
+        let request = GitTool.policy_request(&json!({ "args": args })).unwrap();
+        assert_eq!(request.action, Action::GitWrite, "{args}");
+    }
 }

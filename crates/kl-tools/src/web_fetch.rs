@@ -2,7 +2,7 @@ use crate::{PolicyRequest, Tool, ToolContext, ToolError, ToolOutcome, string_arg
 use kl_policy::{Action, host_allowed};
 use serde_json::{Value, json};
 use std::io::Read;
-use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, ToSocketAddrs};
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, ToSocketAddrs};
 use std::time::Duration;
 use url::Url;
 
@@ -74,11 +74,7 @@ impl Tool for WebFetchTool {
         }
         let url = Url::parse(string_arg(args, "url")?)
             .map_err(|error| ToolError::InvalidArgs(format!("invalid URL: {error}")))?;
-        let agent = ureq::AgentBuilder::new()
-            .redirects(0)
-            .timeout(TIMEOUT)
-            .build();
-        let (final_url, status, body, truncated) = fetch(&agent, url, allowlist)?;
+        let (final_url, status, body, truncated) = fetch(url, allowlist)?;
         let summary = format!(
             "fetched {final_url} ({status}{})",
             if truncated { ", truncated" } else { "" }
@@ -87,13 +83,9 @@ impl Tool for WebFetchTool {
     }
 }
 
-fn fetch(
-    agent: &ureq::Agent,
-    mut url: Url,
-    allowlist: &[String],
-) -> Result<(Url, u16, String, bool), ToolError> {
+fn fetch(mut url: Url, allowlist: &[String]) -> Result<(Url, u16, String, bool), ToolError> {
     for _ in 0..=MAX_REDIRECTS {
-        validate_url(&url, allowlist)?;
+        let agent = build_agent(&url, allowlist)?;
         let response = agent
             .get(url.as_str())
             .call()
@@ -150,12 +142,60 @@ fn validate_url(url: &Url, allowlist: &[String]) -> Result<(), ToolError> {
             "host is not allowlisted: {lower}"
         )));
     }
-    let addresses = (lower.as_str(), url.port_or_known_default().unwrap_or(443))
+    let bare_host = lower
+        .strip_prefix('[')
+        .and_then(|host| host.strip_suffix(']'))
+        .unwrap_or(&lower);
+    if let Ok(ip) = bare_host.parse::<IpAddr>()
+        && blocked_ip(ip)
+    {
+        return Err(ToolError::Policy(format!(
+            "private or special address rejected: {ip}"
+        )));
+    }
+    Ok(())
+}
+
+fn build_agent(url: &Url, allowlist: &[String]) -> Result<ureq::Agent, ToolError> {
+    validate_url(url, allowlist)?;
+    let addresses = resolve_public_addresses(url)?;
+    Ok(ureq::AgentBuilder::new()
+        .redirects(0)
+        .try_proxy_from_env(false)
+        .timeout(TIMEOUT)
+        // Return the exact addresses that passed validation. ureq will connect
+        // to one of these instead of resolving the host a second time.
+        .resolver(move |_netloc: &str| Ok::<_, std::io::Error>(addresses.clone()))
+        .build())
+}
+
+fn resolve_public_addresses(url: &Url) -> Result<Vec<SocketAddr>, ToolError> {
+    let host = url
+        .host_str()
+        .ok_or_else(|| ToolError::Policy("URL has no host".to_owned()))?
+        .to_ascii_lowercase();
+    let port = url.port_or_known_default().unwrap_or(443);
+    let bare_host = host
+        .strip_prefix('[')
+        .and_then(|host| host.strip_suffix(']'))
+        .unwrap_or(&host);
+    let addresses = (bare_host, port)
         .to_socket_addrs()
-        .map_err(|error| ToolError::Policy(format!("cannot resolve host {lower}: {error}")))?;
-    let mut resolved = false;
-    for address in addresses {
-        resolved = true;
+        .map_err(|error| ToolError::Policy(format!("cannot resolve host {host}: {error}")))?
+        .collect::<Vec<_>>();
+    validate_public_addresses(&host, addresses)
+}
+
+fn validate_public_addresses(
+    host: &str,
+    addresses: Vec<SocketAddr>,
+) -> Result<Vec<SocketAddr>, ToolError> {
+    if addresses.is_empty() {
+        return Err(ToolError::Policy(format!(
+            "host resolved to no addresses: {host}"
+        )));
+    }
+    for address in &addresses {
         if blocked_ip(address.ip()) {
             return Err(ToolError::Policy(format!(
                 "private or special address rejected: {}",
@@ -163,12 +203,7 @@ fn validate_url(url: &Url, allowlist: &[String]) -> Result<(), ToolError> {
             )));
         }
     }
-    if !resolved {
-        return Err(ToolError::Policy(format!(
-            "host resolved to no addresses: {lower}"
-        )));
-    }
-    Ok(())
+    Ok(addresses)
 }
 
 fn blocked_ip(ip: IpAddr) -> bool {
@@ -206,7 +241,8 @@ mod tests {
         let Ok(url) = Url::parse(url) else {
             return true;
         };
-        validate_url(&url, &["example.com".to_owned()]).is_err()
+        let host = url.host_str().unwrap_or_default().to_owned();
+        validate_url(&url, &[host]).is_err()
     }
 
     #[test]
@@ -232,5 +268,14 @@ mod tests {
         let url = Url::parse("https://example.com/").unwrap();
         assert!(validate_url(&url, &["example.com".to_owned()]).is_ok());
         assert!(validate_url(&url, &[]).is_err());
+    }
+
+    #[test]
+    fn rejects_a_mixed_private_dns_answer() {
+        let addresses = vec![
+            "93.184.216.34:443".parse::<SocketAddr>().unwrap(),
+            "127.0.0.1:443".parse::<SocketAddr>().unwrap(),
+        ];
+        assert!(validate_public_addresses("example.com", addresses).is_err());
     }
 }

@@ -54,6 +54,8 @@ use windows_sys::Win32::System::Threading::{
     UpdateProcThreadAttribute, WaitForSingleObject,
 };
 
+pub(crate) const ACL_FAILURE_HINT: &str = "ensure the path is owned and writable by the current user; move KL_HOME/workspace off protected install directories";
+pub(crate) const SPAWN_FAILURE_HINT: &str = "verify kl-sandbox-runner.exe is beside kl-core.exe, the workspace exists, and the current user can read it";
 const APPCONTAINER_NAME: &str = "KL.Sandbox.v3";
 const APPCONTAINER_DISPLAY_NAME: &str = "KL sandbox";
 const APPCONTAINER_DESCRIPTION: &str = "KL OS execution sandbox";
@@ -176,16 +178,28 @@ impl SandboxBackend for AppContainerBackend {
             ));
         };
         for root in &policy.read_roots {
-            apply_ace(root, sid, GENERIC_READ | GENERIC_EXECUTE)
-                .map_err(|error| SandboxError::Spawn(format!("ACL grant failed: {error}")))?;
+            apply_ace(root, sid, GENERIC_READ | GENERIC_EXECUTE).map_err(|error| {
+                SandboxError::Spawn(format!(
+                    "ACL grant failed for {}: {error}; {ACL_FAILURE_HINT}",
+                    root.display()
+                ))
+            })?;
         }
         for root in &policy.write_roots {
-            apply_ace(root, sid, GENERIC_ALL)
-                .map_err(|error| SandboxError::Spawn(format!("ACL grant failed: {error}")))?;
+            apply_ace(root, sid, GENERIC_ALL).map_err(|error| {
+                SandboxError::Spawn(format!(
+                    "ACL grant failed for {}: {error}; {ACL_FAILURE_HINT}",
+                    root.display()
+                ))
+            })?;
         }
         for path in &policy.deny_paths {
-            protect_sensitive_path(path, sid.ptr())
-                .map_err(|error| SandboxError::Spawn(format!("ACL protect failed: {error}")))?;
+            protect_sensitive_path(path, sid.ptr()).map_err(|error| {
+                SandboxError::Spawn(format!(
+                    "ACL protect failed for {}: {error}; {ACL_FAILURE_HINT}",
+                    path.display()
+                ))
+            })?;
         }
         Ok(())
     }
@@ -365,13 +379,16 @@ fn grant_policy(policy: &SandboxPolicy, sid: &Sid) -> Result<(), SandboxError> {
     }
     for (path, access, _) in grants {
         apply_ace(&path, sid, access).map_err(|error| {
-            SandboxError::Spawn(format!("ACL grant failed for {}: {error}", path.display()))
+            SandboxError::Spawn(format!(
+                "ACL grant failed for {}: {error}; {ACL_FAILURE_HINT}",
+                path.display()
+            ))
         })?;
     }
     for path in &policy.deny_paths {
         protect_sensitive_path(path, sid.ptr()).map_err(|error| {
             SandboxError::Spawn(format!(
-                "ACL protect failed for {}: {error}",
+                "ACL protect failed for {}: {error}; {ACL_FAILURE_HINT}",
                 path.display()
             ))
         })?;
@@ -388,7 +405,7 @@ fn grant_program(spec: &CommandSpec, sid: &Sid) -> Result<(), SandboxError> {
     }
     apply_ace(&program, sid, GENERIC_READ | GENERIC_EXECUTE).map_err(|error| {
         SandboxError::Spawn(format!(
-            "ACL grant failed for {}: {error}",
+            "ACL grant failed for {}: {error}; {ACL_FAILURE_HINT}",
             program.display()
         ))
     })
@@ -704,7 +721,11 @@ fn launch(spec: &CommandSpec, sid: &Sid) -> Result<AppContainerChild, SandboxErr
     startup.StartupInfo.hStdError = stderr_write;
     startup.lpAttributeList = attribute_list;
 
-    let application = find_program(&spec.program).map(wide);
+    let resolved_program = find_program(&spec.program);
+    let application = resolved_program.as_ref().map(wide);
+    let program_display = resolved_program
+        .as_deref()
+        .unwrap_or_else(|| Path::new(&spec.program));
     let mut command_line = command_line(&spec.program, &spec.args);
     let current_dir = wide(&spec.cwd);
 
@@ -738,7 +759,9 @@ fn launch(spec: &CommandSpec, sid: &Sid) -> Result<AppContainerChild, SandboxErr
             stderr_write,
         );
         return Err(SandboxError::Spawn(format!(
-            "CreateProcessW failed: {}",
+            "CreateProcessW failed for {} in {}: {}; {SPAWN_FAILURE_HINT}",
+            program_display.display(),
+            spec.cwd.display(),
             last_error()
         )));
     }

@@ -319,6 +319,36 @@ fn validation_failure_skips_execution_and_records_invalid_audit() {
 }
 
 #[test]
+fn always_ask_is_not_remembered_after_allow_session() {
+    let (agent, audit) = test_agent_with_tool(Arc::new(AlwaysAskTool), AgentConfig::default());
+    let sink = RecordingSink::default();
+    let gate = CountingGate::default();
+
+    for id in ["first", "second"] {
+        let call = ToolCall {
+            id: id.to_owned(),
+            name: "always-ask".to_owned(),
+            arguments: "{}".to_owned(),
+        };
+        let payload = agent.execute_tool_call(
+            "session",
+            "turn",
+            &call,
+            &AtomicBool::new(false),
+            &sink,
+            &gate,
+        );
+        let payload: Value = serde_json::from_str(&payload).unwrap();
+        assert_eq!(payload["ok"], true, "{payload}");
+    }
+
+    assert_eq!(gate.requests.load(Ordering::Relaxed), 2);
+    let records = audit.records();
+    assert_eq!(records.len(), 2);
+    assert!(records.iter().all(|record| record.approved == Some(true)));
+}
+
+#[test]
 fn result_chars_limit_keeps_head_and_tail() {
     let (agent, audit) = test_agent_with_tool(
         Arc::new(OutputTool),
@@ -403,6 +433,54 @@ struct Gate(ApprovalDecision);
 impl ApprovalGate for Gate {
     fn request(&self, _request: ApprovalRequest) -> ApprovalDecision {
         self.0
+    }
+}
+
+#[derive(Default)]
+struct CountingGate {
+    requests: AtomicUsize,
+}
+
+impl ApprovalGate for CountingGate {
+    fn request(&self, request: ApprovalRequest) -> ApprovalDecision {
+        assert!(!request.remember);
+        self.requests.fetch_add(1, Ordering::Relaxed);
+        ApprovalDecision::AllowSession
+    }
+}
+
+struct AlwaysAskTool;
+
+impl Tool for AlwaysAskTool {
+    fn name(&self) -> &str {
+        "always-ask"
+    }
+
+    fn description(&self) -> &str {
+        "always asks"
+    }
+
+    fn parameters(&self) -> Value {
+        serde_json::json!({"type": "object"})
+    }
+
+    fn policy_request(&self, _args: &Value) -> Result<PolicyRequest, ToolError> {
+        Ok(PolicyRequest {
+            action: Action::Read,
+            resource: ".".to_owned(),
+        })
+    }
+
+    fn execute(
+        &self,
+        _context: &kl_tools::ToolContext<'_>,
+        _args: &Value,
+    ) -> Result<ToolOutcome, ToolError> {
+        Ok(ToolOutcome::ok("ok", "ok"))
+    }
+
+    fn always_ask(&self) -> bool {
+        true
     }
 }
 

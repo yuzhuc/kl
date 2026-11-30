@@ -2287,7 +2287,7 @@
                                                 BorderThickness="0,0,0,1" Padding="10,0">
                                             <Grid ColumnDefinitions="*,Auto">
                                                 <Button Classes="filter terminal-shell" VerticalAlignment="Center"
-                                                        ToolTip.Tip="{DynamicResource S.7005deaf}">
+                                                        ToolTip.Tip="{DynamicResource S.0ca3ead1}">
                                                     <StackPanel Orientation="Horizontal" Spacing="4">
                                                         <TextBlock Text="{Binding ActiveTerminalTab.ShellDisplayName}"
                                                                    FontSize="11.5" Foreground="{DynamicResource TextSecondary}" />

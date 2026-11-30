@@ -839,6 +839,39 @@ fn load_keeps_repeated_assistant_text() {
 }
 
 #[test]
+fn repeated_save_appends_checkpoints_without_duplicating_the_index() {
+    let temp = tempfile::tempdir().unwrap();
+    let store = SessionStore::new(temp.path()).unwrap();
+    let mut data = store
+        .create("D:/work", "openai", "gpt-test", "high")
+        .unwrap();
+    data.messages.push(serde_json::json!({
+        "role": "user",
+        "content": [{"type": "text", "data": "one"}]
+    }));
+    store.save(&data).unwrap();
+    data.meta.status = Some("completed".to_owned());
+    data.messages.push(serde_json::json!({
+        "role": "assistant",
+        "content": [{"type": "text", "data": "two"}]
+    }));
+    store.save(&data).unwrap();
+
+    let loaded = store.load(&data.meta.id).unwrap();
+    assert_eq!(loaded.messages.len(), 2);
+    assert_eq!(loaded.meta.status.as_deref(), Some("completed"));
+    assert_eq!(store.list().unwrap()[0].message_count, 2);
+    let index = std::fs::read_to_string(temp.path().join("session_index.jsonl")).unwrap();
+    assert_eq!(
+        index
+            .lines()
+            .filter(|line| line.contains(&data.meta.id))
+            .count(),
+        1
+    );
+}
+
+#[test]
 fn concurrent_save_does_not_drop_appended_events() {
     let temp = tempfile::tempdir().unwrap();
     let store = SessionStore::new(temp.path()).unwrap();

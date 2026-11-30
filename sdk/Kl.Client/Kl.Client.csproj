@@ -6,4 +6,8 @@
     <RootNamespace>Kl.Client</RootNamespace>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
   </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Kl.Tui.Tests" />
+  </ItemGroup>
 </Project>
