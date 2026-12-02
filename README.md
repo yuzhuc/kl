@@ -61,7 +61,7 @@ never execute tools or call providers directly. See
 | `scripts/` | Python build, package, validation, benchmark and demo scripts |
 | `docs/` | architecture, security, ADR and API docs |
 
-Cargo and .NET intermediates remain in repository cache directories. Final local builds are staged to `D:\kl\bin`.
+Cargo and .NET intermediates remain in repository cache directories. Final local builds are staged to `D:\kl\kl\bin`.
 
 ## Prerequisites
 
@@ -80,20 +80,22 @@ python scripts/build.py
 ```
 
 The build script keeps Cargo and .NET caches inside the repository and publishes
-the final GUI/TUI files to the sibling `bin` directory:
+the final GUI/TUI files to the `bin` directory under the repository root:
 
 ```text
 Caches:        D:\kl\kl\target, project bin/obj directories
-Final outputs: D:\kl\bin\gui, D:\kl\bin\tui
+Final outputs: D:\kl\kl\bin\gui, D:\kl\kl\bin\tui
 ```
 
-Local builds are intentionally framework-dependent and require the .NET 10
-Runtime on the target machine (on Windows, the .NET 10 Desktop Runtime includes
-it). This removes the bundled `System.*` runtime DLLs and keeps only application
-dependencies. The script detects the current OS/architecture automatically and
-creates `.bat` launchers on Windows or `.sh` launchers on Linux/macOS.
-Self-contained bundles remain the responsibility of the release packaging
-workflow, not local development builds.
+Local builds are self-contained by default and include the .NET 10 runtime, so
+the output runs without a separate runtime install. Pass `--framework-dependent`
+for a smaller lean build that requires the .NET 10 Runtime on the target machine
+(on Windows, the .NET 10 Desktop Runtime includes it). Pass `--single-file` to
+embed the runtime and dependencies into `kl.exe`, leaving only `kl.exe`,
+`kl-core.exe` and `kl-sandbox-runner.exe` in each app directory. The script
+detects the current OS/architecture automatically and creates `.bat` launchers
+on Windows or `.sh` launchers on Linux/macOS. On Windows, the Rust binaries link
+the C runtime statically, so they do not need the Visual C++ Redistributable.
 
 For component-level development:
 
@@ -117,11 +119,11 @@ dotnet run --project tui/Kl.Tui -- serve
 After `python scripts/build.py`, the desktop GUI can be started with:
 
 ```powershell
-D:\kl\bin\run-gui.bat
+D:\kl\kl\bin\run-gui.bat
 ```
 
-The build stages `kl-core.exe` next to both `bin/gui` and `bin/tui`, so the GUI
-finds Core automatically. When running from a component build, point
+The build stages `kl-core.exe` and `kl-sandbox-runner.exe` next to each app, and
+the clients find Core automatically. When running from a component build, point
 `KL_CORE_PATH` at a built `kl-core` binary or keep the `target/` directory next
 to the executable.
 

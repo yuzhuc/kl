@@ -12,7 +12,7 @@ from package_format import is_diagnostic_file
 
 
 ROOT = Path(__file__).resolve().parent.parent
-DEFAULT_OUTPUT = ROOT.parent / "bin"
+DEFAULT_OUTPUT = ROOT / "bin"
 
 
 def host_runtime() -> str:
@@ -70,6 +70,8 @@ def publish_apps(
     runtime: str,
     output: Path,
     env: dict[str, str],
+    self_contained: bool,
+    single_file: bool,
 ) -> Path:
     cargo_profile = "release" if configuration.lower() == "release" else "debug"
     core_name = "kl-core.exe" if runtime.startswith("win") else "kl-core"
@@ -88,10 +90,15 @@ def publish_apps(
         "-r",
         runtime,
         "--self-contained",
-        "false",
+        "true" if self_contained else "false",
         "-p:DebugType=None",
         "-p:DebugSymbols=false",
     ]
+    if single_file:
+        common.extend([
+            "-p:PublishSingleFile=true",
+            "-p:IncludeNativeLibrariesForSelfExtract=true",
+        ])
     run(["dotnet", "publish", "gui/Kl.Gui/Kl.Gui.csproj", *common, "-o", str(gui_output)], env)
     run(["dotnet", "publish", "tui/Kl.Tui/Kl.Tui.csproj", *common, "-o", str(tui_output)], env)
 
@@ -99,7 +106,7 @@ def publish_apps(
         raise SystemExit(f"core binary not found: {core}")
     if not runner.is_file():
         raise SystemExit(f"sandbox runner binary not found: {runner}")
-    for app_output in (tui_output, gui_output):
+    for app_output in (gui_output, tui_output):
         shutil.copy2(core, app_output / core_name)
         shutil.copy2(runner, app_output / runner_name)
 
@@ -146,6 +153,19 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--runtime", default=host_runtime(), help="dotnet publish runtime identifier")
     parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT)
     parser.add_argument("--skip-checks", action="store_true")
+    deployment = parser.add_mutually_exclusive_group()
+    deployment.add_argument(
+        "--self-contained", dest="self_contained", action="store_true", default=True,
+        help="include the .NET runtime in bin/gui and bin/tui (default)",
+    )
+    deployment.add_argument(
+        "--framework-dependent", dest="self_contained", action="store_false",
+        help="omit the .NET runtime for a smaller output",
+    )
+    deployment.add_argument(
+        "--single-file", action="store_true",
+        help="bundle the app, dependencies and runtime into one executable",
+    )
     return parser.parse_args()
 
 
@@ -171,13 +191,21 @@ def main() -> int:
     run(["cargo", "build", "-p", "kl-core", *profile], env)
     run(["cargo", "build", "-p", "kl-sandbox", "--bin", "kl-sandbox-runner", *profile], env)
 
-    core = publish_apps(args.configuration, args.runtime, output, env)
+    core = publish_apps(
+        args.configuration, args.runtime, output, env, args.self_contained, args.single_file,
+    )
     print(f"\nCaches: {ROOT / 'target'}")
     print(f"Final outputs: {output}")
     print(f"GUI: {output / 'gui'}")
     print(f"TUI: {output / 'tui'}")
     print(f"Core source: {core}")
-    print("Deployment: framework-dependent (lean local build)")
+    if args.single_file:
+        deployment = "self-contained single-file"
+    elif args.self_contained:
+        deployment = "self-contained"
+    else:
+        deployment = "framework-dependent (lean local build)"
+    print(f"Deployment: {deployment}")
     return 0
 
 
