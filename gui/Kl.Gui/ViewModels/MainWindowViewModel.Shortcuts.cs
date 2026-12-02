@@ -257,7 +257,8 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
     public int AutoArchiveIndex
     {
-        get => _state.AutoArchiveDays switch        {
+        get => _state.AutoArchiveDays switch
+        {
             > 0 and <= 7 => 1,
             > 7 => 2,
             _ => 0

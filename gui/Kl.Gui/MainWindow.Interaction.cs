@@ -1,4 +1,4 @@
-﻿using System.Collections.Specialized;
+using System.Collections.Specialized;
 using Avalonia;
 using System.Diagnostics;
 using System.ComponentModel;
@@ -148,10 +148,21 @@ public partial class MainWindow : Window
         _pinnedDragging = false;
     }
 
-    private void HideDropIndicator() => DropIndicator.IsVisible = false;
+    private void HideDropIndicator()
+    {
+        if (_mainOverlays is null)
+        {
+            return;
+        }
+        DropIndicator.IsVisible = false;
+    }
 
     private void UpdateDropIndicator(double pointerY)
     {
+        if (_mainOverlays is null)
+        {
+            return;
+        }
         var rows = GetDragRowBounds();
         if (rows.Count == 0)
         {
@@ -283,13 +294,13 @@ public partial class MainWindow : Window
         StartPreviewClose();
     }
 
-    private void OnPreviewCardPointerEntered(object? sender, PointerEventArgs eventArgs)
+    internal void OnPreviewCardPointerEntered(object? sender, PointerEventArgs eventArgs)
     {
         _previewShowTimer.Stop();
         _previewCloseTimer.Stop();
     }
 
-    private void OnPreviewCardPointerExited(object? sender, PointerEventArgs eventArgs) =>
+    internal void OnPreviewCardPointerExited(object? sender, PointerEventArgs eventArgs) =>
         StartPreviewClose();
 
     private void StartPreviewClose()
@@ -333,6 +344,10 @@ public partial class MainWindow : Window
 
     private void HidePreviewCards()
     {
+        if (_mainOverlays is null)
+        {
+            return;
+        }
         _previewCloseTimer.Stop();
         _previewShowTimer.Stop();
         _previewPendingRow = null;
@@ -343,11 +358,12 @@ public partial class MainWindow : Window
     }
 
     private bool IsSidebarMenuOpen =>
-        WorkspaceMenuPopup.IsOpen || SectionMenuOverlay.IsVisible
-        || PinnedSectionMenuPopup.IsOpen || NotificationMenuPopup.IsOpen;
+        (_workspaceMenuPopup?.IsOpen == true) || (_mainOverlays is not null && SectionMenuOverlay.IsVisible)
+        || (_pinnedSectionMenuPopup?.IsOpen == true) || (_notificationMenuPopup?.IsOpen == true);
 
     private void ShowSessionPreview(Control row, SessionItemViewModel session)
     {
+        EnsureMainOverlays();
         if (IsSidebarMenuOpen)
         {
             HidePreviewCards();
@@ -363,6 +379,7 @@ public partial class MainWindow : Window
 
     private void ShowWorkspacePreview(Control row, WorkspaceItemViewModel workspace)
     {
+        EnsureMainOverlays();
         if (IsSidebarMenuOpen)
         {
             HidePreviewCards();
@@ -416,25 +433,25 @@ public partial class MainWindow : Window
         }, DispatcherPriority.Background);
     }
 
-    private void OnOrganizeSidebarRowEntered(object? sender, PointerEventArgs eventArgs)
+    internal void OnOrganizeSidebarRowEntered(object? sender, PointerEventArgs eventArgs)
     {
         CancelSectionSubmenuClose();
         ShowProjectSectionSubmenu(sender as Control, organize: true);
     }
 
-    private void OnSessionSortRowEntered(object? sender, PointerEventArgs eventArgs)
+    internal void OnSessionSortRowEntered(object? sender, PointerEventArgs eventArgs)
     {
         CancelSectionSubmenuClose();
         ShowProjectSectionSubmenu(sender as Control, organize: false);
     }
 
-    private void OnOrganizeSidebarRowClicked(object? sender, RoutedEventArgs eventArgs) =>
+    internal void OnOrganizeSidebarRowClicked(object? sender, RoutedEventArgs eventArgs) =>
         ShowProjectSectionSubmenu(sender as Control, organize: true);
 
-    private void OnSessionSortRowClicked(object? sender, RoutedEventArgs eventArgs) =>
+    internal void OnSessionSortRowClicked(object? sender, RoutedEventArgs eventArgs) =>
         ShowProjectSectionSubmenu(sender as Control, organize: false);
 
-    private void OnProjectSectionMenuRowExited(object? sender, PointerEventArgs eventArgs)
+    internal void OnProjectSectionMenuRowExited(object? sender, PointerEventArgs eventArgs)
     {
         // PointerExited can be delivered after the next row's PointerEntered while
         // moving between rows; only schedule a close when the pointer left both
@@ -445,7 +462,7 @@ public partial class MainWindow : Window
         }
     }
 
-    private void OnProjectSectionMenuPointerMoved(object? sender, PointerEventArgs eventArgs)
+    internal void OnProjectSectionMenuPointerMoved(object? sender, PointerEventArgs eventArgs)
     {
         // Row PointerEntered can be unreliable while a popup window owns the
         // pointer, so drive the submenu from the card's pointer position too.
@@ -464,7 +481,7 @@ public partial class MainWindow : Window
         ShowProjectSectionSubmenu(null, organize);
     }
 
-    private void OnProjectSectionMenuCardPointerExited(object? sender, PointerEventArgs eventArgs)
+    internal void OnProjectSectionMenuCardPointerExited(object? sender, PointerEventArgs eventArgs)
     {
         if (!ProjectSectionSubmenuCard.IsPointerOver && !ProjectSectionSubmenuCard.IsVisible)
         {
@@ -476,10 +493,10 @@ public partial class MainWindow : Window
         }
     }
 
-    private void OnProjectSectionSubmenuPointerEntered(object? sender, PointerEventArgs eventArgs) =>
+    internal void OnProjectSectionSubmenuPointerEntered(object? sender, PointerEventArgs eventArgs) =>
         CancelSectionSubmenuClose();
 
-    private void OnProjectSectionSubmenuPointerExited(object? sender, PointerEventArgs eventArgs) =>
+    internal void OnProjectSectionSubmenuPointerExited(object? sender, PointerEventArgs eventArgs) =>
         StartSectionSubmenuClose();
 
     private void CancelSectionSubmenuClose() => _sectionSubmenuCloseTimer.Stop();
@@ -512,6 +529,10 @@ public partial class MainWindow : Window
 
     private void CloseProjectSectionMenus()
     {
+        if (_mainOverlays is null)
+        {
+            return;
+        }
         _sectionSubmenuCloseTimer.Stop();
         ProjectSectionSubmenuCard.IsVisible = false;
         if (!SectionMenuOverlay.IsVisible)
@@ -522,31 +543,31 @@ public partial class MainWindow : Window
         SectionMenuOverlay.IsVisible = false;
     }
 
-    private void OnSectionMenuDismissPressed(object? sender, PointerPressedEventArgs eventArgs)
+    internal void OnSectionMenuDismissPressed(object? sender, PointerPressedEventArgs eventArgs)
     {
         CloseProjectSectionMenus();
         eventArgs.Handled = true;
     }
 
-    private void OnGroupByProjectClicked(object? sender, RoutedEventArgs eventArgs)
+    internal void OnGroupByProjectClicked(object? sender, RoutedEventArgs eventArgs)
     {
         _viewModel.SetSidebarGrouped(true);
         CloseProjectSectionMenus();
     }
 
-    private void OnMergeDisplayClicked(object? sender, RoutedEventArgs eventArgs)
+    internal void OnMergeDisplayClicked(object? sender, RoutedEventArgs eventArgs)
     {
         _viewModel.SetSidebarGrouped(false);
         CloseProjectSectionMenus();
     }
 
-    private void OnSortByUpdatedClicked(object? sender, RoutedEventArgs eventArgs)
+    internal void OnSortByUpdatedClicked(object? sender, RoutedEventArgs eventArgs)
     {
         _viewModel.SetSessionSort("updated");
         CloseProjectSectionMenus();
     }
 
-    private void OnSortByCreatedClicked(object? sender, RoutedEventArgs eventArgs)
+    internal void OnSortByCreatedClicked(object? sender, RoutedEventArgs eventArgs)
     {
         _viewModel.SetSessionSort("created");
         CloseProjectSectionMenus();
@@ -688,16 +709,16 @@ public partial class MainWindow : Window
         ActivateRailSection(AppSection.Plugins);
     }
 
-    private void OnPluginsTabClicked(object? sender, RoutedEventArgs eventArgs) =>
+    internal void OnPluginsTabClicked(object? sender, RoutedEventArgs eventArgs) =>
         _viewModel.ShowPluginsList();
 
-    private void OnSkillsTabClicked(object? sender, RoutedEventArgs eventArgs) =>
+    internal void OnSkillsTabClicked(object? sender, RoutedEventArgs eventArgs) =>
         _viewModel.ShowSkillsList();
 
     private void OnRefreshSkillsClicked(object? sender, RoutedEventArgs eventArgs) =>
         _ = _viewModel.RefreshSkillsAsync();
 
-    private void OnNavAutomationClicked(object? sender, RoutedEventArgs eventArgs)
+    internal void OnNavAutomationClicked(object? sender, RoutedEventArgs eventArgs)
     {
         if (SkipPointerGeneratedRailClick())
         {
@@ -766,22 +787,22 @@ public partial class MainWindow : Window
         AutomationRailButton.Classes.Set("active", section == AppSection.Automation);
     }
 
-    private void OnAutomationFilterAllClicked(object? sender, RoutedEventArgs eventArgs) =>
+    internal void OnAutomationFilterAllClicked(object? sender, RoutedEventArgs eventArgs) =>
         _viewModel.SetAutomationFilter(AutomationFilter.All);
 
-    private void OnAutomationFilterActiveClicked(object? sender, RoutedEventArgs eventArgs) =>
+    internal void OnAutomationFilterActiveClicked(object? sender, RoutedEventArgs eventArgs) =>
         _viewModel.SetAutomationFilter(AutomationFilter.Active);
 
-    private void OnAutomationFilterEndedClicked(object? sender, RoutedEventArgs eventArgs) =>
+    internal void OnAutomationFilterEndedClicked(object? sender, RoutedEventArgs eventArgs) =>
         _viewModel.SetAutomationFilter(AutomationFilter.Ended);
 
-    private void OnNewAutomationClicked(object? sender, RoutedEventArgs eventArgs)
+    internal void OnNewAutomationClicked(object? sender, RoutedEventArgs eventArgs)
     {
         _viewModel.BeginCreateAutomation();
         Dispatcher.UIThread.Post(() => AutomationNameBox.Focus(), DispatcherPriority.Background);
     }
 
-    private void OnEditAutomationClicked(object? sender, RoutedEventArgs eventArgs)
+    internal void OnEditAutomationClicked(object? sender, RoutedEventArgs eventArgs)
     {
         if (GetAutomation(sender) is { } automation)
         {
@@ -790,7 +811,7 @@ public partial class MainWindow : Window
         }
     }
 
-    private void OnToggleAutomationClicked(object? sender, RoutedEventArgs eventArgs)
+    internal void OnToggleAutomationClicked(object? sender, RoutedEventArgs eventArgs)
     {
         if (GetAutomation(sender) is { } automation)
         {
@@ -798,7 +819,7 @@ public partial class MainWindow : Window
         }
     }
 
-    private async void OnRunAutomationClicked(object? sender, RoutedEventArgs eventArgs)
+    internal async void OnRunAutomationClicked(object? sender, RoutedEventArgs eventArgs)
     {
         if (GetAutomation(sender) is { } automation)
         {
@@ -806,7 +827,7 @@ public partial class MainWindow : Window
         }
     }
 
-    private void OnDeleteAutomationClicked(object? sender, RoutedEventArgs eventArgs)
+    internal void OnDeleteAutomationClicked(object? sender, RoutedEventArgs eventArgs)
     {
         if (GetAutomation(sender) is { } automation)
         {
@@ -814,10 +835,10 @@ public partial class MainWindow : Window
         }
     }
 
-    private void OnSaveAutomationClicked(object? sender, RoutedEventArgs eventArgs) =>
+    internal void OnSaveAutomationClicked(object? sender, RoutedEventArgs eventArgs) =>
         _viewModel.SaveAutomation();
 
-    private void OnConfirmDeleteAutomationClicked(object? sender, RoutedEventArgs eventArgs) =>
+    internal void OnConfirmDeleteAutomationClicked(object? sender, RoutedEventArgs eventArgs) =>
         _viewModel.ConfirmDeleteAutomation();
 
     private async void OnAutomationTimerTick(object? sender, EventArgs eventArgs)

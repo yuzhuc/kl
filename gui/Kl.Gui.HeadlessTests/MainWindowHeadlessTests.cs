@@ -94,12 +94,12 @@ public sealed class MainWindowHeadlessTests
         vm.OpenSettings(SettingsPane.General);
         Dispatcher.UIThread.RunJobs();
 
-        var search = window.FindControl<TextBox>("SettingsSearchBox");
+        var search = window.SettingsOverlay.FindControl<TextBox>("SettingsSearchBox");
         Assert.NotNull(search);
         search.Text = "no-such-setting";
         Dispatcher.UIThread.RunJobs();
 
-        var noMatch = window.FindControl<TextBlock>("SettingsNoMatch");
+        var noMatch = window.SettingsOverlay.FindControl<TextBlock>("SettingsNoMatch");
         Assert.NotNull(noMatch);
         Assert.True(noMatch.IsVisible);
 
@@ -125,12 +125,12 @@ public sealed class MainWindowHeadlessTests
         var probe = new Kl.Gui.Controls.HighlightTextBlock { Text = "mock-settings-hit" };
         auditPane.Children.Add(new Border { Child = probe });
 
-        var search = window.FindControl<TextBox>("SettingsSearchBox")!;
+        var search = window.SettingsOverlay.FindControl<TextBox>("SettingsSearchBox")!;
         search.Text = "mock-settings-hit";
         Dispatcher.UIThread.RunJobs();
 
         Assert.Equal(SettingsPane.Audit, vm.ActiveSettingsPane);
-        Assert.False(window.FindControl<TextBlock>("SettingsNoMatch")!.IsVisible);
+        Assert.False(window.SettingsOverlay.FindControl<TextBlock>("SettingsNoMatch")!.IsVisible);
         Assert.Equal("mock-settings-hit", probe.HighlightQuery);
         Assert.NotNull(probe.Inlines);
 
@@ -183,7 +183,7 @@ public sealed class MainWindowHeadlessTests
         vm.OpenSettings(SettingsPane.General);
         Dispatcher.UIThread.RunJobs();
 
-        var search = window.FindControl<TextBox>("SettingsSearchBox")!;
+        var search = window.SettingsOverlay.FindControl<TextBox>("SettingsSearchBox")!;
         search.Text = "语言";
         Dispatcher.UIThread.RunJobs();
         window.UpdateLayout();
@@ -191,7 +191,7 @@ public sealed class MainWindowHeadlessTests
         var select = window.GetVisualDescendants().OfType<ComboBox>()
             .Single(control => control.Name == "LanguageSelect");
         Assert.True(select.IsEffectivelyVisible);
-        Assert.False(window.FindControl<TextBlock>("SettingsNoMatch")!.IsVisible);
+        Assert.False(window.SettingsOverlay.FindControl<TextBlock>("SettingsNoMatch")!.IsVisible);
 
         window.Close();
         Dispatcher.UIThread.RunJobs();
@@ -210,7 +210,7 @@ public sealed class MainWindowHeadlessTests
         vm.OpenSettings(SettingsPane.General);
         Dispatcher.UIThread.RunJobs();
 
-        var search = window.FindControl<TextBox>("SettingsSearchBox")!;
+        var search = window.SettingsOverlay.FindControl<TextBox>("SettingsSearchBox")!;
         search.Text = "语言";
         Dispatcher.UIThread.RunJobs();
 
@@ -218,7 +218,7 @@ public sealed class MainWindowHeadlessTests
         Dispatcher.UIThread.RunJobs();
 
         Assert.Equal(string.Empty, search.Text);
-        Assert.False(window.FindControl<TextBlock>("SettingsNoMatch")!.IsVisible);
+        Assert.False(window.SettingsOverlay.FindControl<TextBlock>("SettingsNoMatch")!.IsVisible);
 
         vm.LanguageIndex = 0;
         window.Close();
@@ -236,6 +236,7 @@ public sealed class MainWindowHeadlessTests
         var window = new MainWindow(vm);
         window.Show();
         Dispatcher.UIThread.RunJobs();
+        window.EnsureMainOverlays();
 
         List<string?> Texts() => window.GetLogicalDescendants()
             .OfType<TextBlock>()
@@ -289,7 +290,7 @@ public sealed class MainWindowHeadlessTests
         Assert.False(window.FindControl<Grid>("ContentHost")!.IsEnabled);
         Assert.False(window.FindControl<Border>("SidebarPanelBorder")!.IsEnabled);
         // The page starts after the rail, so the rail stays visible and usable.
-        Assert.Equal(new Thickness(52, 0, 0, 0), window.FindControl<Grid>("SettingsHost")!.Margin);
+        Assert.Equal(new Thickness(52, 0, 0, 0), window.FindControl<ContentControl>("SettingsOverlayHost")!.Margin);
         Assert.Contains("active", window.FindControl<Button>("SettingsRailButton")!.Classes);
 
         window.Close();

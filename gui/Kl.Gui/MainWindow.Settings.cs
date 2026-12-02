@@ -29,6 +29,66 @@ namespace Kl.Gui;
 public partial class MainWindow : Window
 {
     private string _settingsQuery = string.Empty;
+    private Views.SettingsOverlayView? _settingsOverlay;
+    private SettingsGeneralView? _generalSettingsView;
+    private SettingsModelsView? _modelsSettingsView;
+    private SettingsIntegrationView? _integrationSettingsView;
+    private SettingsCodingView? _codingSettingsView;
+    private Border SettingsPanelBorder = null!;
+    private Border SettingsNavPanelBorder = null!;
+    private Border SettingsNavResizeHandle = null!;
+    private ScrollViewer SettingsScroller = null!;
+    private ScrollViewer SettingsNavScroller = null!;
+    private StackPanel SettingsNavPanel = null!;
+    private StackPanel SettingsColumn = null!;
+    private Grid SettingsPanesPanel = null!;
+    private ContentControl GeneralSettingsHost = null!;
+    private ContentControl ModelsSettingsHost = null!;
+    private ContentControl IntegrationSettingsHost = null!;
+    private ContentControl CodingSettingsHost = null!;
+    private TextBox SettingsSearchBox = null!;
+    private TextBlock SettingsNoMatch = null!;
+
+    /// <summary>Inflated settings root for tests: window.FindControl cannot see lazily parsed names.</summary>
+    internal Views.SettingsOverlayView SettingsOverlay
+    {
+        get
+        {
+            EnsureSettingsOverlay();
+            return _settingsOverlay!;
+        }
+    }
+
+    /// <summary>Inflates the settings page on first open instead of at startup.</summary>
+    private void EnsureSettingsOverlay()
+    {
+        if (_settingsOverlay is not null)
+        {
+            return;
+        }
+        _settingsOverlay = new Views.SettingsOverlayView();
+        SettingsOverlayHost.Content = _settingsOverlay;
+        SettingsPanelBorder = _settingsOverlay.FindControl<Border>("SettingsPanelBorder")!;
+        SettingsNavPanelBorder = _settingsOverlay.FindControl<Border>("SettingsNavPanelBorder")!;
+        SettingsNavResizeHandle = _settingsOverlay.FindControl<Border>("SettingsNavResizeHandle")!;
+        SettingsScroller = _settingsOverlay.FindControl<ScrollViewer>("SettingsScroller")!;
+        SettingsNavScroller = _settingsOverlay.FindControl<ScrollViewer>("SettingsNavScroller")!;
+        SettingsNavPanel = _settingsOverlay.FindControl<StackPanel>("SettingsNavPanel")!;
+        SettingsColumn = _settingsOverlay.FindControl<StackPanel>("SettingsColumn")!;
+        SettingsPanesPanel = _settingsOverlay.FindControl<Grid>("SettingsPanesPanel")!;
+        GeneralSettingsHost = _settingsOverlay.FindControl<ContentControl>("GeneralSettingsHost")!;
+        ModelsSettingsHost = _settingsOverlay.FindControl<ContentControl>("ModelsSettingsHost")!;
+        IntegrationSettingsHost = _settingsOverlay.FindControl<ContentControl>("IntegrationSettingsHost")!;
+        CodingSettingsHost = _settingsOverlay.FindControl<ContentControl>("CodingSettingsHost")!;
+        SettingsSearchBox = _settingsOverlay.FindControl<TextBox>("SettingsSearchBox")!;
+        SettingsNoMatch = _settingsOverlay.FindControl<TextBlock>("SettingsNoMatch")!;
+        SettingsPanesPanel.LayoutUpdated += (_, _) => FlushDeferredAccessibility();
+        SettingsNavScroller.SizeChanged += (_, _) => FitSettingsNavWidth();
+        SettingsScroller.SizeChanged += (_, _) => SettingsColumn.Width = Math.Min(
+            760,
+            Math.Max(320, SettingsScroller.Bounds.Width - SettingsScroller.Padding.Left
+                - SettingsScroller.Padding.Right));
+    }
 
     private void OnNavSettingsClicked(object? sender, RoutedEventArgs eventArgs)
     {
@@ -132,10 +192,10 @@ public partial class MainWindow : Window
         }
     }
 
-    private void OnCancelWorktreeDeleteClicked(object? sender, RoutedEventArgs eventArgs) =>
+    internal void OnCancelWorktreeDeleteClicked(object? sender, RoutedEventArgs eventArgs) =>
         _viewModel.CancelDeleteWorktree();
 
-    private async void OnConfirmWorktreeDeleteClicked(object? sender, RoutedEventArgs eventArgs) =>
+    internal async void OnConfirmWorktreeDeleteClicked(object? sender, RoutedEventArgs eventArgs) =>
         await _viewModel.ConfirmDeleteWorktreeAsync();
 
     internal void OnOpenWorktreeClicked(object? sender, RoutedEventArgs eventArgs)
@@ -375,6 +435,7 @@ public partial class MainWindow : Window
 
     private void SwitchSettingsPane(SettingsPane pane)
     {
+        EnsureSettingsOverlay();
         // Clicking the already-selected item is a no-op: re-running the switch
         // would reset the pane scroll under the user.
         if (pane == _viewModel.ActiveSettingsPane)
@@ -400,18 +461,18 @@ public partial class MainWindow : Window
             OnSettingsTabClicked(tab, new RoutedEventArgs());
         }
 
-        this.FindControl<TextBox>("RemoteEndpointBox")?.Focus();
+        _codingSettingsView?.FindControl<TextBox>("RemoteEndpointBox")?.Focus();
     }
 
-    private void OnSettingsScrollerPointerPressed(object? sender, PointerPressedEventArgs eventArgs) =>
+    internal void OnSettingsScrollerPointerPressed(object? sender, PointerPressedEventArgs eventArgs) =>
         FocusManager?.Focus(null, NavigationMethod.Unspecified, KeyModifiers.None);
 
     /// <summary>Codex keeps the appearance pane's advanced card collapsed until asked for.</summary>
     internal void OnAppearanceAdvancedClicked(object? sender, RoutedEventArgs eventArgs)
     {
-        if (this.FindControl<StackPanel>("AppearanceAdvancedPanel") is not { } panel
-            || this.FindControl<Avalonia.Controls.Shapes.Path>("AppearanceAdvancedChevronRight") is not { } right
-            || this.FindControl<Avalonia.Controls.Shapes.Path>("AppearanceAdvancedChevronDown") is not { } down)
+        if (_generalSettingsView?.FindControl<StackPanel>("AppearanceAdvancedPanel") is not { } panel
+            || _generalSettingsView?.FindControl<Avalonia.Controls.Shapes.Path>("AppearanceAdvancedChevronRight") is not { } right
+            || _generalSettingsView?.FindControl<Avalonia.Controls.Shapes.Path>("AppearanceAdvancedChevronDown") is not { } down)
         {
             return;
         }
@@ -422,6 +483,30 @@ public partial class MainWindow : Window
     }
 
     /// <summary>Marks the selected appearance preview and routes clicks to the theme mode.</summary>
+    private bool _settingsViewsReady;
+
+    /// <summary>Builds the heavy settings views on first open instead of at startup.</summary>
+    private void EnsureSettingsViews()
+    {
+        if (_settingsViewsReady)
+        {
+            return;
+        }
+        _settingsViewsReady = true;
+        EnsureSettingsOverlay();
+        _generalSettingsView = new SettingsGeneralView();
+        _modelsSettingsView = new SettingsModelsView();
+        _integrationSettingsView = new SettingsIntegrationView();
+        _codingSettingsView = new SettingsCodingView();
+        GeneralSettingsHost.Content = _generalSettingsView;
+        ModelsSettingsHost.Content = _modelsSettingsView;
+        IntegrationSettingsHost.Content = _integrationSettingsView;
+        CodingSettingsHost.Content = _codingSettingsView;
+        WireSettingsChevrons();
+        WireComboBoxMenus(_settingsOverlay);
+        ApplyMotionMode();
+    }
+
     private void WireSettingsChevrons()
     {
         var modeCards = SettingsPanesPanel.GetLogicalDescendants().OfType<Border>()
@@ -493,22 +578,55 @@ public partial class MainWindow : Window
         }
     }
 
-    internal void OnEditAgentsClicked(object? sender, RoutedEventArgs eventArgs) =>
+    internal void OnEditAgentsClicked(object? sender, RoutedEventArgs eventArgs)
+    {
+        EnsureMainOverlays();
         _viewModel.OpenAgentsEditor();
+    }
 
-    private void OnCloseAgentsEditorClicked(object? sender, RoutedEventArgs eventArgs) =>
+    internal void OnCloseAgentsEditorClicked(object? sender, RoutedEventArgs eventArgs) =>
         _viewModel.CloseAgentsEditor();
 
-    private void OnSaveAgentsClicked(object? sender, RoutedEventArgs eventArgs) =>
+    internal void OnSaveAgentsClicked(object? sender, RoutedEventArgs eventArgs) =>
         _viewModel.SaveAgents();
 
     /// <summary>Chevron rows without a destination become clickable and open the detail sheet.</summary>
+    private bool _lazyPagesReady;
+    /// <summary>Inflates the non-chat pages on first navigation instead of at startup.</summary>
+    private void EnsureLazyPages()
+    {
+        if (_lazyPagesReady)
+        {
+            return;
+        }
+        _lazyPagesReady = true;
+        PluginsSidebarHost.Content = new Views.PluginsSidebarView();
+        AutomationSidebarHost.Content = new Views.AutomationSidebarView();
+        ProjectsSidebarHost.Content = new Views.ProjectsSidebarView();
+        LibrarySidebarHost.Content = new Views.LibrarySidebarView();
+        ProjectsMainHost.Content = new Views.ProjectsMainView();
+        AutomationMainHost.Content = new Views.AutomationMainView();
+    }
+
+    private void OnLazyPagesChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(MainWindowViewModel.IsPluginsPage)
+            || e.PropertyName == nameof(MainWindowViewModel.IsAutomationPage)
+            || e.PropertyName == nameof(MainWindowViewModel.IsProjectsPage)
+            || e.PropertyName == nameof(MainWindowViewModel.IsLibraryPage))
+        {
+            EnsureLazyPages();
+        }
+    }
+
     private void OnSettingsPaneChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName is null || !e.PropertyName.StartsWith("IsSettings", StringComparison.Ordinal))
             return;
         if (_viewModel.IsSettingsOpen)
         {
+            EnsureSettingsOverlay();
+            EnsureSettingsViews();
             // A pane switch needs a layout pass before names and title focus can be set.
             _accessibleNamesPending = true;
             _settingsTitleFocusPending = true;
@@ -555,6 +673,10 @@ public partial class MainWindow : Window
     // Keep the selected row visible, as Codex does when a pane deep in the list is opened.
     private void ScrollActiveSettingsNavIntoView()
     {
+        if (_settingsOverlay is null)
+        {
+            return;
+        }
         foreach (var child in SettingsNavPanel.Children)
         {
             if (child is Button { Classes: var classes } button && classes.Contains("active"))
@@ -573,9 +695,9 @@ public partial class MainWindow : Window
     }
 
     /// <summary>Codex hangs a menu off the right edge of its trigger instead of centring it.</summary>
-    private void WireComboBoxMenus()
+    private void WireComboBoxMenus(Control? root = null)
     {
-        foreach (var combo in this.GetLogicalDescendants().OfType<ComboBox>())
+        foreach (var combo in (root ?? this).GetLogicalDescendants().OfType<ComboBox>())
         {
             combo.DropDownOpened += (_, _) =>
             {
@@ -587,7 +709,7 @@ public partial class MainWindow : Window
         }
     }
 
-    private void OnSettingsSearchChanged(object? sender, TextChangedEventArgs eventArgs) =>
+    internal void OnSettingsSearchChanged(object? sender, TextChangedEventArgs eventArgs) =>
         ApplySettingsSearch();
 
     /// <summary>
@@ -597,6 +719,11 @@ public partial class MainWindow : Window
     /// </summary>
     private void ApplySettingsSearch()
     {
+        if (_settingsOverlay is null)
+        {
+            // The settings page parses on first open; there is nothing to search before that.
+            return;
+        }
         var query = SettingsSearchBox.Text?.Trim() ?? string.Empty;
         if (query == _settingsQuery)
         {
@@ -675,7 +802,7 @@ public partial class MainWindow : Window
         Dispatcher.UIThread.Post(() => ProjectNameBox.Focus(), DispatcherPriority.Background);
     }
 
-    private async void OnCreateProjectBrowseClicked(object? sender, RoutedEventArgs eventArgs)
+    internal async void OnCreateProjectBrowseClicked(object? sender, RoutedEventArgs eventArgs)
     {
         var folders = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
         {
@@ -689,10 +816,10 @@ public partial class MainWindow : Window
         }
     }
 
-    private void OnCreateProjectCancelClicked(object? sender, RoutedEventArgs eventArgs) =>
+    internal void OnCreateProjectCancelClicked(object? sender, RoutedEventArgs eventArgs) =>
         _viewModel.CloseCreateProjectDialog();
 
-    private void OnCreateProjectConfirmClicked(object? sender, RoutedEventArgs eventArgs) =>
+    internal void OnCreateProjectConfirmClicked(object? sender, RoutedEventArgs eventArgs) =>
         _viewModel.CreateProjectFromDraft();
 
     private async Task PickWorkspaceAsync()
@@ -725,7 +852,7 @@ public partial class MainWindow : Window
         ShowToast(Loc.T("已保存"));
     }
 
-    private void OnLibraryItemClicked(object? sender, RoutedEventArgs eventArgs)
+    internal void OnLibraryItemClicked(object? sender, RoutedEventArgs eventArgs)
     {
         if (sender is Button { DataContext: LibraryItemViewModel item })
         {
@@ -979,7 +1106,7 @@ public partial class MainWindow : Window
         }
     }
 
-    private void OnOpenPluginDirectoryClicked(object? sender, RoutedEventArgs eventArgs)
+    internal void OnOpenPluginDirectoryClicked(object? sender, RoutedEventArgs eventArgs)
     {
         if (BlockRemoteLocalPath(Loc.T("打开插件目录")))
         {
@@ -1020,7 +1147,7 @@ public partial class MainWindow : Window
         }
     }
 
-    private async void OnImportPluginClicked(object? sender, RoutedEventArgs eventArgs)
+    internal async void OnImportPluginClicked(object? sender, RoutedEventArgs eventArgs)
     {
         var folders = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
         {
@@ -1131,13 +1258,16 @@ public partial class MainWindow : Window
     internal async void OnReconnectCoreClicked(object? sender, RoutedEventArgs eventArgs) =>
         await _viewModel.RetryCoreAsync();
 
-    internal void OnOpenCleanupClicked(object? sender, RoutedEventArgs eventArgs) =>
+    internal void OnOpenCleanupClicked(object? sender, RoutedEventArgs eventArgs)
+    {
+        EnsureMainOverlays();
         _viewModel.OpenCleanupDialog();
+    }
 
-    private void OnCloseCleanupDialogClicked(object? sender, RoutedEventArgs eventArgs) =>
+    internal void OnCloseCleanupDialogClicked(object? sender, RoutedEventArgs eventArgs) =>
         _viewModel.CloseCleanupDialog();
 
-    private void OnCleanupDeleteClicked(object? sender, RoutedEventArgs eventArgs)
+    internal void OnCleanupDeleteClicked(object? sender, RoutedEventArgs eventArgs)
     {
         if (sender is Control { Tag: SessionItemViewModel session })
         {
@@ -1145,10 +1275,10 @@ public partial class MainWindow : Window
         }
     }
 
-    private void OnCloseDialogClicked(object? sender, RoutedEventArgs eventArgs) =>
+    internal void OnCloseDialogClicked(object? sender, RoutedEventArgs eventArgs) =>
         _viewModel.CloseDialogs();
 
-    private async void OnEditProjectAddFolderClicked(object? sender, RoutedEventArgs eventArgs)
+    internal async void OnEditProjectAddFolderClicked(object? sender, RoutedEventArgs eventArgs)
     {
         var folders = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
         {
@@ -1162,12 +1292,12 @@ public partial class MainWindow : Window
         }
     }
 
-    private void OnRemoveWorkspaceFromDialogClicked(object? sender, RoutedEventArgs eventArgs) =>
+    internal void OnRemoveWorkspaceFromDialogClicked(object? sender, RoutedEventArgs eventArgs) =>
         _viewModel.RemoveWorkspaceFromDialog();
 
-    private void OnConfirmRenameClicked(object? sender, RoutedEventArgs eventArgs) =>
+    internal void OnConfirmRenameClicked(object? sender, RoutedEventArgs eventArgs) =>
         _viewModel.ConfirmRename();
 
-    private void OnConfirmDeleteClicked(object? sender, RoutedEventArgs eventArgs) =>
+    internal void OnConfirmDeleteClicked(object? sender, RoutedEventArgs eventArgs) =>
         _viewModel.ConfirmDelete();
 }

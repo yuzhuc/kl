@@ -18,6 +18,7 @@ public sealed partial class MainWindowViewModel
     private readonly Action<Action> _dispatch;
     private CancellationTokenSource? _turnCancellation;
     private CancellationTokenSource? _reconnectCancellation;
+    private int _shutdownStarted;
     private volatile bool _isAutoReconnecting;
     private DateTimeOffset _suppressCompactionUntil;
     private ChatItemViewModel? _activeToolItem;
@@ -1420,28 +1421,6 @@ public sealed partial class MainWindowViewModel
             item.SetImageCount(count);
         }
     }
-
-    private static int CountImageMentions(string? text)
-    {
-        if (string.IsNullOrEmpty(text))
-        {
-            return 0;
-        }
-
-        var count = 0;
-        foreach (var extension in new[] { ".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp" })
-        {
-            var index = 0;
-            while ((index = text.IndexOf(extension, index, StringComparison.OrdinalIgnoreCase)) >= 0)
-            {
-                count++;
-                index += extension.Length;
-            }
-        }
-
-        return count;
-    }
-
     private void FinishTurn(string status)
     {
         IsBusy = false;
@@ -1508,7 +1487,14 @@ public sealed partial class MainWindowViewModel
 
     public async Task ShutdownAsync()
     {
-        _turnCancellation?.Cancel();
+        if (Interlocked.Exchange(ref _shutdownStarted, 1) != 0)
+        {
+            return;
+        }
+        var turnCancellation = _turnCancellation;
+        _turnCancellation = null;
+        turnCancellation?.Cancel();
+        turnCancellation?.Dispose();
         CancelAutoReconnect();
         await CloseCoreSessionQuietlyAsync().ConfigureAwait(false);
         await _core.DisposeAsync().ConfigureAwait(false);

@@ -318,10 +318,11 @@ public sealed class MainWindowInteractionTests
         vm.Workspaces[0].Sessions.Add(session);
         vm.RefreshRecentSessions();
 
-        vm.OpenSettings(SettingsPane.Archived);
-        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
         var window = new MainWindow(vm);
         window.Show();
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        window.EnsureMainOverlays();
+        vm.OpenSettings(SettingsPane.Archived);
         Avalonia.Threading.Dispatcher.UIThread.RunJobs();
         window.UpdateLayout();
 
@@ -413,15 +414,16 @@ public sealed class MainWindowInteractionTests
         window.Show();
         Avalonia.Threading.Dispatcher.UIThread.RunJobs();
 
-        var toast = Assert.IsType<Border>(window.FindControl<Border>("ToastHost"));
+        window.EnsureMainOverlays();
+        var toast = Assert.IsType<Border>(window.MainOverlays.FindControl<Border>("ToastHost"));
         Assert.False(toast.IsVisible);
         window.ShowToast("mock saved");
         Avalonia.Threading.Dispatcher.UIThread.RunJobs();
         Assert.True(toast.IsVisible);
         Assert.False(toast.IsHitTestVisible);
         Assert.NotNull(toast.Transitions);
-        Assert.Equal("mock saved", window.FindControl<TextBlock>("ToastText")!.Text);
-        var toastIcon = window.FindControl<Avalonia.Controls.Shapes.Path>("ToastIcon")!;
+        Assert.Equal("mock saved", window.MainOverlays.FindControl<TextBlock>("ToastText")!.Text);
+        var toastIcon = window.MainOverlays.FindControl<Avalonia.Controls.Shapes.Path>("ToastIcon")!;
         Assert.NotNull(toastIcon.Data);
         window.ShowToast("mock failed", isError: true);
         Assert.True(Avalonia.Application.Current!.TryFindResource("WarningIcon", out var warningIcon) && warningIcon is Geometry);
@@ -462,7 +464,8 @@ public sealed class MainWindowInteractionTests
         var window = new MainWindow(vm);
         window.Show();
         Avalonia.Threading.Dispatcher.UIThread.RunJobs();
-        var card = window.FindControl<Border>("ProductMenuCard")!;
+        window.EnsureMainOverlays();
+        var card = window.ProductMenuCard;
         var localTransitions = card.Transitions;
         Assert.NotNull(card.Transitions);
         window.GetVisualDescendants().OfType<Border>().First().Transitions =
@@ -502,8 +505,9 @@ public sealed class MainWindowInteractionTests
         window.Show();
         Avalonia.Threading.Dispatcher.UIThread.RunJobs();
         vm.SetReduceMotionMode("on");
-        var popup = window.FindControl<Popup>("ProductMenuPopup")!;
-        var card = window.FindControl<Border>("ProductMenuCard")!;
+        window.EnsureMainOverlays();
+        var popup = window.ProductMenuPopup;
+        var card = window.ProductMenuCard;
         Assert.True(vm.ReduceMotion);
         Assert.Null(card.Transitions);
 
@@ -555,8 +559,9 @@ public sealed class MainWindowInteractionTests
         window.Show();
         Avalonia.Threading.Dispatcher.UIThread.RunJobs();
 
-        var popup = window.FindControl<Popup>("ProductMenuPopup")!;
-        var card = window.FindControl<Border>("ProductMenuCard")!;
+        window.EnsureMainOverlays();
+        var popup = window.ProductMenuPopup;
+        var card = window.ProductMenuCard;
         window.OpenPopup(popup);
         Avalonia.Threading.Dispatcher.UIThread.RunJobs();
         Assert.True(popup.IsOpen);
@@ -590,8 +595,9 @@ public sealed class MainWindowInteractionTests
         window.Show();
         Avalonia.Threading.Dispatcher.UIThread.RunJobs();
 
-        var popup = window.FindControl<Popup>("ProductMenuPopup")!;
-        var card = window.FindControl<Border>("ProductMenuCard")!;
+        window.EnsureMainOverlays();
+        var popup = window.ProductMenuPopup;
+        var card = window.ProductMenuCard;
         window.OpenPopup(popup);
         window.ClosePopup(popup);
         window.TogglePopup(popup);
@@ -617,7 +623,8 @@ public sealed class MainWindowInteractionTests
         window.Show();
         Avalonia.Threading.Dispatcher.UIThread.RunJobs();
 
-        var popup = window.FindControl<Popup>("ProductMenuPopup")!;
+        window.EnsureMainOverlays();
+        var popup = window.ProductMenuPopup;
         vm.SetReduceMotionMode("on");
         window.OpenPopup(popup);
         window.ClosePopup(popup);
@@ -851,7 +858,7 @@ public sealed class MainWindowInteractionTests
         window.Show();
         Avalonia.Threading.Dispatcher.UIThread.RunJobs();
 
-        var text = window.FindControl<TextBlock>("ToastText")!;
+        var text = window.MainOverlays.FindControl<TextBlock>("ToastText")!;
         Assert.Equal(Avalonia.Automation.AutomationLiveSetting.Polite,
             Avalonia.Automation.AutomationProperties.GetLiveSetting(text));
         window.ShowToast("mock accessible toast");
@@ -1102,7 +1109,7 @@ public sealed class MainWindowInteractionTests
         window.UpdateLayout();
         Dispatcher.UIThread.RunJobs();
         Assert.Single(vm.PaletteFiles);
-        var paletteSearch = window.FindControl<TextBox>("PaletteSearchBox")!;
+        var paletteSearch = window.MainOverlays.FindControl<TextBox>("PaletteSearchBox")!;
         paletteSearch.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Down });
         Dispatcher.UIThread.RunJobs();
         window.UpdateLayout();
@@ -1228,7 +1235,7 @@ public sealed class MainWindowInteractionTests
         Dispatcher.UIThread.RunJobs();
         Assert.True(vm.IsSearchPaletteOpen);
 
-        var paletteSearch = window.FindControl<TextBox>("PaletteSearchBox")!;
+        var paletteSearch = window.MainOverlays.FindControl<TextBox>("PaletteSearchBox")!;
         paletteSearch.Focus();
         paletteSearch.RaiseEvent(new KeyEventArgs
         {
@@ -1295,7 +1302,8 @@ public sealed class MainWindowInteractionTests
         trigger.Focus();
         Avalonia.Threading.Dispatcher.UIThread.RunJobs();
         Assert.True(trigger.IsFocused);
-        var popup = window.FindControl<Popup>("ProductMenuPopup")!;
+        window.EnsureMainOverlays();
+        var popup = window.ProductMenuPopup;
 
         window.TogglePopup(popup);
         Avalonia.Threading.Dispatcher.UIThread.RunJobs();
@@ -1374,10 +1382,11 @@ public sealed class MainWindowInteractionTests
         var session = Assert.Single(vm.Workspaces[0].Sessions);
         vm.OpenSessionAsync(session).GetAwaiter().GetResult();
         Assert.True(vm.IsCoreReadOnly);
-        vm.OpenSettings(SettingsPane.General);
         var window = new MainWindow(vm);
         window.Show();
         Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        window.EnsureMainOverlays();
+        vm.OpenSettings(SettingsPane.General);
 
         void AssertSettingEnabled(string automationId, bool expected)
         {

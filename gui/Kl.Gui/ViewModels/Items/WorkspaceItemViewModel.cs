@@ -26,15 +26,6 @@ public sealed class WorkspaceItemViewModel : ObservableObject
             state.Sessions
                 .OrderByDescending(session => session.UpdatedAt)
                 .Select(session => new SessionItemViewModel(this, session)));
-        foreach (var session in Sessions)
-        {
-            session.PropertyChanged += (_, args) =>
-            {
-                if (args.PropertyName == nameof(SessionItemViewModel.IsVisible))
-                {
-                            }
-            };
-        }
 
         Sessions.CollectionChanged += (_, _) =>
         {

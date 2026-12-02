@@ -1,0 +1,55 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Kl.Gui.ViewModels"
+             x:Class="Kl.Gui.Views.ProjectsMainView"
+             x:DataType="vm:MainWindowViewModel">
+                    <!-- ===================== Projects page ===================== -->
+                    <ScrollViewer IsVisible="{Binding IsProjectsPage}" VerticalScrollBarVisibility="Auto">
+                        <Grid MaxWidth="960" HorizontalAlignment="Stretch" Margin="40,28,40,40"
+                              RowDefinitions="Auto,Auto,Auto">
+                            <Grid Grid.Row="0" ColumnDefinitions="*,Auto">
+                                <StackPanel Spacing="6">
+                                    <TextBlock Classes="page-title" Text="{DynamicResource S.79f326be}" />
+                                    <TextBlock Classes="page-subtitle" Text="{DynamicResource S.3283784e}" />
+                                </StackPanel>
+                                <Button Grid.Column="1" Classes="primary" Click="OnAddWorkspaceClicked"
+                                        Content="{DynamicResource S.8964f53a}" VerticalAlignment="Center" />
+                            </Grid>
+
+                            <TextBlock Grid.Row="1" Classes="section-label" Text="{DynamicResource S.909a4f28}"
+                                       Margin="0,18,0,8" />
+
+                            <ItemsControl Grid.Row="2" ItemsSource="{Binding Workspaces}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:WorkspaceItemViewModel">
+                                        <Button Classes="row" Height="56" Padding="12,8" Margin="0,0,0,8"
+                                                Click="OnWorkspaceClicked">
+                                            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+                                                <Border Width="32" Height="32" Background="{DynamicResource SurfaceRaised}"
+                                                        CornerRadius="8" VerticalAlignment="Center">
+                                                    <Path Width="16" Height="16"
+                                                          Data="{StaticResource FolderIcon}" Stretch="Uniform"
+                                                          Stroke="{DynamicResource TextSecondary}"
+                                                          StrokeThickness="1.35" StrokeLineCap="Round"
+                                                          StrokeJoin="Round" Fill="Transparent"
+                                                          HorizontalAlignment="Center"
+                                                          VerticalAlignment="Center" />
+                                                </Border>
+                                                <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                                                    <TextBlock Text="{Binding Name}" FontSize="13.5"
+                                                               Foreground="{DynamicResource TextPrimary}" />
+                                                    <TextBlock Text="{Binding Path}" FontSize="11"
+                                                               Foreground="{DynamicResource TextTertiary}"
+                                                               TextTrimming="CharacterEllipsis" />
+                                                </StackPanel>
+                                                <TextBlock Grid.Column="2" Text="{DynamicResource S.c771248e}" FontSize="12"
+                                                           Foreground="{DynamicResource TextSecondary}"
+                                                           VerticalAlignment="Center" />
+                                            </Grid>
+                                        </Button>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </Grid>
+                    </ScrollViewer>
+</UserControl>

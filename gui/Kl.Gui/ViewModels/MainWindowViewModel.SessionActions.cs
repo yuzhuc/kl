@@ -105,7 +105,6 @@ public sealed partial class MainWindowViewModel : ObservableObject
                 _state.ActiveWorkspaceId = next.Id;
                 OnPropertyChanged(nameof(WorkspaceName));
                 OnPropertyChanged(nameof(EmptyStateTitle));
-        OnPropertyChanged(nameof(EmptyStateTitle));
                 OnPropertyChanged(nameof(WorkspacePath));
                 OnPropertyChanged(nameof(CanRunReview));
                 var recent = next.Sessions.FirstOrDefault();
@@ -393,7 +392,6 @@ public sealed partial class MainWindowViewModel : ObservableObject
             {
                 OnPropertyChanged(nameof(WorkspaceName));
                 OnPropertyChanged(nameof(EmptyStateTitle));
-        OnPropertyChanged(nameof(EmptyStateTitle));
             }
             CloseDialogs();
             SaveState();
@@ -510,6 +508,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
         try
         {
             await _core.DeleteSessionAsync(sessionId, CancellationToken.None).ConfigureAwait(false);
+            DeleteAttachmentRecovery(sessionId);
         }
         catch (Exception error) when (error is JsonRpcException or IOException or InvalidOperationException)
         {
@@ -523,6 +522,23 @@ public sealed partial class MainWindowViewModel : ObservableObject
                 }
                 SetCoreStatus(Loc.F("删除失败：{0}", (error.Message)));
             });
+        }
+    }
+
+    /// <summary>Drops the GUI-side attachment recovery copy; Core already deleted its own.</summary>
+    private void DeleteAttachmentRecovery(string sessionId)
+    {
+        try
+        {
+            var directory = Path.Combine(_homeDirectory, "attachments", sessionId);
+            if (Directory.Exists(directory))
+            {
+                Directory.Delete(directory, recursive: true);
+            }
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            // Best effort; an orphaned recovery copy is harmless.
         }
     }
 

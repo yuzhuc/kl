@@ -6,6 +6,9 @@ using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
 using Avalonia.Media;
 using Avalonia.Platform;
+using Avalonia.Threading;
+
+using Kl.Gui.ViewModels;
 using Kl.Gui.Services;
 using Loc = Kl.Gui.Services.Localization;
 
@@ -36,18 +39,70 @@ public partial class App : Application
             desktop.ShutdownMode = smoke
                 ? ShutdownMode.OnLastWindowClose
                 : ShutdownMode.OnExplicitShutdown;
-            var window = new MainWindow();
-            desktop.MainWindow = window;
-            MainWindow.CloseToTrayEnabled = true;
-            _tray = CreateTray(window, desktop);
-            TrayIcon.SetIcons(this, new TrayIcons { _tray });
-            if (Environment.GetCommandLineArgs().Contains("--tray"))
+            var args = Environment.GetCommandLineArgs();
+            var quiet = Program.IsQuietStart(args);
+            if (quiet)
             {
-                window.Opened += (_, _) => window.Hide();
+                var window = new MainWindow();
+                AttachMainWindow(desktop, window);
+                if (args.Contains("--tray"))
+                {
+                    window.Opened += (_, _) => window.Hide();
+                }
+            }
+            else
+            {
+                // The native KL card is already up on its own thread; build the window now.
+                Dispatcher.UIThread.Post(() => _ = StartupAsync(desktop), DispatcherPriority.Background);
             }
         }
 
         base.OnFrameworkInitializationCompleted();
+    }
+
+    // Staged cold start. The splash card is already visible when this runs.
+    private async Task StartupAsync(IClassicDesktopStyleApplicationLifetime desktop)
+    {
+        try
+        {
+            NativeSplash.Report(0, "GUI 加载中");
+            var stateStore = new StateStore();
+            var bootState = stateStore.Load();
+            Services.Localization.Apply(bootState.Language);
+            NativeSplash.Report(1, "界面加载中");
+            var viewModel = await Task.Run(() => MainWindow.CreateViewModel(stateStore, bootState)); AppLog.Write(KlDataPaths.Default.HomeDirectory, "startup: viewmodel built in " + (Environment.TickCount64 - Program.StartTick) + "ms");
+            var window = new MainWindow(viewModel);
+            AppLog.Write(KlDataPaths.Default.HomeDirectory, "startup: window built in " + (Environment.TickCount64 - Program.StartTick) + "ms");
+            AttachMainWindow(desktop, window);
+
+            // Hand core progress to the main window: it already shows CoreStatusText and the banner.
+            // The splash must not wait for a slow Core.
+            NativeSplash.Report(2, viewModel.CoreStatusText);
+            window.Show();
+            NativeSplash.Report(3, "就绪");
+            AppLog.Write(KlDataPaths.Default.HomeDirectory, "startup: main ready in " + (Environment.TickCount64 - Program.StartTick) + "ms");
+            NativeSplash.Close();
+            window.PrefetchOverlays();
+        }
+        catch (Exception error)
+        {
+            AppLog.Write(KlDataPaths.Default.HomeDirectory, "startup: " + error);
+            NativeSplash.Close();
+            throw;
+        }
+    }
+
+    // Shared cold-start wiring: first-frame log, tray icon, single-instance server.
+    private void AttachMainWindow(IClassicDesktopStyleApplicationLifetime desktop, MainWindow window)
+    {
+        EventHandler? onFirstFrame = null;
+        onFirstFrame = (_, _) => { window.LayoutUpdated -= onFirstFrame; AppLog.Write(KlDataPaths.Default.HomeDirectory, "startup: first frame in " + (Environment.TickCount64 - Program.StartTick) + "ms"); };
+        window.LayoutUpdated += onFirstFrame;
+        desktop.MainWindow = window;
+        MainWindow.CloseToTrayEnabled = true;
+        _tray = CreateTray(window, desktop);
+        TrayIcon.SetIcons(this, new TrayIcons { _tray });
+        SingleInstance.StartServer(() => Dispatcher.UIThread.Post(() => ShowWindow(window)));
     }
 
     private TrayIcon CreateTray(

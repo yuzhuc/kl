@@ -60,7 +60,7 @@ public partial class MainWindow : Window
         return slot >= 0;
     }
 
-    private async void OnRenameKeyDown(object? sender, KeyEventArgs eventArgs)
+    internal async void OnRenameKeyDown(object? sender, KeyEventArgs eventArgs)
     {
         if (eventArgs.Key == Key.Enter)
         {

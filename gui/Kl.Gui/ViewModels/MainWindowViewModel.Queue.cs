@@ -1,12 +1,3 @@
-using System.Collections.ObjectModel;
-using System.ComponentModel;
-using System.Globalization;
-using System.Runtime.CompilerServices;
-using System.Text.Json;
-using Avalonia;
-using Avalonia.Controls;
-using Kl.Client;
-using Kl.Gui.Models;
 using Kl.Gui.Services;
 using Loc = Kl.Gui.Services.Localization;
 

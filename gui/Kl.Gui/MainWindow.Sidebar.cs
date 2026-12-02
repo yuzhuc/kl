@@ -1,4 +1,4 @@
-﻿using System.Collections.Specialized;
+using System.Collections.Specialized;
 using Avalonia;
 using System.Diagnostics;
 using System.ComponentModel;
@@ -66,13 +66,13 @@ public partial class MainWindow : Window
         ScheduleMoreMenuClose();
     }
 
-    private void OnMoreMenuPointerEntered(object? sender, PointerEventArgs eventArgs)
+    internal void OnMoreMenuPointerEntered(object? sender, PointerEventArgs eventArgs)
     {
         _moreMenuHovered = true;
         _moreMenuCloseTimer.Stop();
     }
 
-    private void OnMoreMenuPointerExited(object? sender, PointerEventArgs eventArgs)
+    internal void OnMoreMenuPointerExited(object? sender, PointerEventArgs eventArgs)
     {
         _moreMenuHovered = false;
         ScheduleMoreMenuClose();
@@ -111,7 +111,7 @@ public partial class MainWindow : Window
         OpenMoreMenu();
     }
 
-    private void OnMorePopupOpened(object? sender, EventArgs eventArgs)
+    internal void OnMorePopupOpened(object? sender, EventArgs eventArgs)
     {
         MoreButton.Classes.Set("open", true);
         Dispatcher.UIThread.Post(() =>
@@ -121,7 +121,7 @@ public partial class MainWindow : Window
         });
     }
 
-    private void OnMorePopupClosed(object? sender, EventArgs eventArgs)
+    internal void OnMorePopupClosed(object? sender, EventArgs eventArgs)
     {
         MoreButton.Classes.Set("open", false);
         MoreMenuCard.Opacity = 0;
@@ -132,14 +132,14 @@ public partial class MainWindow : Window
         _moreMenuHovered = MoreButton.IsPointerOver;
     }
 
-    private void OnToggleAddProjectPinnedClicked(object? sender, RoutedEventArgs eventArgs)
+    internal void OnToggleAddProjectPinnedClicked(object? sender, RoutedEventArgs eventArgs)
     {
         // Pin buttons sit inside a clickable row: stop the row navigation.
         eventArgs.Handled = true;
         _viewModel.ToggleAddProjectPinned();
     }
 
-    private void OnToggleCodeReviewPinnedClicked(object? sender, RoutedEventArgs eventArgs)
+    internal void OnToggleCodeReviewPinnedClicked(object? sender, RoutedEventArgs eventArgs)
     {
         eventArgs.Handled = true;
         _viewModel.ToggleCodeReviewPinned();
@@ -170,13 +170,13 @@ public partial class MainWindow : Window
         FocusComposer();
     }
 
-    private void OnMoreProjectClicked(object? sender, RoutedEventArgs eventArgs)
+    internal void OnMoreProjectClicked(object? sender, RoutedEventArgs eventArgs)
     {
         CloseMoreMenu();
         ActivateRailSection(AppSection.Projects);
     }
 
-    private void OnMoreCodeReviewClicked(object? sender, RoutedEventArgs eventArgs)
+    internal void OnMoreCodeReviewClicked(object? sender, RoutedEventArgs eventArgs)
     {
         CloseMoreMenu();
         if (!_viewModel.IsCodeReviewDraftActive)
@@ -364,7 +364,7 @@ public partial class MainWindow : Window
         FocusComposer();
     }
 
-    private async void OnWorkspaceClicked(object? sender, RoutedEventArgs eventArgs)
+    internal async void OnWorkspaceClicked(object? sender, RoutedEventArgs eventArgs)
     {
         if (_pinnedDragSkipClick)
         {
@@ -380,7 +380,7 @@ public partial class MainWindow : Window
         }
     }
 
-    private async void OnNewWorkspaceSessionClicked(object? sender, RoutedEventArgs eventArgs)
+    internal async void OnNewWorkspaceSessionClicked(object? sender, RoutedEventArgs eventArgs)
     {
         if (sender is Button { DataContext: WorkspaceItemViewModel workspace })
         {
@@ -423,7 +423,7 @@ public partial class MainWindow : Window
         }, DispatcherPriority.Background);
     }
 
-    private void OnToggleWorkspacePinnedClicked(object? sender, RoutedEventArgs eventArgs)
+    internal void OnToggleWorkspacePinnedClicked(object? sender, RoutedEventArgs eventArgs)
     {
         if (WorkspaceMenuPopup.DataContext is WorkspaceItemViewModel workspace)
         {
@@ -433,7 +433,7 @@ public partial class MainWindow : Window
         ClosePopup(WorkspaceMenuPopup);
     }
 
-    private void OnRenameWorkspaceClicked(object? sender, RoutedEventArgs eventArgs)
+    internal void OnRenameWorkspaceClicked(object? sender, RoutedEventArgs eventArgs)
     {
         if (WorkspaceMenuPopup.DataContext is not WorkspaceItemViewModel workspace)
         {
@@ -449,7 +449,7 @@ public partial class MainWindow : Window
         }, DispatcherPriority.Background);
     }
 
-    private void OnWorkspaceAgentsClicked(object? sender, RoutedEventArgs eventArgs)
+    internal void OnWorkspaceAgentsClicked(object? sender, RoutedEventArgs eventArgs)
     {
         ClosePopup(WorkspaceMenuPopup);
         if (WorkspaceMenuPopup.DataContext is WorkspaceItemViewModel workspace)
@@ -458,7 +458,7 @@ public partial class MainWindow : Window
         }
     }
 
-    private void OnArchiveWorkspaceChatsClicked(object? sender, RoutedEventArgs eventArgs)
+    internal void OnArchiveWorkspaceChatsClicked(object? sender, RoutedEventArgs eventArgs)
     {
         if (WorkspaceMenuPopup.DataContext is WorkspaceItemViewModel workspace)
         {
@@ -492,7 +492,7 @@ public partial class MainWindow : Window
         }
     }
 
-    private void OnRemoveWorkspaceClicked(object? sender, RoutedEventArgs eventArgs)
+    internal void OnRemoveWorkspaceClicked(object? sender, RoutedEventArgs eventArgs)
     {
         if (WorkspaceMenuPopup.DataContext is WorkspaceItemViewModel workspace)
         {
@@ -504,6 +504,7 @@ public partial class MainWindow : Window
 
     private void OnProjectSectionMoreClicked(object? sender, RoutedEventArgs eventArgs)
     {
+        EnsureMainOverlays();
         HidePreviewCards();
         if (sender is not Control anchor)
         {
@@ -539,13 +540,13 @@ public partial class MainWindow : Window
         eventArgs.Handled = true;
     }
 
-    private void OnPinnedSortRecentClicked(object? sender, RoutedEventArgs eventArgs)
+    internal void OnPinnedSortRecentClicked(object? sender, RoutedEventArgs eventArgs)
     {
         _viewModel.SetPinnedSortMode("recent");
         ClosePopup(PinnedSectionMenuPopup);
     }
 
-    private void OnPinnedSortManualClicked(object? sender, RoutedEventArgs eventArgs)
+    internal void OnPinnedSortManualClicked(object? sender, RoutedEventArgs eventArgs)
     {
         _viewModel.SetPinnedSortMode("manual");
         ClosePopup(PinnedSectionMenuPopup);

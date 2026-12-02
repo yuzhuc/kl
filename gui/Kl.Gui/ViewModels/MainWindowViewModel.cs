@@ -851,7 +851,14 @@ public sealed partial class MainWindowViewModel : ObservableObject
     {
         IsSearchPaletteOpen = false;
         // The running search observes the cancel and disposes its own CTS.
-        _paletteSearchCancellation?.Cancel();
+        try
+        {
+            _paletteSearchCancellation?.Cancel();
+        }
+        catch (ObjectDisposedException)
+        {
+            // Already finished and disposed its own CTS.
+        }
         if (PaletteFiles.Count > 0 || PaletteTextMatches.Count > 0)
         {
             PaletteFiles.Clear();
@@ -935,7 +942,14 @@ public sealed partial class MainWindowViewModel : ObservableObject
         var previous = _paletteSearchCancellation;
         _paletteSearchCancellation = null;
         // Cancel only; disposing here can make the pending Task.Delay throw.
-        previous?.Cancel();
+        try
+        {
+            previous?.Cancel();
+        }
+        catch (ObjectDisposedException)
+        {
+            // Already finished and disposed its own CTS.
+        }
 
         if (!IsSearchPaletteOpen)
         {
@@ -1031,6 +1045,10 @@ public sealed partial class MainWindowViewModel : ObservableObject
         catch (OperationCanceledException)
         {
             // Superseded by a newer query or filter.
+        }
+        finally
+        {
+            cancellation.Dispose();
         }
     }
 
@@ -2479,7 +2497,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
             }
 
             var temporary = target + ".tmp-" + Guid.NewGuid().ToString("N");
-            CopyDirectory(source, temporary);
+            KlDataPaths.CopyDirectory(source, temporary);
             Directory.Move(temporary, target);
             LastImportedPluginPath = target;
             RefreshPlugins();

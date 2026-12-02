@@ -206,6 +206,7 @@ public interface ICoreSessionService : IAsyncDisposable
 public sealed class CoreSessionService : ICoreSessionService
 {
     private readonly SemaphoreSlim _gate = new(1, 1);
+    private int _disposed;
     private readonly SemaphoreSlim _providerGate = new(1, 1);
     private readonly SemaphoreSlim _agentConfigGate = new(1, 1);
     private readonly KlClientOptions _catalogOptions;
@@ -264,7 +265,7 @@ public sealed class CoreSessionService : ICoreSessionService
         }
         finally
         {
-            _gate.Release();
+            try { _gate.Release(); } catch (ObjectDisposedException) { }
         }
     }
 
@@ -341,14 +342,18 @@ public sealed class CoreSessionService : ICoreSessionService
 
     public async Task CloseSessionAsync()
     {
-        await _gate.WaitAsync().ConfigureAwait(false);
+        if (Volatile.Read(ref _disposed) != 0)
+        {
+            return;
+        }
+        try { await _gate.WaitAsync().ConfigureAwait(false); } catch (ObjectDisposedException) { return; }
         try
         {
             await CloseSessionCoreAsync().ConfigureAwait(false);
         }
         finally
         {
-            _gate.Release();
+            try { _gate.Release(); } catch (ObjectDisposedException) { }
         }
     }
 
@@ -419,7 +424,7 @@ public sealed class CoreSessionService : ICoreSessionService
         }
         finally
         {
-            _gate.Release();
+            try { _gate.Release(); } catch (ObjectDisposedException) { }
         }
     }
 
@@ -876,6 +881,11 @@ public sealed class CoreSessionService : ICoreSessionService
         catch (ChannelClosedException)
         {
         }
+        catch (Exception)
+        {
+            // A faulted presenter channel surfaces through the faulting call;
+            // the pump must not turn it into an unobserved task exception.
+        }
     }
 
     public Task<JsonElement> HistoryAsync(int limit, CancellationToken cancellationToken)
@@ -983,7 +993,8 @@ public sealed class CoreSessionService : ICoreSessionService
             }
 
             return CoreProtocolParser.ParseCatalog(handshake, providerList, sessionList)
-                with { Config = config };
+                with
+            { Config = config };
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
@@ -1080,10 +1091,14 @@ public sealed class CoreSessionService : ICoreSessionService
     public async ValueTask DisposeAsync()
     {
         await CloseSessionAsync().ConfigureAwait(false);
+        if (Interlocked.Exchange(ref _disposed, 1) != 0)
+        {
+            return;
+        }
         await ResetProviderClientAsync().ConfigureAwait(false);
-        _gate.Dispose();
-        _providerGate.Dispose();
-        _agentConfigGate.Dispose();
+        try { _gate.Dispose(); } catch (ObjectDisposedException) { }
+        try { _providerGate.Dispose(); } catch (ObjectDisposedException) { }
+        try { _agentConfigGate.Dispose(); } catch (ObjectDisposedException) { }
     }
 
     private async Task<KlCoreClient> GetProviderClientAsync(CancellationToken cancellationToken)

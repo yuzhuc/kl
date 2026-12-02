@@ -39,7 +39,7 @@ public partial class MainWindow : Window
     {
         _viewModel.RefreshLocalization();
         _accessibleNamesPending = true;
-        if (!string.IsNullOrEmpty(SettingsSearchBox.Text))
+        if (_settingsOverlay is not null && !string.IsNullOrEmpty(SettingsSearchBox.Text))
         {
             // A query typed in the old language stops matching translated labels,
             // and would hide every card — including the language row itself.
@@ -146,6 +146,7 @@ public partial class MainWindow : Window
             or nameof(MainWindowViewModel.IsSettingsOpen)
             or nameof(MainWindowViewModel.IsChatPage))
         {
+            EnsureMainOverlays();
             SyncBrowserSurface();
         }
 
@@ -162,6 +163,7 @@ public partial class MainWindow : Window
             ClearResizeCursors();
             if (_viewModel.IsSettingsOpen)
             {
+                EnsureSettingsOverlay();
                 SettingsNavPanelBorder.Width = Math.Clamp(
                     _viewModel.SidebarWidth, SidebarMinWidth, SidebarMaxWidth);
                 SettingsSearchBox.Text = string.Empty;
@@ -530,7 +532,7 @@ public partial class MainWindow : Window
             SidebarResizeHandle.Cursor = Cursor.Default;
         }
 
-        if (!_settingsNavDragging && !SettingsNavResizeHandle.IsPointerOver)
+        if (_settingsOverlay is not null && !_settingsNavDragging && !SettingsNavResizeHandle.IsPointerOver)
         {
             SettingsNavResizeHandle.Cursor = Cursor.Default;
         }
@@ -571,7 +573,7 @@ public partial class MainWindow : Window
         }
     }
 
-    private void OnSettingsNavResizePressed(object? sender, PointerPressedEventArgs eventArgs)
+    internal void OnSettingsNavResizePressed(object? sender, PointerPressedEventArgs eventArgs)
     {
         if (!eventArgs.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
         {
@@ -589,7 +591,7 @@ public partial class MainWindow : Window
         eventArgs.Handled = true;
     }
 
-    private void OnSettingsNavResizeMoved(object? sender, PointerEventArgs eventArgs)
+    internal void OnSettingsNavResizeMoved(object? sender, PointerEventArgs eventArgs)
     {
         if (sender is Control handle)
         {
@@ -614,7 +616,7 @@ public partial class MainWindow : Window
         }
     }
 
-    private void OnSettingsNavResizeExited(object? sender, PointerEventArgs eventArgs)
+    internal void OnSettingsNavResizeExited(object? sender, PointerEventArgs eventArgs)
     {
         if (sender is Control handle)
         {
@@ -622,7 +624,7 @@ public partial class MainWindow : Window
         }
     }
 
-    private void OnSettingsNavResizeReleased(object? sender, PointerReleasedEventArgs eventArgs)
+    internal void OnSettingsNavResizeReleased(object? sender, PointerReleasedEventArgs eventArgs)
     {
         if (!_settingsNavDragging)
         {

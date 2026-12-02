@@ -19,6 +19,7 @@ using Avalonia.Platform.Storage;
 using Avalonia.Styling;
 using Avalonia.Threading;
 using Kl.Client;
+using Kl.Gui.Models;
 using Kl.Gui.Services;
 using Kl.Gui.ViewModels;
 
@@ -86,6 +87,12 @@ public partial class MainWindow : Window
         var state = stateStore.Load();
         // Apply before constructing the view-model so first-frame labels use the saved language.
         Services.Localization.Apply(state.Language);
+        return CreateViewModel(stateStore, state);
+    }
+
+    /// <summary>Data-only construction. Runs on a background thread during staged startup.</summary>
+    internal static MainWindowViewModel CreateViewModel(StateStore stateStore, AppState state)
+    {
         var remoteEndpoint = string.IsNullOrWhiteSpace(state.RemoteCoreEndpoint)
             ? null
             : state.RemoteCoreEndpoint.Trim();
@@ -109,6 +116,9 @@ public partial class MainWindow : Window
     {
     }
 
+    /// <summary>Startup splash observes core readiness through this.</summary>
+    internal MainWindowViewModel ViewModel => _viewModel;
+
     /// <summary>Test seam: builds the shell around an injected view-model.</summary>
     internal MainWindow(MainWindowViewModel viewModel)
     {
@@ -116,6 +126,7 @@ public partial class MainWindow : Window
         Services.Localization.Apply(viewModel.LanguageSetting);
         ApplyThemeVariant();
         InitializeComponent();
+        AppLog.Write(KlDataPaths.Default.HomeDirectory, "startup: xaml parsed in " + (Environment.TickCount64 - Program.StartTick) + "ms");
         ApplyStartupWindowSize();
         if (IsSmoke || IsCapture)
         {
@@ -136,7 +147,6 @@ public partial class MainWindow : Window
         Activated += OnWindowActivated;
         Opened += (_, _) =>
         {
-            WireSettingsChevrons();
             _accessibleNamesPending = true;
         };
         WatchAccessibleCollections();
@@ -177,22 +187,16 @@ public partial class MainWindow : Window
             _viewModel.AttentionRequested -= OnAttentionRequested;
             _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
             _viewModel.PropertyChanged -= OnSettingsPaneChanged;
+            _viewModel.PropertyChanged -= OnLazyPagesChanged;
             _viewModel.RightPanelTabs.CollectionChanged -= OnRightPanelTabsChanged;
             _viewModel.Messages.CollectionChanged -= OnMessagesChanged;
         };
         WireComboBoxMenus();
-        SettingsPanesPanel.LayoutUpdated += (_, _) => FlushDeferredAccessibility();
-        SettingsNavScroller.SizeChanged += (_, _) => FitSettingsNavWidth();
+
         _viewModel.PropertyChanged += OnSettingsPaneChanged;
+        _viewModel.PropertyChanged += OnLazyPagesChanged;
         _viewModel.RightPanelTabs.CollectionChanged += OnRightPanelTabsChanged;
         _providerRefreshTimer.Tick += OnProviderRefreshTimerTick;
-        // Popup contents live in their own visual tree; give the More menu the
-        // view-model explicitly so the pin bindings (Classes.pinned) resolve.
-        MoreMenuCard.DataContext = _viewModel;
-        ProjectSectionMenuCard.DataContext = _viewModel;
-        ProjectSectionSubmenuCard.DataContext = _viewModel;
-        PinnedSectionMenuCard.DataContext = _viewModel;
-        NotificationMenuPopup.DataContext = _viewModel;
         ApplyContentFontResources();
         ApplyAppearanceResources();
         ApplyAccentResources();
@@ -203,9 +207,8 @@ public partial class MainWindow : Window
         ApplyTerminalPosition();
         if (_viewModel.IsTerminalPanelOpen)
         {
-            SyncTerminalViews();
+            Dispatcher.UIThread.Post(() => SyncTerminalViews(), DispatcherPriority.Background);
         }
-        UpdatePinGlyphs();
         SidebarPanelBorder.Width = _viewModel.IsSidebarVisible
             ? Math.Clamp(_viewModel.SidebarWidth, SidebarMinWidth, SidebarMaxWidth)
             : 0;
@@ -236,27 +239,11 @@ public partial class MainWindow : Window
         }
         _automationTimer.Tick += OnAutomationTimerTick;
         _automationTimer.Start();
-        foreach (var (popup, card) in new (Popup Popup, Border Card)[]
-        {
-            (ProductMenuPopup, ProductMenuCard),
-            (NotificationMenuPopup, NotificationMenuCard),
-            (WorkspaceMenuPopup, WorkspaceMenuCard),
-            (PinnedSectionMenuPopup, PinnedSectionMenuCard)
-        })
-        {
-            popup.Opened += (_, _) => card.Opacity = 1;
-            popup.Closed += (_, _) => card.Opacity = 0;
-        }
 
         _viewModel.PropertyChanged += OnViewModelPropertyChanged;
-        MorePopup.PlacementTarget = MoreButton;
-        ComposerMenuPopup.PlacementTarget = ComposerCard;
         // Codex keeps the settings column at a fixed, centred width instead of
         // letting it stretch edge to edge on wide windows.
-        SettingsScroller.SizeChanged += (_, _) => SettingsColumn.Width = Math.Min(
-            760,
-            Math.Max(320, SettingsScroller.Bounds.Width - SettingsScroller.Padding.Left
-                - SettingsScroller.Padding.Right));
+
         DragDrop.SetAllowDrop(ComposerCard, true);
         ComposerCard.AddHandler(DragDrop.DragOverEvent, OnComposerDragOver,
             RoutingStrategies.Bubble, handledEventsToo: true);
@@ -294,6 +281,7 @@ public partial class MainWindow : Window
         {
             ConfigureCaptureSurface();
         }
+        AppLog.Write(KlDataPaths.Default.HomeDirectory, "startup: window wired in " + (Environment.TickCount64 - Program.StartTick) + "ms");
     }
 
     // Screenshot runs open the requested surface without activating the window.
@@ -473,7 +461,7 @@ public partial class MainWindow : Window
         });
     }
 
-    private void OnConfirmCloseClicked(object? sender, RoutedEventArgs eventArgs)
+    internal void OnConfirmCloseClicked(object? sender, RoutedEventArgs eventArgs)
     {
         _viewModel.CloseCloseConfirm();
         if (CloseToTrayEnabled)
@@ -522,7 +510,7 @@ public partial class MainWindow : Window
         _providerRefreshTimer.Stop();
     }
 
-    private void OnCancelCloseClicked(object? sender, RoutedEventArgs eventArgs) =>
+    internal void OnCancelCloseClicked(object? sender, RoutedEventArgs eventArgs) =>
         _viewModel.CloseCloseConfirm();
 
     private void OnMinimizeClicked(object? sender, RoutedEventArgs eventArgs) =>
@@ -559,19 +547,19 @@ public partial class MainWindow : Window
     private void OnProductMenuClicked(object? sender, RoutedEventArgs eventArgs) =>
         TogglePopup(ProductMenuPopup);
 
-    private void OnChatModeMenuClicked(object? sender, RoutedEventArgs eventArgs)
+    internal void OnChatModeMenuClicked(object? sender, RoutedEventArgs eventArgs)
     {
         _viewModel.SetInteractionMode(workMode: false);
         ClosePopup(ProductMenuPopup);
     }
 
-    private void OnWorkModeMenuClicked(object? sender, RoutedEventArgs eventArgs)
+    internal void OnWorkModeMenuClicked(object? sender, RoutedEventArgs eventArgs)
     {
         _viewModel.SetInteractionMode(workMode: true);
         ClosePopup(ProductMenuPopup);
     }
 
-    private void OnToggleSearchClicked(object? sender, RoutedEventArgs eventArgs)
+    internal void OnToggleSearchClicked(object? sender, RoutedEventArgs eventArgs)
     {
         _viewModel.ToggleSearch();
         if (_viewModel.IsSearchVisible)

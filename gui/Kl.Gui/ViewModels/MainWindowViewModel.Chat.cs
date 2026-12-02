@@ -21,7 +21,10 @@ public sealed partial class MainWindowViewModel : ObservableObject
             return;
         }
 
-        _turnCancellation?.Cancel();
+        var cancellation = _turnCancellation;
+        _turnCancellation = null;
+        cancellation?.Cancel();
+        cancellation?.Dispose();
         ClearQueuedTurns();
         try
         {

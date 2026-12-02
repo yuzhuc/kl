@@ -79,7 +79,7 @@ public sealed class KlDataPaths
 
         try
         {
-            CopyDirectoryMissing(legacyGuiPlugins, PluginsDirectoryPath);
+            CopyDirectory(legacyGuiPlugins, PluginsDirectoryPath);
             Directory.Delete(legacyGuiPlugins, recursive: true);
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
@@ -102,7 +102,7 @@ public sealed class KlDataPaths
                 var name = Path.GetFileName(item);
                 if (Directory.Exists(item) && string.Equals(name, "plugins", StringComparison.OrdinalIgnoreCase))
                 {
-                    CopyDirectoryMissing(item, PluginsDirectoryPath);
+                    CopyDirectory(item, PluginsDirectoryPath);
                 }
                 else
                 {
@@ -155,7 +155,7 @@ public sealed class KlDataPaths
         }
     }
 
-    private static void CopyDirectoryMissing(string source, string target)
+    internal static void CopyDirectory(string source, string target)
     {
         Directory.CreateDirectory(target);
         foreach (var directory in Directory.EnumerateDirectories(source, "*", SearchOption.AllDirectories))
@@ -180,7 +180,7 @@ public sealed class KlDataPaths
     {
         if (Directory.Exists(source))
         {
-            CopyDirectoryMissing(source, target);
+            CopyDirectory(source, target);
         }
         else if (File.Exists(source) && !File.Exists(target))
         {

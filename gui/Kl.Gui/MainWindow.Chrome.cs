@@ -63,7 +63,8 @@ public partial class MainWindow : Window
     {
         Classes.Set("reduce-motion", _viewModel.ReduceMotion);
         SetMotionTransitions(this, enabled: !_viewModel.ReduceMotion);
-        foreach (var popup in this.GetVisualDescendants().OfType<Popup>())
+        // Popup content lives outside the visual tree, so discover popups through the logical tree.
+        foreach (var popup in this.GetLogicalDescendants().OfType<Popup>())
         {
             if (popup.Child is Control child)
             {

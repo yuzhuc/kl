@@ -65,6 +65,29 @@ def remove_diagnostics(path: Path) -> None:
             item.unlink()
 
 
+def stop_running_apps() -> None:
+    # Best effort: a running kl, kl-core or kl-sandbox-runner from a previous
+    # publish locks the output files on Windows, so stop them first.
+    # Missing tools or nothing running is fine, the build goes on.
+    if os.name == 'nt':
+        names = ['kl.exe', 'kl-core.exe', 'kl-sandbox-runner.exe']
+    else:
+        names = ['kl', 'kl-core', 'kl-sandbox-runner']
+    stopped = False
+    try:
+        if os.name == 'nt':
+            stopped = subprocess.run(['taskkill', '/F', '/IM', names[0], '/IM', names[1], '/IM', names[2]], capture_output=True).returncode == 0
+        else:
+            for name in names:
+                if subprocess.run(['pkill', '-x', name], capture_output=True).returncode == 0:
+                    stopped = True
+    except OSError as error:
+        print('warning: could not stop running apps: ' + str(error))
+        return
+    if stopped:
+        print('stopped running kl apps before publish')
+
+
 def publish_apps(
     configuration: str,
     runtime: str,
@@ -81,6 +104,7 @@ def publish_apps(
 
     gui_output = output / "gui"
     tui_output = output / "tui"
+    stop_running_apps()
     clean_directory(gui_output)
     clean_directory(tui_output)
 
@@ -92,6 +116,7 @@ def publish_apps(
         "--self-contained",
         "true" if self_contained else "false",
         "-p:DebugType=None",
+        "-p:PublishReadyToRun=true",
         "-p:DebugSymbols=false",
     ]
     if single_file:

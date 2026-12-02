@@ -1,0 +1,38 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Kl.Gui.ViewModels"
+             x:Class="Kl.Gui.Views.LibrarySidebarView"
+             x:DataType="vm:MainWindowViewModel">
+                    <!-- library sidebar -->
+                    <Grid IsVisible="{Binding IsLibraryPage}" RowDefinitions="Auto,*">
+                        <Grid Grid.Row="0" Height="44" Margin="16,0,10,0">
+                            <TextBlock Text="{DynamicResource S.433bdcb2}" FontSize="15" FontWeight="SemiBold"
+                                       Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center" />
+                        </Grid>
+                        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Margin="8,2,8,0">
+                            <StackPanel Spacing="1">
+                                <ItemsControl ItemsSource="{Binding LibraryItems}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:LibraryItemViewModel">
+                                            <Button Classes="session-row" Height="30" Padding="12,0" CornerRadius="8"
+                                                    HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                                                    Click="OnLibraryItemClicked" ToolTip.Tip="{DynamicResource S.90951ebe}">
+                                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                                                    <TextBlock Text="{Binding Title}" FontSize="13"
+                                                               Foreground="{DynamicResource SidebarText}"
+                                                               TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                                    <TextBlock Grid.Column="1" Text="{Binding CreatedLabel}" FontSize="11"
+                                                               Foreground="{DynamicResource SidebarLabel}"
+                                                               VerticalAlignment="Center" />
+                                                </Grid>
+                                            </Button>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <TextBlock Text="{Binding LibraryEmptyText}" IsVisible="{Binding !HasLibraryItems}"
+                                           FontSize="11.5" Foreground="{DynamicResource SidebarLabel}"
+                                           Margin="12,8,12,0" TextWrapping="Wrap" LineHeight="18" />
+                            </StackPanel>
+                        </ScrollViewer>
+                    </Grid>
+</UserControl>

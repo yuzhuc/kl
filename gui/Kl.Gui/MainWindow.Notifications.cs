@@ -30,6 +30,7 @@ public partial class MainWindow : Window
 
     internal void ShowToast(string message, bool isError = false)
     {
+        EnsureMainOverlays();
         if (string.IsNullOrWhiteSpace(message))
         {
             return;
@@ -93,6 +94,10 @@ public partial class MainWindow : Window
 
     internal void DismissToast()
     {
+        if (_mainOverlays is null)
+        {
+            return;
+        }
         _toastCts?.Cancel();
         _toastCts?.Dispose();
         _toastCts = null;
@@ -147,7 +152,7 @@ public partial class MainWindow : Window
         eventArgs.Handled = true;
     }
 
-    private void OnNotificationFilterClicked(object? sender, RoutedEventArgs eventArgs)
+    internal void OnNotificationFilterClicked(object? sender, RoutedEventArgs eventArgs)
     {
         if (sender is Control { Tag: string filter })
         {
@@ -157,13 +162,13 @@ public partial class MainWindow : Window
         ClosePopup(NotificationMenuPopup);
     }
 
-    private void OnMarkAllNotificationsReadClicked(object? sender, RoutedEventArgs eventArgs)
+    internal void OnMarkAllNotificationsReadClicked(object? sender, RoutedEventArgs eventArgs)
     {
         _viewModel.MarkAllNotificationsRead();
         ClosePopup(NotificationMenuPopup);
     }
 
-    private void OnArchiveNotificationsClicked(object? sender, RoutedEventArgs eventArgs)
+    internal void OnArchiveNotificationsClicked(object? sender, RoutedEventArgs eventArgs)
     {
         _viewModel.ArchiveNotificationSessions();
         ClosePopup(NotificationMenuPopup);
@@ -178,7 +183,7 @@ public partial class MainWindow : Window
         }
     }
 
-    private void OnPaletteFilterClicked(object? sender, RoutedEventArgs eventArgs)
+    internal void OnPaletteFilterClicked(object? sender, RoutedEventArgs eventArgs)
     {
         if (sender is Control { Tag: string filter })
         {
@@ -186,7 +191,7 @@ public partial class MainWindow : Window
         }
     }
 
-    private async void OnPaletteNewChatClicked(object? sender, RoutedEventArgs eventArgs)
+    internal async void OnPaletteNewChatClicked(object? sender, RoutedEventArgs eventArgs)
     {
         _viewModel.CloseSearchPalette();
         _viewModel.Navigate(AppSection.Chat);
@@ -194,13 +199,13 @@ public partial class MainWindow : Window
         FocusComposer();
     }
 
-    private async void OnPaletteOpenFolderClicked(object? sender, RoutedEventArgs eventArgs)
+    internal async void OnPaletteOpenFolderClicked(object? sender, RoutedEventArgs eventArgs)
     {
         _viewModel.CloseSearchPalette();
         await PickWorkspaceAsync();
     }
 
-    private void OnPaletteFileClicked(object? sender, RoutedEventArgs eventArgs)
+    internal void OnPaletteFileClicked(object? sender, RoutedEventArgs eventArgs)
     {
         if (sender is Button { Tag: PaletteFileGroupViewModel file })
         {
@@ -208,7 +213,7 @@ public partial class MainWindow : Window
         }
     }
 
-    private void OnPaletteTextLineClicked(object? sender, RoutedEventArgs eventArgs)
+    internal void OnPaletteTextLineClicked(object? sender, RoutedEventArgs eventArgs)
     {
         if (sender is Button { Tag: PaletteLineViewModel line })
         {
@@ -229,7 +234,7 @@ public partial class MainWindow : Window
         Dispatcher.UIThread.Post(FocusComposer, DispatcherPriority.Background);
     }
 
-    private async void OnPaletteSessionClicked(object? sender, RoutedEventArgs eventArgs)
+    internal async void OnPaletteSessionClicked(object? sender, RoutedEventArgs eventArgs)
     {
         if (GetSession(sender) is { } session)
         {
@@ -245,7 +250,7 @@ public partial class MainWindow : Window
         FocusComposer();
     }
 
-    private void OnPaletteSearchKeyDown(object? sender, KeyEventArgs eventArgs)
+    internal void OnPaletteSearchKeyDown(object? sender, KeyEventArgs eventArgs)
     {
         switch (eventArgs.Key)
         {
@@ -271,7 +276,7 @@ public partial class MainWindow : Window
         }
     }
 
-    private void OnPaletteSearchTextChanged(object? sender, TextChangedEventArgs eventArgs) =>
+    internal void OnPaletteSearchTextChanged(object? sender, TextChangedEventArgs eventArgs) =>
         ClearPaletteSelection();
 
     private List<Button> PaletteRows()
@@ -341,7 +346,7 @@ public partial class MainWindow : Window
         return true;
     }
 
-    private void OnPaletteBackdropPressed(object? sender, PointerPressedEventArgs eventArgs)
+    internal void OnPaletteBackdropPressed(object? sender, PointerPressedEventArgs eventArgs)
     {
         if (ReferenceEquals(eventArgs.Source, sender))
         {

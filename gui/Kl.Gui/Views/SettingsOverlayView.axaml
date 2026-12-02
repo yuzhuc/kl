@@ -1,0 +1,228 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Kl.Gui.ViewModels"
+             x:Class="Kl.Gui.Views.SettingsOverlayView"
+             x:DataType="vm:MainWindowViewModel">
+    <Grid Classes="settings-host" Background="Transparent">
+            <Border x:Name="SettingsPanelBorder"
+                    Margin="0" CornerRadius="0"
+                    ClipToBounds="True" Background="{DynamicResource ContentFill}">
+            <Grid ColumnDefinitions="Auto,*">
+                <Border x:Name="SettingsNavPanelBorder" Width="238" Background="{DynamicResource SidebarFill}"
+                        BorderBrush="{DynamicResource SidebarDivider}" BorderThickness="0,0,1,0">
+                    <Grid RowDefinitions="Auto,Auto,*" Margin="8,11,8,16">
+                        <TextBlock Text="{DynamicResource S.df3d58c7}" FontSize="18" FontWeight="SemiBold"
+                                   Foreground="{DynamicResource TextPrimary}" Margin="8,0" />
+                        <Border Grid.Row="1" Height="36" Background="{DynamicResource SidebarDivider}"
+                                CornerRadius="18" Margin="0,16,0,18" Padding="10,0">
+                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                                <Path Width="13" Height="13" Data="{DynamicResource SearchIcon}"
+                                      Stretch="Uniform" Stroke="{DynamicResource TextTertiary}"
+                                      StrokeThickness="1.35" StrokeLineCap="Round" StrokeJoin="Round"
+                                      Fill="Transparent" VerticalAlignment="Center" />
+                                <TextBox x:Name="SettingsSearchBox" Grid.Column="1" Classes="search"
+                                         FontSize="13.5" Padding="0,2,0,0"
+                                         TextChanged="OnSettingsSearchChanged"
+                                         PlaceholderText="{DynamicResource S.44ce7ae9}" VerticalAlignment="Center" />
+                            </Grid>
+                        </Border>
+                                                                                                                                                                                                                                                <ScrollViewer x:Name="SettingsNavScroller" Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                                      AllowAutoHide="False" Margin="0,0,-7,0"
+                                      HorizontalContentAlignment="Stretch">
+                        <StackPanel x:Name="SettingsNavPanel" Spacing="1" Margin="0,0,7,0" HorizontalAlignment="Left">
+                        <TextBlock Classes="section-label" Text="{DynamicResource S.15dec507}" FontSize="14" FontWeight="Medium" Margin="8,0,0,10" />
+                        <Button Classes="nav settings-nav" Classes.active="{Binding IsSettingsGeneral}" Click="OnSettingsNavClicked" Tag="General">
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                        <Path Width="14" Height="14" Data="{DynamicResource SettingsIcon}" Stretch="Uniform" />
+                        <TextBlock Grid.Column="1" Text="{DynamicResource S.40fae00b}" FontSize="13" VerticalAlignment="Center" />
+                        </Grid>
+                        </Button>
+                        <Button Classes="nav settings-nav" Classes.active="{Binding IsSettingsNotifications}" Click="OnSettingsNavClicked" Tag="Notifications">
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                        <Path Width="14" Height="14" Data="{DynamicResource BellIcon}" Stretch="Uniform" />
+                        <TextBlock Grid.Column="1" Text="{DynamicResource S.4b6ded8a}" FontSize="13" VerticalAlignment="Center" />
+                        </Grid>
+                        </Button>
+                        <Button Classes="nav settings-nav" Classes.active="{Binding IsSettingsImport}" Click="OnSettingsNavClicked" Tag="Import">
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                        <Path Width="14" Height="14" Data="{DynamicResource DownloadIcon}" Stretch="Uniform" />
+                        <TextBlock Grid.Column="1" Text="{DynamicResource S.576d81bb}" FontSize="13" VerticalAlignment="Center" />
+                        </Grid>
+                        </Button>
+                        <Button Classes="nav settings-nav" Classes.active="{Binding IsSettingsAppearance}" Click="OnSettingsNavClicked" Tag="Appearance">
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                        <Path Width="14" Height="14" Data="{DynamicResource SunIcon}" Stretch="Uniform" />
+                        <TextBlock Grid.Column="1" Text="{DynamicResource S.86a63f23}" FontSize="13" VerticalAlignment="Center" />
+                        </Grid>
+                        </Button>
+                        <Button Classes="nav settings-nav" Classes.active="{Binding IsSettingsArchived}" Click="OnSettingsNavClicked" Tag="Archived">
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                        <Path Width="14" Height="14" Data="{DynamicResource ArchiveIcon}" Stretch="Uniform" />
+                        <TextBlock Grid.Column="1" Text="{DynamicResource S.e821845e}" FontSize="13" VerticalAlignment="Center" />
+                        </Grid>
+                        </Button>
+                        <Button Classes="nav settings-nav" Classes.active="{Binding IsSettingsStorage}" Click="OnSettingsNavClicked" Tag="Storage">
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                        <Path Width="14" Height="14" Data="{DynamicResource FolderIcon}" Stretch="Uniform" />
+                        <TextBlock Grid.Column="1" Text="{DynamicResource S.a3434acd}" FontSize="13" VerticalAlignment="Center" />
+                        </Grid>
+                        </Button>
+                        <Button Classes="nav settings-nav" Classes.active="{Binding IsSettingsConfig}" Click="OnSettingsNavClicked" Tag="Config">
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                        <Path Width="14" Height="14" Data="{DynamicResource PowerIcon}" Stretch="Uniform" />
+                        <TextBlock Grid.Column="1" Text="{DynamicResource S.148d195e}" FontSize="13" VerticalAlignment="Center" />
+                        </Grid>
+                        </Button>
+                        <Button Classes="nav settings-nav" Classes.active="{Binding IsSettingsModels}" Click="OnSettingsNavClicked" Tag="Models">
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                        <Path Width="14" Height="14" Data="{DynamicResource GaugeIcon}" Stretch="Uniform" />
+                        <TextBlock Grid.Column="1" Text="{DynamicResource S.7a3c57ea}" FontSize="13" VerticalAlignment="Center" />
+                        </Grid>
+                        </Button>
+                        <Button Classes="nav settings-nav" Classes.active="{Binding IsSettingsPersonalization}" Click="OnSettingsNavClicked" Tag="Personalization">
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                        <Path Width="14" Height="14" Data="{DynamicResource SmileyIcon}" Stretch="Uniform" />
+                        <TextBlock Grid.Column="1" Text="{DynamicResource S.38c043e0}" FontSize="13" VerticalAlignment="Center" />
+                        </Grid>
+                        </Button>
+                        <Button Classes="nav settings-nav" Classes.active="{Binding IsSettingsMemory}" Click="OnSettingsNavClicked" Tag="Memory">
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                        <Path Width="14" Height="14" Data="{DynamicResource SmileyIcon}" Stretch="Uniform" />
+                        <TextBlock Grid.Column="1" Text="{DynamicResource S.7a6335b3}" FontSize="13" VerticalAlignment="Center" />
+                        </Grid>
+                        </Button>
+                        <Button Classes="nav settings-nav" Classes.active="{Binding IsSettingsShortcuts}" Click="OnSettingsNavClicked" Tag="Shortcuts">
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                        <Path Width="14" Height="14" Data="{DynamicResource KeyboardIcon}" Stretch="Uniform" />
+                        <TextBlock Grid.Column="1" Text="{DynamicResource S.89ce481a}" FontSize="13" VerticalAlignment="Center" />
+                        </Grid>
+                        </Button>
+                        <Button Classes="nav settings-nav" Classes.active="{Binding IsSettingsProviders}" Click="OnSettingsNavClicked" Tag="Providers">
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                        <Path Width="14" Height="14" Data="{DynamicResource ProvidersIcon}" Stretch="Uniform" />
+                        <TextBlock Grid.Column="1" Text="{DynamicResource S.4aa1f325}" FontSize="13" VerticalAlignment="Center" />
+                        </Grid>
+                        </Button>
+                        <Button Classes="nav settings-nav" Classes.active="{Binding IsSettingsUsage}" Click="OnSettingsNavClicked" Tag="Usage">
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                        <Path Width="14" Height="14" Data="{DynamicResource GaugeIcon}" Stretch="Uniform" />
+                        <TextBlock Grid.Column="1" Text="{DynamicResource S.8ccd874e}" FontSize="13" VerticalAlignment="Center" />
+                        </Grid>
+                        </Button>
+                        <TextBlock Classes="section-label" Text="{DynamicResource S.4115d63b}" FontSize="14" FontWeight="Medium" Margin="8,18,0,8" />
+                        <Button Classes="nav settings-nav" Classes.active="{Binding IsSettingsPlugins}" Click="OnSettingsNavClicked" Tag="Plugins">
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                        <Path Width="14" Height="14" Data="{DynamicResource PluginIcon}" Stretch="Uniform" />
+                        <TextBlock Grid.Column="1" Text="{DynamicResource S.e806fbbe}" FontSize="13" VerticalAlignment="Center" />
+                        </Grid>
+                        </Button>
+                        <Button Classes="nav settings-nav" Classes.active="{Binding IsSettingsPasswords}" Click="OnSettingsNavClicked" Tag="Passwords">
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                        <Path Width="14" Height="14" Data="{DynamicResource RingIcon}" Stretch="Uniform" />
+                        <TextBlock Grid.Column="1" Text="{DynamicResource S.a621ab60}" FontSize="13" VerticalAlignment="Center" />
+                        </Grid>
+                        </Button>
+                        <Button Classes="nav settings-nav" Classes.active="{Binding IsSettingsCloudPc}" Click="OnSettingsNavClicked" Tag="CloudPc">
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                        <Path Width="14" Height="14" Data="{DynamicResource MaximizeIcon}" Stretch="Uniform" />
+                        <TextBlock Grid.Column="1" Text="{DynamicResource S.5503ded4}" FontSize="13" VerticalAlignment="Center" />
+                        </Grid>
+                        </Button>
+                        <TextBlock Classes="section-label" Text="{DynamicResource S.e66883ff}" FontSize="14" FontWeight="Medium" Margin="8,18,0,8" />
+                        <Button Classes="nav settings-nav" Classes.active="{Binding IsSettingsHooks}" Click="OnSettingsNavClicked" Tag="Hooks">
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                        <Path Width="14" Height="14" Data="{DynamicResource CodeIcon}" Stretch="Uniform" />
+                        <TextBlock Grid.Column="1" Text="{DynamicResource S.5d3f86d0}" FontSize="13" VerticalAlignment="Center" />
+                        </Grid>
+                        </Button>
+                        <Button Classes="nav settings-nav" Classes.active="{Binding IsSettingsConnections}" Click="OnSettingsNavClicked" Tag="Connections">
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                        <Path Width="14" Height="14" Data="{DynamicResource ToolIcon}" Stretch="Uniform" />
+                        <TextBlock Grid.Column="1" Text="{DynamicResource S.a5574109}" FontSize="13" VerticalAlignment="Center" />
+                        </Grid>
+                        </Button>
+                        <Button Classes="nav settings-nav" Classes.active="{Binding IsSettingsCodeReview}" Click="OnSettingsNavClicked" Tag="CodeReview">
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                        <Path Width="14" Height="14" Data="{DynamicResource CodeReviewIcon}" Stretch="Uniform" />
+                        <TextBlock Grid.Column="1" Text="{DynamicResource S.1fa3244c}" FontSize="13" VerticalAlignment="Center" />
+                        </Grid>
+                        </Button>
+                        <Button Classes="nav settings-nav" Classes.active="{Binding IsSettingsGit}" Click="OnSettingsNavClicked" Tag="Git">
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                        <Path Width="14" Height="14" Data="{DynamicResource SortIcon}" Stretch="Uniform" />
+                        <TextBlock Grid.Column="1" Text="Git" FontSize="13" VerticalAlignment="Center" />
+                        </Grid>
+                        </Button>
+                        <Button Classes="nav settings-nav" Classes.active="{Binding IsSettingsAudit}" Click="OnSettingsNavClicked" Tag="Audit">
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                        <Path Width="14" Height="14" Data="{DynamicResource ListIcon}" Stretch="Uniform" />
+                        <TextBlock Grid.Column="1" Text="{DynamicResource S.a0f79e91}" FontSize="13" VerticalAlignment="Center" />
+                        </Grid>
+                        </Button>
+                        <Button Classes="nav settings-nav" Classes.active="{Binding IsSettingsEnvironments}" Click="OnSettingsNavClicked" Tag="Environments">
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                        <Path Width="14" Height="14" Data="{DynamicResource FolderIcon}" Stretch="Uniform" />
+                        <TextBlock Grid.Column="1" Text="{DynamicResource S.904dd029}" FontSize="13" VerticalAlignment="Center" />
+                        </Grid>
+                        </Button>
+                        <Button Classes="nav settings-nav" Classes.active="{Binding IsSettingsWorktrees}" Click="OnSettingsNavClicked" Tag="Worktrees">
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                        <Path Width="14" Height="14" Data="{DynamicResource PanelIcon}" Stretch="Uniform" />
+                        <TextBlock Grid.Column="1" Text="Worktrees" FontSize="13" VerticalAlignment="Center" />
+                        </Grid>
+                        </Button>
+                        </StackPanel>
+                        </ScrollViewer>
+                    </Grid>
+                </Border>
+
+                <Grid Grid.Column="1">
+                    <ScrollViewer x:Name="SettingsScroller" VerticalScrollBarVisibility="Visible" AllowAutoHide="False"
+                                  HorizontalScrollBarVisibility="Disabled"
+                                  Padding="1,0,14,40" Margin="0,0,7,0"
+                                  PointerPressed="OnSettingsScrollerPointerPressed">
+                      <StackPanel x:Name="SettingsColumn" MaxWidth="726"
+                                  HorizontalAlignment="Center">
+                        <Grid ColumnDefinitions="*,Auto" Margin="0,26,0,42">
+                        <TextBlock Text="{Binding SettingsPaneTitle}" FontSize="28" FontWeight="Medium" LetterSpacing="-0.3"
+                                   Foreground="{DynamicResource TextPrimary}" />
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Top" Margin="0,22,0,-22"
+                                    IsVisible="{Binding IsSettingsPlugins}">
+                        <Button Classes="secondary settings-button" Height="32" Click="OnOpenPluginDirectoryClicked" Content="{DynamicResource S.5a4540c9}" />
+                        <Button Classes="secondary settings-button" Height="32" Click="OnImportPluginClicked" IsEnabled="{Binding !IsRemoteCore}"><StackPanel Orientation="Horizontal" Spacing="5"><TextBlock Text="{DynamicResource S.7a8a11ea}" /><Path Width="10" Height="10" Data="{DynamicResource ChevronDownIcon}" Stretch="Uniform" Stroke="{DynamicResource TextPrimary}" StrokeThickness="1.3" StrokeLineCap="Round" StrokeJoin="Round" VerticalAlignment="Center" /></StackPanel></Button>
+                        </StackPanel>
+                        </Grid>
+
+
+
+                        <TextBlock Text="{Binding SettingsPaneSubtitle}"
+                                   IsVisible="{Binding HasSettingsPaneSubtitle}"
+                                   FontSize="12.5" Foreground="{DynamicResource TextCaption}"
+                                   Margin="0,-44,0,54" TextWrapping="Wrap" MaxWidth="680"
+                                   HorizontalAlignment="Left" />
+                        <Grid x:Name="SettingsPanesPanel">
+                            <ContentControl x:Name="GeneralSettingsHost" />
+                            <ContentControl x:Name="ModelsSettingsHost" />
+                            <ContentControl x:Name="IntegrationSettingsHost" />
+                            <ContentControl x:Name="CodingSettingsHost" />
+
+<TextBlock x:Name="SettingsNoMatch" Text="{DynamicResource S.1616faa2}" IsVisible="False"
+                                       FontSize="12.5" Foreground="{DynamicResource TextTertiary}"
+                                       Padding="4,8" />
+                        </Grid>
+                      </StackPanel>
+                    </ScrollViewer>
+                    <!-- drag handle: resize the settings nav column, same feel as the sidebar splitter -->
+                    <Border x:Name="SettingsNavResizeHandle" HorizontalAlignment="Left" Width="8" Margin="-1,0,0,0" Background="Transparent"
+                            Classes="sidebar-resize" ZIndex="80"
+                            PointerPressed="OnSettingsNavResizePressed"
+                            PointerMoved="OnSettingsNavResizeMoved"
+                            PointerReleased="OnSettingsNavResizeReleased"
+                            PointerExited="OnSettingsNavResizeExited">
+                        <Border Width="1" HorizontalAlignment="Left" Classes="resize-line" />
+                    </Border>
+                </Grid>
+            </Grid>
+            </Border>
+    </Grid>
+</UserControl>

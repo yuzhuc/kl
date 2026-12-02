@@ -479,7 +479,8 @@ public partial class MainWindow : Window
         RulerPreviewBody.IsVisible = !string.IsNullOrWhiteSpace(body);
         RulerPreviewBulletRow.IsVisible = !string.IsNullOrWhiteSpace(bullet);
         RulerPreviewBullet.Text = bullet;
-    }    private static string FirstPreviewLine(string? text, int maxLength)
+    }
+    private static string FirstPreviewLine(string? text, int maxLength)
     {
         if (string.IsNullOrWhiteSpace(text))
         {
