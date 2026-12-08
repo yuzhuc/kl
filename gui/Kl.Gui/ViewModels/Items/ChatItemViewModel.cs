@@ -27,6 +27,7 @@ public sealed class ChatItemViewModel : ObservableObject
     private bool _groupExpanded;
     private bool _isRunning;
     private bool _isJumpHighlighted;
+    private bool _isLatestAssistant;
     private bool _isExpanded;
     private long? _seq;
     private string? _approvalId;
@@ -110,15 +111,34 @@ public sealed class ChatItemViewModel : ObservableObject
             {
                 return string.Empty;
             }
-
             var local = value.ToLocalTime();
+            if (!Localization.IsEnglish && local.Date == DateTimeOffset.Now.Date)
+            {
+                return local.ToString("今天 H:mm", CultureInfo.GetCultureInfo("zh-CN")); // i18n-keep
+            }
+
             return Localization.IsEnglish
                 ? local.ToString("ddd, MMM d H:mm", CultureInfo.GetCultureInfo("en-US")) // i18n-keep
                 : local.ToString("M月d日ddd H:mm", CultureInfo.GetCultureInfo("zh-CN")); // i18n-keep
         }
     }
-
-    public bool HasTurnLabel => !string.IsNullOrEmpty(TurnLabel);
+ 
+    public bool ShowTurnLabel { get; set; } = true;
+ 
+    public bool HasTurnLabel => ShowTurnLabel && !string.IsNullOrEmpty(TurnLabel);
+ 
+    public static bool IsNewTurnDay(ChatItemViewModel? previous, ChatItemViewModel current)
+    {
+        if (current._timestamp is not { } now)
+        {
+            return false;
+        }
+        if (previous?._timestamp is not { } then)
+        {
+            return true;
+        }
+        return then.ToLocalTime().Date != now.ToLocalTime().Date;
+    }
 
     /// <summary>Row heading, derived from the semantic kind so a language switch re-renders it.</summary>
     public string Header => Kind switch
@@ -267,6 +287,15 @@ public sealed class ChatItemViewModel : ObservableObject
 
     public void SetJumpHighlighted(bool value) => IsJumpHighlighted = value;
 
+    /// <summary>True for the last assistant message; its action row stays visible (Codex-style).</summary>
+    public bool IsLatestAssistant
+    {
+        get => _isLatestAssistant;
+        private set => SetProperty(ref _isLatestAssistant, value);
+    }
+
+    public void SetLatestAssistant(bool value) => IsLatestAssistant = value;
+
     public bool IsExpanded
     {
         get => _isExpanded;
@@ -354,10 +383,18 @@ public sealed class ChatItemViewModel : ObservableObject
         }
     }
 
-    public static string FormatTimestamp(DateTimeOffset timestamp) =>
-        Localization.IsEnglish
-            ? timestamp.ToLocalTime().ToString("MMM d, H:mm", CultureInfo.GetCultureInfo("en-US")) // i18n-keep
-            : timestamp.ToLocalTime().ToString("M月d日 H:mm", CultureInfo.GetCultureInfo("zh-CN")); // i18n-keep
+    public static string FormatTimestamp(DateTimeOffset timestamp)
+    {
+        var local = timestamp.ToLocalTime();
+        if (!Localization.IsEnglish && local.Date == DateTimeOffset.Now.Date)
+        {
+            return local.ToString("H:mm", CultureInfo.GetCultureInfo("zh-CN")); // i18n-keep
+        }
+
+        return Localization.IsEnglish
+            ? local.ToString("MMM d, H:mm", CultureInfo.GetCultureInfo("en-US")) // i18n-keep
+            : local.ToString("M月d日 H:mm", CultureInfo.GetCultureInfo("zh-CN")); // i18n-keep
+    }
 
     /// <summary>Short Codex-style label shown above an expanded tool panel (Shell/Read/Search/...).</summary>
     public static string ToolKindLabel(string? name)
@@ -510,8 +547,8 @@ public sealed class ChatItemViewModel : ObservableObject
             detail: apiText ?? string.Empty,
             timestamp: timestamp);
 
-    public static ChatItemViewModel Assistant(string text) =>
-        new(ChatItemKind.Assistant, text);
+    public static ChatItemViewModel Assistant(string text, DateTimeOffset? timestamp = null) =>
+        new(ChatItemKind.Assistant, text, timestamp: timestamp);
 
     public static ChatItemViewModel Reasoning(string text = "") =>
         new(ChatItemKind.Reasoning, text);

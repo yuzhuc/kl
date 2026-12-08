@@ -87,7 +87,6 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
         _state.Workspaces.Remove(workspace.State);
         Workspaces.Remove(workspace);
-        RemoveSessionTabs(tab => ReferenceEquals(tab.Workspace, workspace));
         OnPropertyChanged(nameof(WorkspaceCount));
         OnPropertyChanged(nameof(HasSessions));
         OnPropertyChanged(nameof(ShowNoSessions));
@@ -475,7 +474,6 @@ public sealed partial class MainWindowViewModel : ObservableObject
         target.Workspace.State.Sessions.Remove(target.State);
         target.Workspace.Sessions.Remove(target);
         CleanupSessions.Remove(target);
-        RemoveSessionTabs(tab => ReferenceEquals(tab, target));
         if (_activeSession?.Id == target.Id)
         {
             _activeSession = null;

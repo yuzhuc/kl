@@ -35,7 +35,7 @@ public partial class MainWindow : Window
 
         _previewCloseTimer.Stop();
         _previewShowTimer.Stop();
-        if (SessionPreviewCard.IsVisible || WorkspacePreviewCard.IsVisible)
+        if (_mainOverlays is not null && (SessionPreviewCard.IsVisible || WorkspacePreviewCard.IsVisible))
         {
             // A bubble is already up: switch rows instantly so fast downward
             // sweeps never feel one row behind the pointer.
@@ -275,7 +275,7 @@ public partial class MainWindow : Window
 
         _previewCloseTimer.Stop();
         _previewShowTimer.Stop();
-        if (SessionPreviewCard.IsVisible || WorkspacePreviewCard.IsVisible)
+        if (_mainOverlays is not null && (SessionPreviewCard.IsVisible || WorkspacePreviewCard.IsVisible))
         {
             ShowWorkspacePreview(row, workspace);
             return;
@@ -334,7 +334,7 @@ public partial class MainWindow : Window
     private void OnPreviewCloseTimerTick(object? sender, EventArgs eventArgs)
     {
         _previewCloseTimer.Stop();
-        if (SessionPreviewCard.IsPointerOver || WorkspacePreviewCard.IsPointerOver)
+        if (_mainOverlays is not null && (SessionPreviewCard.IsPointerOver || WorkspacePreviewCard.IsPointerOver))
         {
             return;
         }

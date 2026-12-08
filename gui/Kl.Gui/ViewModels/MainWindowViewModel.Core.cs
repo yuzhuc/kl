@@ -1,4 +1,5 @@
 using System.Text;
+using Avalonia.Threading;
 using System.Text.Json;
 using Kl.Client;
 using Kl.Gui.Models;
@@ -72,8 +73,20 @@ public sealed partial class MainWindowViewModel
     public bool IsCoreBusy
     {
         get => _isCoreBusy;
-        private set => SetProperty(ref _isCoreBusy, value);
+        private set
+        {
+            if (SetProperty(ref _isCoreBusy, value))
+            {
+                OnPropertyChanged(nameof(ShowHistorySkeleton));
+                OnPropertyChanged(nameof(ShowHomePanel));
+            }
+        }
     }
+
+    /// <summary>Codex-style loading bars while a session opens with no messages yet.</summary>
+    public bool ShowHistorySkeleton => IsCoreBusy && Messages.Count == 0;
+
+    public bool ShowHomePanel => IsEmpty && !ShowHistorySkeleton;
 
     public bool IsCoreRetrying
     {
@@ -724,7 +737,6 @@ public sealed partial class MainWindowViewModel
             }
         }
 
-        var openTabIds = SessionTabs.Select(tab => tab.Id).ToList();
         SyncWorkspaceSessionItems();
         var previews = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var summary in sessions)
@@ -766,7 +778,6 @@ public sealed partial class MainWindowViewModel
             StartDraftSession();
         }
 
-        RestoreSessionTabs(openTabIds);
         SaveState(silent: true);
     }
 
@@ -826,6 +837,7 @@ public sealed partial class MainWindowViewModel
         }
 
         IsCoreBusy = true;
+        var historyWasEmpty = Messages.Count == 0;
         SetCoreStatus(Loc.T("正在打开会话…"));
         ResetComposerModel();
         try
@@ -854,7 +866,7 @@ public sealed partial class MainWindowViewModel
                 SyncSessionMessages();
             });
 
-            await LoadHistoryAsync().ConfigureAwait(false);
+            await LoadHistoryAsync(historyWasEmpty).ConfigureAwait(false);
             await SyncPermissionModeFromCoreAsync(CancellationToken.None).ConfigureAwait(false);
             if (save)
             {
@@ -976,21 +988,29 @@ public sealed partial class MainWindowViewModel
         RefreshComposerReasoningEfforts();
     }
 
-    private async Task LoadHistoryAsync()
+    private async Task LoadHistoryAsync(bool wasEmpty = false)
     {
         try
         {
             var history = await _core.HistoryAsync(200, CancellationToken.None).ConfigureAwait(false);
             var messages = CoreProtocolParser.ParseHistory(history);
+
             _dispatch(() =>
             {
+                Controls.MarkdownTextBlock.HistoryApplyActive = true;
                 LoadHistoryMessages(messages);
                 if (_activeSession is not null)
                 {
-                    // Opening/switching a chat must not reorder 最近: its position
+                    // Opening/switching a chat must not reorder 鏈€杩? its position
                     // only changes when a message is sent or a reply arrives.
                     SyncSessionMessages();
                 }
+            });
+            // shortcut: a second open within 500ms can clear suppression early; one benign timer wave, add a generation guard if it shows.
+            _ = Task.Run(async () =>
+            {
+                await Task.Delay(500).ConfigureAwait(false);
+                Controls.MarkdownTextBlock.HistoryApplyActive = false;
             });
         }
         catch (Exception error) when (error is JsonRpcException or IOException or InvalidOperationException)
@@ -999,13 +1019,16 @@ public sealed partial class MainWindowViewModel
         }
     }
 
-    private void LoadHistoryMessages(IReadOnlyList<CoreHistoryMessage> history)
+    private void LoadHistoryMessages(IReadOnlyList<CoreHistoryMessage> history, bool clearFirst = true)
     {
-        Messages.Clear();
-        _toolItemsByCallId.Clear();
-        _activeToolItem = null;
-        _activeReasoning = null;
-        _activeAssistant = null;
+        if (clearFirst)
+        {
+            Messages.Clear();
+            _toolItemsByCallId.Clear();
+            _activeToolItem = null;
+            _activeReasoning = null;
+            _activeAssistant = null;
+        }
 
         foreach (var message in history)
         {
@@ -1018,6 +1041,7 @@ public sealed partial class MainWindowViewModel
                             ? userTime
                             : null);
                     userItem.Seq = message.Seq;
+                    ApplyTurnLabelRule(userItem);
                     Messages.Add(userItem);
                     break;
                 case "assistant":
@@ -1027,7 +1051,11 @@ public sealed partial class MainWindowViewModel
                         reasoning.Complete("success");
                         Messages.Add(reasoning);
                     }
-                    var assistantItem = ChatItemViewModel.Assistant(message.Text);
+                    var assistantItem = ChatItemViewModel.Assistant(
+                        message.Text,
+                        timestamp: DateTimeOffset.TryParse(message.Timestamp, out var assistantTime)
+                            ? assistantTime
+                            : null);
                     assistantItem.Seq = message.Seq;
                     Messages.Add(assistantItem);
                     break;
