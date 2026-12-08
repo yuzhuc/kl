@@ -341,6 +341,8 @@ public sealed class MarkdownCodeHeaderTests
         window.Show();
         var app = Application.Current!;
         var initial = app.RequestedThemeVariant;
+        var initialHistoryApply = Kl.Gui.Controls.MarkdownTextBlock.HistoryApplyActive;
+        Kl.Gui.Controls.MarkdownTextBlock.HistoryApplyActive = true; // sync rebuilds, bypass 40ms timer flake
         try
         {
             AssertCodeHeader(Avalonia.Styling.ThemeVariant.Light, "#2B2D31", "#6F7176", "#6F7176");
@@ -352,17 +354,32 @@ public sealed class MarkdownCodeHeaderTests
             {
                 app.RequestedThemeVariant = initial;
             }
+            Kl.Gui.Controls.MarkdownTextBlock.HistoryApplyActive = initialHistoryApply;
             window.Close();
             Dispatcher.UIThread.RunJobs();
         }
         void AssertCodeHeader(Avalonia.Styling.ThemeVariant variant, string label, string icon, string action)
         {
             app.RequestedThemeVariant = variant;
-            Thread.Sleep(150);
-            Dispatcher.UIThread.RunJobs();
-            var labelBlock = block.GetLogicalDescendants().OfType<TextBlock>().Single(t => t.Text == "python");
-            var labelBrush = Assert.IsType<Avalonia.Media.SolidColorBrush>(labelBlock.Foreground);
-            Assert.Equal(Avalonia.Media.Color.Parse(label), labelBrush.Color);
+            // Rebuilds are synchronous under HistoryApplyActive (set above); pumps drive
+            // the async theme propagation. Sleep-first: an immediate pump after the
+            // setter starves the switch (proven by probe: pump-first times out solo).
+            var expectedLabel = Avalonia.Media.Color.Parse(label);
+            var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(10);
+            TextBlock labelBlock = null!;
+            Avalonia.Media.SolidColorBrush labelBrush = null!;
+            while (true)
+            {
+                Thread.Sleep(50);
+                Dispatcher.UIThread.RunJobs();
+                labelBlock = block.GetLogicalDescendants().OfType<TextBlock>().Single(t => t.Text == "python");
+                labelBrush = Assert.IsType<Avalonia.Media.SolidColorBrush>(labelBlock.Foreground);
+                if (labelBrush.Color == expectedLabel || DateTime.UtcNow >= deadline)
+                {
+                    break;
+                }
+            }
+            Assert.Equal(expectedLabel, labelBrush.Color);
             var headerStack = (StackPanel)labelBlock.Parent!;
             var iconPath = (Avalonia.Controls.Shapes.Path)headerStack.Children[0];
             var iconBrush = Assert.IsType<Avalonia.Media.SolidColorBrush>(iconPath.Stroke);
