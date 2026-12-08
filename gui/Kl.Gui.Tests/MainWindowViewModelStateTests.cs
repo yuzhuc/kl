@@ -2275,4 +2275,21 @@ public sealed class MainWindowViewModelStateTests
         Assert.True(vm.IsSettingsImport);
         Assert.Equal("导入", vm.SettingsPaneTitle);
     }
-}
+ 
+    [Fact] 
+    public void PinnedSectionCollapsesWhenEmpty() 
+    { 
+        using var temp = new TempDirectory(); 
+        var store = temp.CreateStore(); 
+        var core = new FakeCoreSessionService(); 
+        var vm = CreateWithSessions(temp, store, core, "a"); 
+        Assert.False(vm.IsPinnedExpanded); 
+        var session = vm.Workspaces.SelectMany(workspace => workspace.Sessions).Single(item => item.Id == "sess-1"); 
+        vm.ToggleSessionPinned(session); 
+        Assert.True(vm.IsPinnedExpanded); 
+        vm.TogglePinned(); 
+        Assert.False(vm.IsPinnedExpanded); 
+        vm.ToggleSessionPinned(session); 
+        Assert.False(vm.IsPinnedExpanded); 
+    } 
+} 

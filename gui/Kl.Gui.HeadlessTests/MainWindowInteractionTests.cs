@@ -2152,45 +2152,211 @@ public sealed class MainWindowInteractionTests
         window.Close();
         Dispatcher.UIThread.RunJobs();
     });
-
+ 
     [Fact]
-    public void TitleBarShowsSessionTabs() => _avalonia.Run(() =>
+    public void JumpButtonAppearsWhenScrolledUp() => _avalonia.Run(() =>
     {
         using var temp = new TempDirectory();
         var store = temp.CreateStore();
-        TestData.Seed(store, temp.Path, TestData.StoredSession("sess-1", "顶部标签"));
-        var core = new FakeCoreSessionService
-        {
-            Snapshot = new CoreCatalogSnapshot(
-                true,
-                string.Empty,
-                "test-core",
-                1,
-                "fake",
-                "fake-model",
-                ["fake-model"],
-                true,
-                [TestData.Summary("sess-1", temp.Path, "顶部标签")])
-        };
-        var vm = TestData.CreateViewModel(temp, store, core);
+        TestData.Seed(store, temp.Path);
+        var vm = TestData.CreateViewModel(temp, store, new FakeCoreSessionService());
         var window = new MainWindow(vm);
         window.Show();
         Dispatcher.UIThread.RunJobs();
+ 
+        for (var index = 0; index < 24; index++)
+        {
+            vm.Messages.Add(ChatItemViewModel.User("turn " + index));
+            vm.Messages.Add(ChatItemViewModel.Assistant(new string((char)120, 400)));
+        }
+        Dispatcher.UIThread.RunJobs();
         window.UpdateLayout();
         Dispatcher.UIThread.RunJobs();
+        window.UpdateLayout();
+ 
+        var scroller = window.FindControl<ScrollViewer>("TranscriptScroller")!;
+        var jump = window.FindControl<Button>("JumpToBottomButton")!;
+        Assert.True(scroller.Extent.Height > scroller.Viewport.Height);
+ 
+        scroller.Offset = new Vector(0, 0);
+        Dispatcher.UIThread.RunJobs();
+        Assert.True(jump.IsVisible);
+        Assert.True(jump.IsHitTestVisible);
+ 
+        scroller.ScrollToEnd();
+        Dispatcher.UIThread.RunJobs();
+        Assert.False(jump.IsHitTestVisible);
+ 
+        window.Close();
+        Dispatcher.UIThread.RunJobs();
+    });
 
-        Assert.True(vm.HasSessionTabs);
-        var strip = window.FindControl<ItemsControl>("SessionTabStrip");
-        Assert.NotNull(strip);
-        var tab = Assert.IsType<SessionItemViewModel>(Assert.Single(strip!.Items));
-        Assert.Equal("顶部标签", tab.Title);
-        Assert.False(tab.IsSelected);
-        Assert.True(vm.IsEmpty);
-        Assert.Null(vm.ActiveSessionItem);
-        Assert.Empty(core.OpenRequests);
+    [Fact]
+    public void TopShadowHiddenOnlyAtTrueTop() => _avalonia.Run(() =>
+    {
+        using var temp = new TempDirectory();
+        var store = temp.CreateStore();
+        TestData.Seed(store, temp.Path);
+        var vm = TestData.CreateViewModel(temp, store, new FakeCoreSessionService());
+        var window = new MainWindow(vm);
+        window.Show();
+        Dispatcher.UIThread.RunJobs();
+
+        for (var index = 0; index < 24; index++)
+        {
+            vm.Messages.Add(ChatItemViewModel.User("turn " + index));
+            vm.Messages.Add(ChatItemViewModel.Assistant(new string((char)120, 400)));
+        }
+        Dispatcher.UIThread.RunJobs();
+        window.UpdateLayout();
+        Dispatcher.UIThread.RunJobs();
+        window.UpdateLayout();
+
+        var scroller = window.FindControl<ScrollViewer>("TranscriptScroller")!;
+        var shadow = window.FindControl<Border>("TopShadow")!;
+        Assert.True(scroller.Extent.Height > scroller.Viewport.Height);
+
+        scroller.Offset = new Vector(0, 0);
+        Dispatcher.UIThread.RunJobs();
+        Assert.False(shadow.IsVisible);
+
+        scroller.Offset = new Vector(0, 50);
+        Dispatcher.UIThread.RunJobs();
+        Assert.True(shadow.IsVisible);
 
         window.Close();
         Dispatcher.UIThread.RunJobs();
     });
 
+    [Fact]
+    public void FocusRingShowsWhenTranscriptFocused() => _avalonia.Run(() =>
+    {
+        using var temp = new TempDirectory();
+        var store = temp.CreateStore();
+        TestData.Seed(store, temp.Path);
+        var vm = TestData.CreateViewModel(temp, store, new FakeCoreSessionService());
+        var window = new MainWindow(vm);
+        window.Show();
+        Dispatcher.UIThread.RunJobs();
+
+        vm.Messages.Add(ChatItemViewModel.User("hi"));
+        vm.Messages.Add(ChatItemViewModel.Assistant("hello"));
+        Dispatcher.UIThread.RunJobs();
+        window.UpdateLayout();
+        Dispatcher.UIThread.RunJobs();
+
+        var scroller = window.FindControl<ScrollViewer>("TranscriptScroller")!;
+        var ring = window.FindControl<Border>("TranscriptFocusRing")!;
+        Assert.False(ring.IsVisible);
+
+        scroller.Focus();
+        Dispatcher.UIThread.RunJobs();
+        Assert.True(ring.IsVisible);
+
+        window.FindControl<TextBox>("ChatComposerBox")!.Focus();
+        Dispatcher.UIThread.RunJobs();
+        Assert.False(ring.IsVisible);
+
+        window.Close();
+        Dispatcher.UIThread.RunJobs();
+    });
+
+    [Fact]
+    public void ScrollbarStaysVisibleWhenIdle()
+    {
+        using var temp = new TempDirectory();
+        var store = temp.CreateStore();
+        TestData.Seed(store, temp.Path);
+        var vm = TestData.CreateViewModel(temp, store, new FakeCoreSessionService());
+        MainWindow? window = null;
+        ScrollViewer? scroller = null;
+        _avalonia.Run(() =>
+        {
+            window = new MainWindow(vm);
+            window.Show();
+            Dispatcher.UIThread.RunJobs();
+
+            for (var index = 0; index < 24; index++)
+            {
+                vm.Messages.Add(ChatItemViewModel.User("turn " + index));
+                vm.Messages.Add(ChatItemViewModel.Assistant(new string((char)120, 400)));
+            }
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+
+            scroller = window.FindControl<ScrollViewer>("TranscriptScroller")!;
+            Assert.True(scroller.Extent.Height > scroller.Viewport.Height);
+
+            scroller.Offset = new Vector(0, 0);
+            Dispatcher.UIThread.RunJobs();
+            Assert.False(scroller.Classes.Contains("scrollbar-hidden"));
+        });
+
+        // Codex keeps the thumb visible; there is no auto-hide on idle or blur.
+        System.Threading.Thread.Sleep(2000);
+
+        _avalonia.Run(() =>
+        {
+            Dispatcher.UIThread.RunJobs();
+            Assert.False(scroller!.Classes.Contains("scrollbar-hidden"));
+
+            window!.FindControl<TextBox>("ChatComposerBox")!.Focus();
+            Dispatcher.UIThread.RunJobs();
+            Assert.False(scroller.Classes.Contains("scrollbar-hidden"));
+
+            window.Close();
+            Dispatcher.UIThread.RunJobs();
+        });
+    }
+
+    [Fact]
+    public void PermissionChipIsClickable() => _avalonia.Run(() =>
+    {
+        using var temp = new TempDirectory();
+        var store = temp.CreateStore();
+        TestData.Seed(store, temp.Path);
+        var vm = TestData.CreateViewModel(temp, store, new FakeCoreSessionService());
+        var window = new MainWindow(vm);
+        window.Show();
+        Dispatcher.UIThread.RunJobs();
+ 
+        var chip = window.GetLogicalDescendants().OfType<Button>()
+            .First(b => b.Classes.Contains("permission-chip"));
+        Assert.True(chip.IsVisible);
+        Assert.True(chip.IsEnabled);
+        Assert.True(chip.IsHitTestVisible);
+ 
+        window.Close();
+        Dispatcher.UIThread.RunJobs();
+    });
+ 
+    [Fact]
+    public void PermissionChipColorFollowsMode() => _avalonia.Run(() =>
+    {
+        using var temp = new TempDirectory();
+        var store = temp.CreateStore();
+        TestData.Seed(store, temp.Path);
+        var vm = TestData.CreateViewModel(temp, store, new FakeCoreSessionService());
+        var window = new MainWindow(vm);
+        window.Show();
+        Dispatcher.UIThread.RunJobs();
+ 
+        var label = window.GetLogicalDescendants().OfType<TextBlock>()
+            .First(t => t.Classes.Contains("perm-label"));
+ 
+        vm.SetPermissionMode("auto");
+        Dispatcher.UIThread.RunJobs();
+        var calm = Assert.IsType<Avalonia.Media.SolidColorBrush>(label.Foreground);
+        Assert.Equal(Avalonia.Media.Color.Parse("#737375"), calm.Color);
+ 
+        vm.SetPermissionMode("full");
+        Dispatcher.UIThread.RunJobs();
+        var warn = Assert.IsType<Avalonia.Media.SolidColorBrush>(label.Foreground);
+        Assert.Equal(Avalonia.Media.Color.Parse("#E25507"), warn.Color);
+ 
+        window.Close();
+        Dispatcher.UIThread.RunJobs();
+    });
 }

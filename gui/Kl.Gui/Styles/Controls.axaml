@@ -123,7 +123,12 @@
             <Setter Property="CornerRadius" Value="10" />
             <Setter Property="BorderThickness" Value="0" />
             <Setter Property="Background" Value="{DynamicResource RailHoverFillZero}" />
-            <Setter Property="Transitions" Value="{x:Null}" />
+            <Setter Property="ToolTip.ShowDelay" Value="100" />
+            <Setter Property="Transitions">
+                <Transitions>
+                    <BrushTransition Property="Background" Duration="0:0:0.12" />
+                </Transitions>
+            </Setter>
         </Style>
         <Style Selector="Button.rail Path">
             <Setter Property="Stroke" Value="{DynamicResource RailIcon}" />
@@ -219,6 +224,9 @@
         </Style>
         <Style Selector="Button.icon:pointerover Path">
             <Setter Property="Stroke" Value="{DynamicResource TextPrimary}" />
+        </Style>
+        <Style Selector="Button.mic:pointerover">
+            <Setter Property="Background" Value="{DynamicResource AttachHoverFill}" />
         </Style>
 
         <!-- Sidebar icon buttons (bell / search) -->
@@ -330,6 +338,7 @@
         </Style>
         <Style Selector="Button.section-header Path.section-chevron.collapsed">
             <Setter Property="RenderTransform" Value="rotate(-90deg)" />
+            <Setter Property="Opacity" Value="1" />
         </Style>
 
         <!-- Product / interaction-mode switcher (Codex-style header menu) -->
@@ -353,6 +362,16 @@
         </Style>
         <Style Selector="Button.header-action Path">
             <Setter Property="Stroke" Value="{DynamicResource TextPrimary}" />
+        </Style>
+        <Style Selector="Button.icon.header-action">
+            <Setter Property="Transitions">
+                <Transitions>
+                    <BrushTransition Property="Background" Duration="0:0:0.12" />
+                </Transitions>
+            </Setter>
+        </Style>
+        <Style Selector="Button.icon.header-action:pointerover">
+            <Setter Property="Background" Value="{DynamicResource HeaderActionHoverFill}" />
         </Style>
         <Style Selector="Button.mode-menu-item">
             <Setter Property="Padding" Value="10,4" />
@@ -425,10 +444,6 @@
         </Style>
         <Style Selector="Button.session-row.active TextBlock">
             <Setter Property="Foreground" Value="{DynamicResource SidebarText}" />
-        </Style>
-
-        <Style Selector="Button.session-row.nested">
-            <Setter Property="Padding" Value="32,0,6,0" />
         </Style>
 
         <!-- Recent section chevron: rotates while the section collapses -->
@@ -538,18 +553,9 @@
             <Setter Property="Padding" Value="8,0" />
             <Setter Property="CornerRadius" Value="14" />
             <Setter Property="Background" Value="{DynamicResource MenuFillZero}" />
-            <Setter Property="Transitions">
-                <Transitions>
-                    <BrushTransition Property="Background" Duration="0:0:0.15">
-                        <BrushTransition.Easing>
-                            <SplineEasing X1="0.4" Y1="0" X2="0.2" Y2="1" />
-                        </BrushTransition.Easing>
-                    </BrushTransition>
-                </Transitions>
-            </Setter>
         </Style>
         <Style Selector="Button.reasoning-chip:pointerover, Button.reasoning-chip.open">
-            <Setter Property="Background" Value="{DynamicResource ChipGhostFill}" />
+            <Setter Property="Background" Value="{DynamicResource AttachHoverFill}" />
         </Style>
         <Style Selector="Grid.chip-states TextBlock.chip-open-label">
             <Setter Property="Opacity" Value="0" />
@@ -784,11 +790,11 @@
             <Setter Property="Background" Value="{DynamicResource PrimaryButtonHoverFill}" />
         </Style>
         <Style Selector="Button.send:disabled">
-        <Setter Property="Background" Value="{DynamicResource TextSubtle}" />
+        <Setter Property="Background" Value="{DynamicResource SendIdleFill}" />
         <Setter Property="Opacity" Value="1" />
     </Style>
     <Style Selector="Button.send:disabled Path">
-        <Setter Property="Stroke" Value="{DynamicResource BorderSoft}" />
+        <Setter Property="Stroke" Value="{DynamicResource SendIdleArrowFill}" />
     </Style>
 
         <Style Selector="Button.stop">
@@ -823,25 +829,33 @@
             <Setter Property="StrokeJoin" Value="Round" />
             <Setter Property="Fill" Value="Transparent" />
         </Style>
-        <Style Selector="Button.attach:pointerover">
-            <Setter Property="Background" Value="{DynamicResource BorderSoft}" />
-        </Style>
-
         <Style Selector="StackPanel.chat-user-actions">
-        <Setter Property="Opacity" Value="0" />
-        <Setter Property="Transitions">
-            <Transitions>
-                <DoubleTransition Property="Opacity" Duration="0:0:0.12" />
-            </Transitions>
-        </Setter>
-    </Style>
-    <Style Selector="StackPanel.chat-user:pointerover StackPanel.chat-user-actions">
-        <Setter Property="Opacity" Value="1" />
-    </Style>
-    <!-- Codex keeps the assistant action row (copy / more / time) visible at rest. -->
-    <Style Selector="StackPanel.chat-assistant-actions">
-        <Setter Property="Opacity" Value="1" />
-    </Style>
+            <Setter Property="Opacity" Value="0" />
+            <Setter Property="IsHitTestVisible" Value="False" />
+        </Style>
+        <Style Selector="StackPanel.chat-user:pointerover StackPanel.chat-user-actions">
+            <Setter Property="Opacity" Value="1" />
+            <Setter Property="IsHitTestVisible" Value="True" />
+        </Style>
+        <!-- Codex shows the assistant row only on the latest message or while hovered; time only on hover. Instant, no fade. -->
+        <Style Selector="StackPanel.chat-assistant-actions">
+            <Setter Property="Opacity" Value="0" />
+            <Setter Property="IsHitTestVisible" Value="False" />
+        </Style>
+        <Style Selector="StackPanel.chat-assistant-actions.latest">
+            <Setter Property="Opacity" Value="1" />
+            <Setter Property="IsHitTestVisible" Value="True" />
+        </Style>
+        <Style Selector="StackPanel.chat-assistant:pointerover StackPanel.chat-assistant-actions">
+            <Setter Property="Opacity" Value="1" />
+            <Setter Property="IsHitTestVisible" Value="True" />
+        </Style>
+        <Style Selector="TextBlock.chat-inline-time">
+            <Setter Property="Opacity" Value="0" />
+        </Style>
+        <Style Selector="StackPanel.chat-assistant:pointerover TextBlock.chat-inline-time">
+            <Setter Property="Opacity" Value="1" />
+        </Style>
     <Style Selector="Border.ruler-preview">
         <Setter Property="Transitions">
             <Transitions>
@@ -869,18 +883,16 @@
             <Setter Property="BorderThickness" Value="0" />
             <Setter Property="Foreground" Value="{DynamicResource TextCaption}" />
             <Setter Property="FontSize" Value="11.5" />
-            <Setter Property="Opacity" Value="0.85" />
         </Style>
         <Style Selector="Button.message-action Path">
-            <Setter Property="Stroke" Value="{DynamicResource TextCaption}" />
+            <Setter Property="Stroke" Value="{DynamicResource MessageActionIconFill}" />
             <Setter Property="StrokeThickness" Value="1.35" />
             <Setter Property="StrokeLineCap" Value="Round" />
             <Setter Property="StrokeJoin" Value="Round" />
             <Setter Property="Fill" Value="Transparent" />
         </Style>
         <Style Selector="Button.message-action:pointerover">
-            <Setter Property="Background" Value="{DynamicResource HoverFill}" />
-            <Setter Property="Opacity" Value="1" />
+            <Setter Property="Background" Value="{DynamicResource MessageActionHoverFill}" />
         </Style>
 
         <Style Selector="Button.activity-row">
@@ -942,32 +954,20 @@
         <Setter Property="CornerRadius" Value="8" />
     </Style>
     <Style Selector="Button.jump-bottom">
-        <Setter Property="Width" Value="32" />
-        <Setter Property="Height" Value="32" />
+        <Setter Property="Width" Value="28" />
+        <Setter Property="Height" Value="28" />
         <Setter Property="Padding" Value="0" />
-        <Setter Property="CornerRadius" Value="16" />
+        <Setter Property="CornerRadius" Value="14" />
         <Setter Property="BorderThickness" Value="1" />
-        <Setter Property="BorderBrush" Value="{DynamicResource SurfaceMenu}" />
-        <Setter Property="Background" Value="{DynamicResource BgBase}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource JumpRing}" />
+        <Setter Property="Background" Value="Transparent" />
         <Setter Property="Opacity" Value="0" />
         <Setter Property="IsHitTestVisible" Value="False" />
-        <Setter Property="RenderTransform" Value="translate(0px,6px)" />
         <Setter Property="Transitions">
             <Transitions>
-                <DoubleTransition Property="Opacity" Duration="0:0:0.14" />
-                <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.14" />
+                <DoubleTransition Property="Opacity" Duration="0:0:0.04" />
             </Transitions>
         </Setter>
-    </Style>
-    <Style Selector="Button.jump-bottom:pointerover">
-        <Setter Property="Background" Value="{DynamicResource SidebarDivider}" />
-    </Style>
-    <Style Selector="Button.jump-bottom Path">
-        <Setter Property="Stroke" Value="{DynamicResource TextStrong}" />
-        <Setter Property="StrokeThickness" Value="1.6" />
-        <Setter Property="StrokeLineCap" Value="Round" />
-        <Setter Property="StrokeJoin" Value="Round" />
-        <Setter Property="Fill" Value="Transparent" />
     </Style>
     <Style Selector="Button.activity-row Path.activity-icon">
         <Setter Property="Stroke" Value="{DynamicResource TextTertiary}" />
@@ -1215,63 +1215,6 @@
             <Setter Property="Stroke" Value="{DynamicResource TextPrimary}" />
         </Style>
 
-        <!-- Chat session tabs in the title bar -->
-        <Style Selector="Border.session-tab">
-            <Setter Property="Height" Value="24" />
-            <Setter Property="MinWidth" Value="64" />
-            <Setter Property="MaxWidth" Value="180" />
-            <Setter Property="CornerRadius" Value="6" />
-            <Setter Property="Background" Value="Transparent" />
-        </Style>
-        <Style Selector="Border.session-tab:pointerover">
-            <Setter Property="Background" Value="{DynamicResource HoverFill}" />
-        </Style>
-        <Style Selector="Border.session-tab.active">
-            <Setter Property="Background" Value="{DynamicResource MenuSurfaceAlt}" />
-        </Style>
-        <Style Selector="Button.session-tab-title">
-            <Setter Property="Height" Value="24" />
-            <Setter Property="Padding" Value="7,0,2,0" />
-            <Setter Property="Background" Value="Transparent" />
-            <Setter Property="BorderThickness" Value="0" />
-            <Setter Property="Foreground" Value="{DynamicResource TextSubtle}" />
-            <Setter Property="FontSize" Value="11.5" />
-            <Setter Property="HorizontalAlignment" Value="Stretch" />
-            <Setter Property="HorizontalContentAlignment" Value="Left" />
-        </Style>
-        <Style Selector="Border.session-tab.active Button.session-tab-title">
-            <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
-        </Style>
-        <Style Selector="Border.session-tab:pointerover Button.session-tab-title">
-            <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
-        </Style>
-        <Style Selector="Button.session-tab-close">
-            <Setter Property="Width" Value="16" />
-            <Setter Property="Height" Value="16" />
-            <Setter Property="Padding" Value="0" />
-            <Setter Property="CornerRadius" Value="4" />
-            <Setter Property="Background" Value="Transparent" />
-            <Setter Property="BorderThickness" Value="0" />
-            <Setter Property="VerticalAlignment" Value="Center" />
-            <Setter Property="Margin" Value="0,0,3,0" />
-            <Setter Property="Opacity" Value="0" />
-        </Style>
-        <Style Selector="Border.session-tab:pointerover Button.session-tab-close">
-            <Setter Property="Opacity" Value="1" />
-        </Style>
-        <Style Selector="Button.session-tab-close:focus-visible">
-            <Setter Property="Opacity" Value="1" />
-        </Style>
-        <Style Selector="Button.session-tab-close Path">
-            <Setter Property="Stroke" Value="{DynamicResource TextTertiary}" />
-            <Setter Property="StrokeThickness" Value="1.3" />
-            <Setter Property="StrokeLineCap" Value="Round" />
-            <Setter Property="StrokeJoin" Value="Round" />
-            <Setter Property="Fill" Value="Transparent" />
-        </Style>
-        <Style Selector="Button.session-tab-close:pointerover Path">
-            <Setter Property="Stroke" Value="{DynamicResource TextPrimary}" />
-        </Style>
         <Style Selector="Button.terminal-shell">
             <Setter Property="Height" Value="24" />
             <Setter Property="Padding" Value="6,0" />
@@ -1299,24 +1242,38 @@
 
         <!-- Codex-subtle scrollbars: 6px soft thumb, transparent track, no arrows -->
         <Style Selector="ScrollBar:vertical">
-            <Setter Property="Width" Value="6" />
-            <Setter Property="MinWidth" Value="6" />
+            <Setter Property="Width" Value="5" />
+            <Setter Property="MinWidth" Value="5" />
+            <Setter Property="Opacity" Value="1" />
         </Style>
         <Style Selector="ScrollBar:vertical /template/ Rectangle#TrackRect">
             <Setter Property="Fill" Value="Transparent" />
         </Style>
         <Style Selector="ScrollBar:vertical /template/ Thumb">
-            <Setter Property="Background" Value="{DynamicResource SurfaceMenu}" />
+            <Setter Property="Background" Value="{DynamicResource ScrollbarThumbBrush}" />
             <Setter Property="CornerRadius" Value="3" />
             <Setter Property="MinHeight" Value="24" />
+            <!-- Bare Thumb template: kills Fluent pointerover visuals so our hover wins. -->
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Thumb">
+                        <Border Background="{TemplateBinding Background}" CornerRadius="{TemplateBinding CornerRadius}" />
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Style Selector="^:pointerover">
+                <Setter Property="Background" Value="{DynamicResource ScrollbarThumbHoverBrush}" />
+            </Style>
         </Style>
-        <!-- Codex brightens the slider when the scrolling surface is hovered, not
-             just the 6px bar itself. -->
-        <Style Selector="ScrollViewer:pointerover /template/ ScrollBar:vertical /template/ Thumb">
-            <Setter Property="Background" Value="{DynamicResource SurfaceHover}" />
-        </Style>
+        <!-- Codex brightens only on direct bar hover; content hover keeps idle. Snaps, no fade. -->
         <Style Selector="ScrollBar:vertical:pointerover /template/ Thumb">
-            <Setter Property="Background" Value="{DynamicResource SurfaceHover}" />
+            <Setter Property="Background" Value="{DynamicResource ScrollbarThumbHoverBrush}" />
+        </Style>
+        <Style Selector="Thumb:pointerover /template/ Border">
+            <Setter Property="Background" Value="{DynamicResource ScrollbarThumbHoverBrush}" />
+        </Style>
+        <Style Selector="ScrollViewer.scrollbar-hidden /template/ ScrollBar:vertical">
+            <Setter Property="Opacity" Value="0" />
         </Style>
         <Style Selector="ScrollBar:vertical /template/ RepeatButton">
             <Setter Property="Height" Value="0" />
@@ -1362,7 +1319,7 @@
         <Setter Property="Padding" Value="6,2" />
         <Setter Property="CornerRadius" Value="0" />
         <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
-        <Setter Property="PlaceholderForeground" Value="{DynamicResource TextCaption}" />
+        <Setter Property="PlaceholderForeground" Value="{DynamicResource ComposerPlaceholderFill}" />
         <Setter Property="CaretBrush" Value="{DynamicResource TextPrimary}" />
         <Setter Property="FontSize" Value="14" />
         <Setter Property="FocusAdorner" Value="{x:Null}" />
@@ -1370,6 +1327,12 @@
         <Style Selector="TextBox.composer /template/ Border#PART_BorderElement">
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="BorderThickness" Value="0" />
+        </Style>
+        <Style Selector="TextBox.composer:focus /template/ Border#PART_BorderElement">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="BoxShadow" Value="0 0 0 0 #00000000" />
         </Style>
 
         <!-- Codex search fields: 32px pill, raised fill with a hairline border. -->
@@ -1418,6 +1381,11 @@
             <Setter Property="BorderThickness" Value="0" />
             <Setter Property="CornerRadius" Value="8" />
         </Style>
+        <Style Selector="TextBox.field:focus /template/ Border#PART_BorderElement">
+            <Setter Property="BorderBrush" Value="{DynamicResource ControlBorderStrong}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="BoxShadow" Value="0 0 0 0 #00000000" />
+        </Style>
 
         <Style Selector="TextBox.dialog-plain">
             <Setter Property="Background" Value="Transparent" />
@@ -1434,6 +1402,11 @@
         <Style Selector="TextBox.dialog-plain /template/ Border#PART_BorderElement">
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="BorderThickness" Value="0" />
+        </Style>
+        <Style Selector="TextBox.dialog-plain:focus /template/ Border#PART_BorderElement">
+            <Setter Property="BorderBrush" Value="{DynamicResource ControlBorderStrong}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="BoxShadow" Value="0 0 0 0 #00000000" />
         </Style>
 
         <Style Selector="ComboBox.field">
@@ -1663,7 +1636,7 @@
         <!-- ============ Motion: Codex-style fast entrances, no layout jumps ============ -->
 
         <!-- Colour transitions for controls whose hover/pressed states used to snap. -->
-        <!-- Buttons repaint instantly: hover/press fades read as click animations. -->
+        <!-- Codex parity: instant background swap on hover (measured hb10/hout); rail fades, see Button.rail. -->
         <Style Selector="Button.icon, Button.nav, Button.chip, Button.filter, Button.primary,
                          Button.secondary, Button.subtle, Button.danger, Button.send, Button.stop,
                          Button.attach, Button.titlebar-icon, Button.titlebar-menu, Button.caption,
@@ -1671,8 +1644,7 @@
             <Setter Property="Transitions" Value="{x:Null}" />
         </Style>
 
-        <!-- Selection rows switch state instantly. The 0.12s background fade
-             read as an animation on the clicked nav/session row itself. -->
+        <!-- Codex parity: rows switch instantly in and out (measured hb10/hout). -->
         <Style Selector="Button.nav.settings-nav">
             <Setter Property="Transitions" Value="{x:Null}" />
         </Style>
@@ -1686,13 +1658,7 @@
         <Style Selector="Button.message-action">
             <Setter Property="Transitions" Value="{x:Null}" />
         </Style>
-        <Style Selector="ScrollBar:vertical /template/ Thumb, ScrollBar:horizontal /template/ Thumb">
-            <Setter Property="Transitions">
-                <Transitions>
-                    <BrushTransition Property="Background" Duration="0:0:0.12" />
-                </Transitions>
-            </Setter>
-        </Style>
+
 
         <!-- Tool / reasoning panel: 200ms disclosure-style reveal, no layout animation. -->
         <Style Selector="Border.tool-panel">
@@ -1733,6 +1699,7 @@
             </Style.Animations>
         </Style>
 
+
         <!-- Composer permission chip + its Codex-style popover rows. -->
         <Style Selector="Button.permission-chip">
             <Setter Property="Height" Value="28" />
@@ -1766,6 +1733,12 @@
         </Style>
         <Style Selector="Button.permission-chip:pointerover">
             <Setter Property="Background" Value="{DynamicResource ControlBorderStrong}" />
+        </Style>
+        <Style Selector="Button.permission-chip TextBlock.perm-label">
+            <Setter Property="Foreground" Value="{DynamicResource PermissionCalmText}" />
+        </Style>
+        <Style Selector="Button.permission-chip TextBlock.perm-label.warn">
+            <Setter Property="Foreground" Value="{DynamicResource WarningAccent}" />
         </Style>
         <Style Selector="Button.permission-row">
             <Setter Property="Padding" Value="4,3" />

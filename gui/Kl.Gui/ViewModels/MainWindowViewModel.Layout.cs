@@ -261,13 +261,13 @@ public sealed partial class MainWindowViewModel : ObservableObject
     public bool IsWorkMode => _state.InteractionMode != "chat";
     public bool IsChatMode => !IsWorkMode;
 
-    /// <summary>The desktop app's home composer is narrower than in a conversation.</summary>
-    public double ComposerMaxWidth => IsChatMode && IsEmpty ? 640 : 664;
+    /// <summary>Codex parity: composer card caps at 740 (measured codex-gui-03).</summary>
+    public double ComposerMaxWidth => 740;
 
     /// <summary>The desktop home floats the composer under the headline instead of pinning it to the bottom.</summary>
     public Thickness ComposerMargin => IsChatMode && IsEmpty
         ? new Thickness(26, 0, 23, 326)
-        : new Thickness(26, 0, 23, 20);
+        : new Thickness(26, 0, 23, 15);
 
     /// <summary>Codex Work keeps the workspace strip above the composer.</summary>
     public bool ShowWorkspaceStrip => IsEmpty && IsWorkMode;

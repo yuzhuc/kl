@@ -70,7 +70,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
     public bool IsPinnedExpanded
     {
-        get => _isPinnedExpanded;
+      get => _isPinnedExpanded && HasPinnedSessions;  
         private set => SetProperty(ref _isPinnedExpanded, value);
     }
 

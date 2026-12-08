@@ -331,39 +331,6 @@ public partial class MainWindow : Window
         }
     }
 
-    internal async void OnSessionTabClicked(object? sender, RoutedEventArgs eventArgs)
-    {
-        if (sender is not Button { Tag: SessionItemViewModel session })
-        {
-            return;
-        }
-
-        _viewModel.CloseSettings();
-        _viewModel.Navigate(AppSection.Chat);
-        if (!session.IsSelected)
-        {
-            await _viewModel.ActivateSessionTabAsync(session);
-        }
-
-        FocusComposer();
-    }
-
-    internal async void OnSessionTabCloseClicked(object? sender, RoutedEventArgs eventArgs)
-    {
-        if (sender is not Button { Tag: SessionItemViewModel session })
-        {
-            return;
-        }
-
-        if (session.IsSelected)
-        {
-            _viewModel.Navigate(AppSection.Chat);
-        }
-
-        await _viewModel.CloseSessionTabAsync(session);
-        FocusComposer();
-    }
-
     internal async void OnWorkspaceClicked(object? sender, RoutedEventArgs eventArgs)
     {
         if (_pinnedDragSkipClick)

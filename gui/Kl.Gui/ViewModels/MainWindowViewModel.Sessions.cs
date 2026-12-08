@@ -236,7 +236,6 @@ public sealed partial class MainWindowViewModel : ObservableObject
         OnPropertyChanged(nameof(ShowNoSessions));
         OnPropertyChanged(nameof(UsageText));
         OnPropertyChanged(nameof(HasUsageText));
-        SyncSessionTabs();
     }
 
     private void StartDraftSession()
@@ -290,7 +289,6 @@ public sealed partial class MainWindowViewModel : ObservableObject
         OnPropertyChanged(nameof(HasSessions));
         OnPropertyChanged(nameof(ShowNoSessions));
         OnPropertyChanged(nameof(SavedSessionCount));
-        SyncSessionTabs();
     }
 
     private void LoadMessages(SessionState session)
@@ -298,10 +296,21 @@ public sealed partial class MainWindowViewModel : ObservableObject
         Messages.Clear();
         foreach (var message in session.Messages)
         {
-            Messages.Add(ChatItemViewModel.FromStored(message, session.UpdatedAt));
+            var item = ChatItemViewModel.FromStored(message, session.UpdatedAt);
+            if (item.IsUser)
+            {
+                ApplyTurnLabelRule(item);
+            }
+            Messages.Add(item);
         }
-
+ 
         GroupToolMessages();
+    }
+ 
+    private void ApplyTurnLabelRule(ChatItemViewModel userItem)
+    {
+        var previous = Messages.LastOrDefault(item => item.IsUser && !ReferenceEquals(item, userItem));
+        userItem.ShowTurnLabel = ChatItemViewModel.IsNewTurnDay(previous, userItem);
     }
 
     /// <summary>

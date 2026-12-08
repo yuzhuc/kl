@@ -896,6 +896,32 @@ public partial class MainWindow : Window
         _viewModel.SetPermissionMode("ask");
     }
 
+    private bool _suppressPermissionFlyoutToggle;
+
+    private void OnPermissionChipPressed(object? sender, PointerPressedEventArgs eventArgs)
+    {
+        if (sender is Button button
+            && eventArgs.GetCurrentPoint(button).Properties.IsLeftButtonPressed
+            && button.Flyout is { IsOpen: false } flyout)
+        {
+            flyout.ShowAt(button);
+            _suppressPermissionFlyoutToggle = true;
+        }
+    }
+
+    private void OnPermissionChipClicked(object? sender, RoutedEventArgs eventArgs)
+    {
+        if (_suppressPermissionFlyoutToggle)
+        {
+            _suppressPermissionFlyoutToggle = false;
+            eventArgs.Handled = true;
+        }
+    }
+    private void OnPermissionFlyoutOpened(object? sender, EventArgs eventArgs)
+    {
+        PermissionFlyoutCard.Opacity = 0;
+        Dispatcher.UIThread.Post(() => PermissionFlyoutCard.Opacity = 1, DispatcherPriority.Render);
+    }
     private void OnDismissFullAccessWarningClicked(object? sender, RoutedEventArgs eventArgs) =>
         _viewModel.DismissFullAccessWarning(forever: false);
 

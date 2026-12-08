@@ -126,7 +126,7 @@
                     Background="#7EA6F2" CornerRadius="1"
                     BoxShadow="0 0 6 0 #667EA6F2"
                     IsHitTestVisible="False" />
-            <Border x:Name="SessionPreviewCard" IsVisible="False" Width="318"
+            <Border x:Name="SessionPreviewCard" IsVisible="False" Width="322"
                     Background="#202022" CornerRadius="12" Padding="8,5,6,8"
                     BoxShadow="0 10 28 0 #14000000" Opacity="0"
                     PointerEntered="OnPreviewCardPointerEntered"
@@ -141,7 +141,7 @@
                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
                         <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Top">
                             <TextBlock Text="{Binding Title}" FontSize="13.5" FontWeight="SemiBold"
-                                       Foreground="#E3E4E6" TextWrapping="NoWrap" MaxWidth="210"
+                                       Foreground="#B9B9BB" TextWrapping="NoWrap" MaxWidth="210"
                                        TextTrimming="CharacterEllipsis" LineHeight="20" />
                             <Path Width="12" Height="12" Data="{DynamicResource MonitorIcon}" Stretch="Uniform"
                                   Stroke="{DynamicResource SidebarLabel}" StrokeThickness="1.2"
@@ -163,7 +163,7 @@
                 </StackPanel>
             </Border>
 
-            <Border x:Name="WorkspacePreviewCard" IsVisible="False" Width="318"
+            <Border x:Name="WorkspacePreviewCard" IsVisible="False" Width="336"
                     Background="#202022" CornerRadius="12" Padding="8,5,6,8"
                     BoxShadow="0 10 28 0 #14000000" Opacity="0"
                     PointerEntered="OnPreviewCardPointerEntered"
@@ -177,11 +177,11 @@
                 <StackPanel Spacing="9">
                     <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="7">
                         <Path Width="14" Height="14" Data="{DynamicResource FolderIcon}" Stretch="Uniform"
-                              Stroke="{DynamicResource SidebarText}" StrokeThickness="1.3"
+                              Stroke="{DynamicResource SidebarLabel}" StrokeThickness="1.3"
                               StrokeLineCap="Round" StrokeJoin="Round" Fill="Transparent"
                               VerticalAlignment="Center" />
                         <TextBlock Grid.Column="1" Text="{Binding Name}" FontSize="13" FontWeight="SemiBold"
-                                   Foreground="#E3E4E6"
+                                   Foreground="#B5B5B7"
                                    TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"
                                    VerticalAlignment="Center" />
                         <Path Grid.Column="2" Width="13" Height="13" Data="{DynamicResource PinIcon}"
@@ -198,40 +198,31 @@
                                   StrokeLineCap="Round" StrokeJoin="Round" Fill="Transparent"
                                   VerticalAlignment="Center" />
                             <TextBlock Grid.Column="1" Text="{Binding ChatCountLabel}" FontSize="12"
-                                       Foreground="{DynamicResource SidebarLabel}" VerticalAlignment="Center" />
+                                       Foreground="#B5B5B7" VerticalAlignment="Center" />
                         </Grid>
+                        <Border Height="1" Background="#2F2F30" />
                         <Grid ColumnDefinitions="Auto,*" ColumnSpacing="7">
                             <Path Width="13" Height="13" Data="{DynamicResource FolderIcon}" Stretch="Uniform"
                                   Stroke="{DynamicResource SidebarLabel}" StrokeThickness="1.25"
                                   StrokeLineCap="Round" StrokeJoin="Round" Fill="Transparent"
                                   VerticalAlignment="Center" />
                             <TextBlock Grid.Column="1" Text="{Binding Path}" FontSize="12"
-                                       Foreground="{DynamicResource SidebarLabel}"
-                                       TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"
-                                       VerticalAlignment="Center" />
-                        </Grid>
-                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="7">
-                            <Path Width="13" Height="13" Data="{DynamicResource FolderIcon}" Stretch="Uniform"
-                                  Stroke="{DynamicResource SidebarLabel}" StrokeThickness="1.25"
-                                  StrokeLineCap="Round" StrokeJoin="Round" Fill="Transparent"
-                                  VerticalAlignment="Center" />
-                            <TextBlock Grid.Column="1" Text="{Binding ParentPath}" FontSize="12"
-                                       Foreground="{DynamicResource SidebarLabel}"
+                                       Foreground="#B5B5B7"
                                        TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"
                                        VerticalAlignment="Center" />
                         </Grid>
                     </StackPanel>
-                    <Border Height="1" Background="{DynamicResource LineStrong}" />
+                    <Border Height="1" Background="#2F2F30" />
                     <Button Classes="row" Height="28" Padding="7,0" CornerRadius="6"
                             HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
                             Click="OnWorkspaceEditClicked">
                         <Grid ColumnDefinitions="Auto,*" ColumnSpacing="7">
                             <Path Width="13" Height="13" Data="{DynamicResource SettingsIcon}" Stretch="Uniform"
-                                  Stroke="{DynamicResource SidebarText}" StrokeThickness="1.25"
+                                  Stroke="{DynamicResource SidebarLabel}" StrokeThickness="1.25"
                                   StrokeLineCap="Round" StrokeJoin="Round" Fill="Transparent"
                                   VerticalAlignment="Center" />
                             <TextBlock Grid.Column="1" Text="{DynamicResource S.577feeef}" FontSize="12"
-                                       Foreground="{DynamicResource SidebarText}" VerticalAlignment="Center" />
+                                       Foreground="#B5B5B7" VerticalAlignment="Center" />
                         </Grid>
                     </Button>
                 </StackPanel>

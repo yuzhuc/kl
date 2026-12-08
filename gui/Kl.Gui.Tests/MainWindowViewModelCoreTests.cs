@@ -125,9 +125,10 @@ public sealed class MainWindowViewModelCoreTests
         Assert.Empty(core.OpenRequests);
         Assert.False(core.IsSessionOpen);
         Assert.Null(store.Load().ActiveSessionId);
-        Assert.All(vm.SessionTabs, tab => Assert.False(tab.IsSelected));
-
-        await vm.ActivateSessionTabAsync(Assert.Single(vm.SessionTabs));
+        var target = Assert.Single(vm.Workspaces[0].Sessions);
+        Assert.False(target.IsSelected);
+ 
+        await vm.OpenSessionAsync(target);
 
         var deadline = DateTime.UtcNow.AddSeconds(5);
         while (vm.Messages.Count == 0 && DateTime.UtcNow < deadline)
@@ -139,6 +140,84 @@ public sealed class MainWindowViewModelCoreTests
         Assert.Contains(vm.Messages, item => item.IsUser && item.Text == "来自 Core 的历史");
     }
 
+    [Fact]
+    public async Task HistorySkeletonShowsWhileSessionOpens()
+    {
+        using var temp = new TempDirectory();
+        var store = temp.CreateStore();
+        var workspaceId = Guid.NewGuid().ToString("N");
+        var session = new SessionState { Id = "sess-skel", Title = "skeleton" };
+        store.Save(new AppState
+        {
+            Endpoint = "http://localhost:1234",
+            Model = "test-model",
+            ActiveWorkspaceId = workspaceId,
+            ActiveSessionId = session.Id,
+            Workspaces =
+            [
+                new WorkspaceState
+                {
+                    Id = workspaceId,
+                    Name = "proj",
+                    Path = temp.Path,
+                    Sessions = [session]
+                }
+            ]
+        });
+        var gate = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var core = new FakeCoreSessionService
+        {
+            OpenGate = gate,
+            Snapshot = new CoreCatalogSnapshot(
+                true,
+                string.Empty,
+                "test-core",
+                1,
+                "fake",
+                "fake-model",
+                ["fake-model"],
+                true,
+                [TestData.Summary("sess-skel", temp.Path, "skeleton")]),
+            HistoryJson = """{"messages":[{"role":"user","text":"hi","seq":1}]}"""
+        };
+
+        var vm = TestData.CreateViewModel(temp, store, core);
+        var target = Assert.Single(vm.Workspaces[0].Sessions);
+
+        Assert.False(vm.ShowHistorySkeleton);
+        var openTask = vm.OpenSessionAsync(target);
+        Assert.True(vm.IsCoreBusy);
+        Assert.True(vm.ShowHistorySkeleton);
+        Assert.False(vm.ShowHomePanel);
+
+        gate.SetResult(true);
+        await openTask;
+
+        var deadline = DateTime.UtcNow.AddSeconds(5);
+        while (vm.Messages.Count == 0 && DateTime.UtcNow < deadline)
+        {
+            await Task.Delay(20);
+        }
+
+        Assert.False(vm.ShowHistorySkeleton);
+    }
+
+    [Fact]
+    public void HistorySkeletonHiddenWhenIdle()
+    {
+        using var temp = new TempDirectory();
+        var store = temp.CreateStore();
+        TestData.Seed(store, temp.Path);
+        var vm = TestData.CreateViewModel(temp, store, new FakeCoreSessionService());
+
+        Assert.False(vm.ShowHistorySkeleton);
+        Assert.True(vm.ShowHomePanel);
+
+        vm.Messages.Add(ChatItemViewModel.User("x"));
+
+        Assert.False(vm.ShowHistorySkeleton);
+        Assert.False(vm.ShowHomePanel);
+    }
     [Fact]
     public async Task SlowCoreHydrationPreservesStartupDraftText()
     {
@@ -186,7 +265,7 @@ public sealed class MainWindowViewModelCoreTests
         Assert.Null(vm.ActiveSessionItem);
         Assert.Empty(vm.Messages);
         Assert.Empty(core.OpenRequests);
-        Assert.Equal("saved", Assert.Single(vm.SessionTabs).Id);
+        Assert.Equal("saved", Assert.Single(vm.Workspaces[0].Sessions).Id);
     }
 
     [Fact]

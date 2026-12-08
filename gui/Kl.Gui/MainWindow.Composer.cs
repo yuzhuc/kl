@@ -716,6 +716,8 @@ public partial class MainWindow : Window
     private void OnReasoningFlyoutOpened(object? sender, EventArgs eventArgs)
     {
         _viewModel.IsComposerEffortFlyoutOpen = true;
+        ReasoningFlyoutCard.Opacity = 0;
+        Dispatcher.UIThread.Post(() => ReasoningFlyoutCard.Opacity = 1, DispatcherPriority.Render);
         ResetComposerPanels();
         _viewModel.RefreshComposerReasoningEfforts();
         _viewModel.RefreshComposerModelSelection();

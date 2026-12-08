@@ -45,31 +45,6 @@
             </Border>
         </DataTemplate>
 
-        <DataTemplate x:Key="NestedSessionRowTemplate" x:DataType="vm:SessionItemViewModel">
-            <Grid Classes="session-row-container" IsVisible="{Binding IsListVisible}" Margin="8,0,8,1">
-                <Button Classes="session-row nested" Classes.active="{Binding IsSelected}" Click="OnSessionClicked"
-                        PointerEntered="OnSessionRowPointerEntered"
-                        PointerExited="OnSessionRowPointerExited">
-                    <TextBlock Text="{Binding Title}" FontSize="14" TextWrapping="NoWrap"
-                               TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
-                               Margin="0,0,76,0" />
-                </Button>
-                <StackPanel Orientation="Horizontal" Spacing="4" HorizontalAlignment="Right"
-                            VerticalAlignment="Center" Margin="0,0,8,0">
-                    <Ellipse Width="6" Height="6" Fill="{DynamicResource AccentBlue}" IsVisible="{Binding IsUnread}"
-                             VerticalAlignment="Center" ToolTip.Tip="{DynamicResource S.4d0680f9}" />
-                    <Button Classes="row-action" Classes.pinned="{Binding IsPinned}"
-                            Click="OnPinSessionClicked" ToolTip.Tip="{DynamicResource S.856e892a}" ToolTip.Placement="Top" ToolTip.VerticalOffset="-5">
-                        <Path Width="11" Height="11" Data="{StaticResource PinIcon}" Stretch="Uniform" Margin="0,2,0,0"
-                              RenderTransform="rotate(45deg)" />
-                    </Button>
-                    <Button Classes="row-action" Click="OnArchiveSessionClicked" ToolTip.Tip="{DynamicResource S.f37db12d}" ToolTip.Placement="Top" ToolTip.VerticalOffset="-5">
-                        <Path Width="11" Height="11" Data="{StaticResource ArchiveIcon}" Stretch="Uniform" />
-                    </Button>
-                </StackPanel>
-            </Grid>
-        </DataTemplate>
-
         <DataTemplate x:Key="WorkspaceRowTemplate" x:DataType="vm:WorkspaceItemViewModel">
             <StackPanel IsVisible="{Binding IsVisible}">
                 <Grid Classes="session-row-container" Margin="8,0,8,1">
@@ -80,7 +55,7 @@
                             <MenuItem Header="{DynamicResource S.84663136}" Click="OnWorkspaceRemoveMenuClicked" />
                         </ContextMenu>
                     </Grid.ContextMenu>
-                    <Button Classes="row" Classes.active="{Binding IsSelected}" Height="30" Padding="10,0" CornerRadius="8"
+                    <Button Classes="row" Height="30" Padding="10,0" CornerRadius="8"  
                             Click="OnWorkspaceClicked"
                             PointerEntered="OnWorkspaceRowPointerEntered"
                             PointerExited="OnWorkspaceRowPointerExited">
@@ -107,10 +82,6 @@
                         </Button>
                     </StackPanel>
                 </Grid>
-                <TextBlock Text="{DynamicResource S.d0e28567}" IsVisible="{Binding HasNoSessions}" FontSize="12"
-                           Foreground="{DynamicResource SidebarLabel}" Margin="40,4,0,6" />
-                <ItemsControl ItemsSource="{Binding Sessions}" IsVisible="{Binding ShowSessions}"
-                              ItemTemplate="{StaticResource NestedSessionRowTemplate}" Margin="0,0,0,2" />
             </StackPanel>
         </DataTemplate>
 
@@ -292,12 +263,12 @@
                 <!-- user bubble -->
                 <StackPanel IsVisible="{Binding IsUser}" Margin="0,0,0,25" Spacing="18">
                     <TextBlock Text="{Binding TurnLabel}" IsVisible="{Binding HasTurnLabel}"
-                               FontSize="12" Foreground="{DynamicResource TextTertiary}" HorizontalAlignment="Center"
+                               FontSize="12" Foreground="{DynamicResource TimestampFill}" HorizontalAlignment="Center"
                                Margin="0,31,0,0" />
                     <StackPanel Classes="chat-user" HorizontalAlignment="Right" Spacing="3">
                         <Border MaxWidth="560" Classes="chat-user-bubble"
                                 Classes.jump-highlight="{Binding IsJumpHighlighted}"
-                                Background="{DynamicResource UserBubbleFill}" CornerRadius="18"
+                                Background="{DynamicResource UserBubbleFill}" CornerRadius="16"
                                 Padding="15,10" HorizontalAlignment="Right">
                             <SelectableTextBlock Text="{Binding Text}"
                                                  FontFamily="{DynamicResource ContentFont}"
@@ -310,7 +281,7 @@
                         <StackPanel Classes="chat-user-actions" Orientation="Horizontal"
                                     HorizontalAlignment="Right" Spacing="2">
                             <TextBlock Text="{Binding TimestampLabel}" FontSize="11"
-                                       Foreground="{DynamicResource TextCaption}" VerticalAlignment="Center"
+                                       Foreground="{DynamicResource TimestampFill}" VerticalAlignment="Center"
                                        Margin="0,0,4,0" />
                             <Button Classes="message-action" Click="OnCopyMessageClicked" ToolTip.Tip="{DynamicResource S.63d90d97}">
                                 <Path Width="13" Height="13" Data="{StaticResource CopyIcon}" Stretch="Uniform" />
@@ -342,6 +313,7 @@
                                Foreground="{DynamicResource TextCaption}"
                                IsVisible="{Binding HasStatus}" />
                     <StackPanel Classes="chat-assistant-actions" Orientation="Horizontal" Spacing="2"
+                                Classes.latest="{Binding IsLatestAssistant}"
                                 IsVisible="{Binding ShowAssistantActions}">
                         <Button Classes="message-action" Click="OnCopyMessageClicked" ToolTip.Tip="{DynamicResource S.d784b8b7}">
                             <Path Width="13" Height="13" Data="{StaticResource CopyIcon}" Stretch="Uniform" />
@@ -359,8 +331,8 @@
                                 </MenuFlyout>
                             </Button.Flyout>
                         </Button>
-                        <TextBlock Text="{Binding TimestampLabel}" IsVisible="{Binding HasTimestamp}"
-                                   FontSize="11" Foreground="{DynamicResource TextCaption}"
+                        <TextBlock Text="{Binding TimestampLabel}" Classes="chat-inline-time"
+                                   FontSize="11" Foreground="{DynamicResource TimestampFill}"
                                    VerticalAlignment="Center" Margin="4,0,0,0" />
                     </StackPanel>
                 </StackPanel>
@@ -570,38 +542,6 @@
                 <Grid Grid.Column="1" Background="Transparent"
                       PointerPressed="OnTitleBarPointerPressed"
                       DoubleTapped="OnTitleBarDoubleTapped">
-                    <ScrollViewer Margin="8,0" HorizontalScrollBarVisibility="Hidden"
-                                  VerticalScrollBarVisibility="Disabled"
-                                  IsVisible="{Binding HasSessionTabs}">
-                        <ItemsControl x:Name="SessionTabStrip" ItemsSource="{Binding SessionTabs}"
-                                      HorizontalAlignment="Left" VerticalAlignment="Center">
-                            <ItemsControl.ItemsPanel>
-                                <ItemsPanelTemplate>
-                                    <StackPanel Orientation="Horizontal" Spacing="2" />
-                                </ItemsPanelTemplate>
-                            </ItemsControl.ItemsPanel>
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate x:DataType="vm:SessionItemViewModel">
-                                    <Border Classes="session-tab" Classes.active="{Binding IsSelected}">
-                                        <Grid ColumnDefinitions="*,Auto">
-                                            <Button Grid.Column="0" Classes="session-tab-title"
-                                                    Click="OnSessionTabClicked" Tag="{Binding}"
-                                                    ToolTip.Tip="{Binding Title}">
-                                                <TextBlock Text="{Binding Title}" MaxWidth="120"
-                                                           TextTrimming="CharacterEllipsis" />
-                                            </Button>
-                                            <Button Grid.Column="1" Classes="session-tab-close"
-                                                    Click="OnSessionTabCloseClicked" Tag="{Binding}"
-                                                    ToolTip.Tip="{DynamicResource S.3fd47edc}">
-                                                <Path Width="7" Height="7" Data="{StaticResource CloseIcon}"
-                                                      Stretch="Uniform" />
-                                            </Button>
-                                        </Grid>
-                                    </Border>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                    </ScrollViewer>
                 </Grid>
                 <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Stretch">
                     <Button Classes="caption" Click="OnMinimizeClicked" ToolTip.Tip="{DynamicResource S.ac29e57a}">
@@ -798,7 +738,7 @@
                                       IsVisible="{Binding !IsNotificationsVisible}"
                                       HorizontalScrollBarVisibility="Disabled">
                             <StackPanel>
-                                <StackPanel IsVisible="{Binding HasPinnedSessions}" Margin="0,6,0,0">
+                                <StackPanel Margin="0,6,0,0">
                                     <Grid Classes="session-row-container">
                                         <Button Classes="section-header" Click="OnTogglePinnedSectionClicked">
                                             <StackPanel Orientation="Horizontal" Spacing="4">
@@ -1056,8 +996,8 @@
                                         </MenuFlyout>
                                     </Button.Flyout>
                                     <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                                        <Path Width="14" Height="14" Data="{StaticResource ConversationIcon}" Stretch="Uniform"
-                                              Stroke="{DynamicResource TextPrimary}" StrokeThickness="1.25"
+                                        <Path Width="14" Height="14" Data="{StaticResource FolderIcon}" Stretch="Uniform"
+                                              Stroke="{DynamicResource TextStrong}" StrokeThickness="1.25"
                                               StrokeLineCap="Round" StrokeJoin="Round" Fill="Transparent" />
                                         <TextBlock Text="{Binding HeaderTitle}" FontSize="13.5" FontWeight="Normal"
                                                    Foreground="{DynamicResource TextPrimary}"
@@ -1068,19 +1008,16 @@
                                               VerticalAlignment="Center" Margin="4,0,0,0" />
                                     </StackPanel>
                                 </Button>
-                                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="12"
+                                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="7"
                                             Margin="0,0,48,0" VerticalAlignment="Center">
-                                    <TextBlock Text="{Binding UsageText}" IsVisible="{Binding HasUsageText}"
-                                               FontSize="11.5" Foreground="{DynamicResource TextCaption}"
-                                               VerticalAlignment="Center" ToolTip.Tip="{DynamicResource S.f2d80bd9}" />
-                                    <Button Classes="icon header-action" IsVisible="{Binding HasConversation}"
-                                            Click="OnShareConversationClicked" ToolTip.Tip="{DynamicResource S.5b3a9fa8}">
-                                        <Path x:Name="ShareHeaderIcon" Width="14" Height="14"
-                                              Data="{StaticResource ShareIcon}" Stretch="Uniform" />
-                                    </Button>
+
                                     <Button Classes="icon header-action" IsVisible="{Binding HasConversation}"
                                             ToolTip.Tip="{DynamicResource S.e6f6d875}">
-                                        <Path Width="12" Height="12" Data="{StaticResource QueueIcon}" Stretch="Uniform" />
+                                        <StackPanel Orientation="Horizontal" Spacing="3" VerticalAlignment="Center">
+                                            <Ellipse Width="2" Height="2" Fill="{DynamicResource TextPrimary}" />
+                                            <Ellipse Width="2" Height="2" Fill="{DynamicResource TextPrimary}" />
+                                            <Ellipse Width="2" Height="2" Fill="{DynamicResource TextPrimary}" />
+                                        </StackPanel>
                                         <Button.Flyout>
                                             <MenuFlyout Placement="BottomEdgeAlignedRight">
                                                 <MenuItem Header="{DynamicResource S.9ac3ae8d}" Click="OnRenameActiveSessionClicked" />
@@ -1092,13 +1029,18 @@
                                             </MenuFlyout>
                                         </Button.Flyout>
                                     </Button>
+                                    <Button Classes="icon header-action" IsVisible="{Binding HasConversation}"
+                                            Click="OnShareConversationClicked" ToolTip.Tip="{DynamicResource S.5b3a9fa8}">
+                                        <Path x:Name="ShareHeaderIcon" Width="14" Height="14"
+                                              Data="{StaticResource ShareIcon}" Stretch="Uniform" />
+                                    </Button>
                                 </StackPanel>
                             </Grid>
                         </Border>
 
                         <Grid Grid.Row="1" Grid.Column="0" RowDefinitions="*,Auto,Auto" ColumnDefinitions="*">
                         <Grid Grid.Row="0" Grid.Column="0">
-                            <StackPanel IsVisible="{Binding IsEmpty}" HorizontalAlignment="Center"
+                            <StackPanel IsVisible="{Binding ShowHomePanel}" HorizontalAlignment="Center"
                                         VerticalAlignment="Center" Spacing="0" Margin="26,31,23,0">
                                 <Grid Width="48" Height="48" HorizontalAlignment="Center"
                                       IsVisible="{Binding IsWorkMode}">
@@ -1158,23 +1100,67 @@
                             <ScrollViewer x:Name="TranscriptScroller" IsVisible="{Binding HasConversation}"
                                           VerticalScrollBarVisibility="Auto"
                                           HorizontalScrollBarVisibility="Disabled"
-                                          Padding="26,12,23,16">
+                                          AllowAutoHide="False"
+                                          Padding="26,12,23,16" Focusable="True">
                                 <ItemsControl x:Name="TranscriptItems" ItemsSource="{Binding Messages}"
                                               ItemTemplate="{StaticResource ChatItemTemplate}"
                                               MaxWidth="713" HorizontalAlignment="Stretch" />
                             </ScrollViewer>
+                            <Border IsVisible="{Binding ShowHistorySkeleton}" IsHitTestVisible="False" Background="{DynamicResource BgBase}" />
+                            <StackPanel IsVisible="{Binding ShowHistorySkeleton}" IsHitTestVisible="False"
+                                        HorizontalAlignment="Center" VerticalAlignment="Top"
+                                        Width="713" Margin="0,60,0,0" Spacing="10">
+                                <Border Width="315" Height="11" CornerRadius="5.5"
+                                        HorizontalAlignment="Left" Background="{DynamicResource SkeletonFill}"
+                                        ClipToBounds="True">
+                                    <Canvas Width="315" Height="11">
+                                        <Border x:Name="HistoryShimmerBar1" Canvas.Left="0" Width="160" Height="11">
+
+                                            <Border.Background>
+                                                <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,0%">
+                                                    <GradientStop Offset="0" Color="#0028282A" />
+                                                    <GradientStop Offset="0.5" Color="#FF28282A" />
+                                                    <GradientStop Offset="1" Color="#0028282A" />
+                                                </LinearGradientBrush>
+                                            </Border.Background>
+                                        </Border>
+                                    </Canvas>
+                                </Border>
+                                <Border Width="265" Height="11" CornerRadius="5.5"
+                                        HorizontalAlignment="Left" Background="{DynamicResource SkeletonFill}"
+                                        ClipToBounds="True">
+                                    <Canvas Width="265" Height="11">
+                                        <Border x:Name="HistoryShimmerBar2" Canvas.Left="0" Width="160" Height="11">
+
+                                            <Border.Background>
+                                                <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,0%">
+                                                    <GradientStop Offset="0" Color="#0028282A" />
+                                                    <GradientStop Offset="0.5" Color="#FF28282A" />
+                                                    <GradientStop Offset="1" Color="#0028282A" />
+                                                </LinearGradientBrush>
+                                            </Border.Background>
+                                        </Border>
+                                    </Canvas>
+                                </Border>
+                            </StackPanel>
+                            <Border x:Name="TopShadow" Height="32" VerticalAlignment="Top" HorizontalAlignment="Stretch"
+                                    IsVisible="False" IsHitTestVisible="False">
+                                <Border.Background>
+                                    <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
+                                        <GradientStop Offset="0" Color="#5E000000" />
+                                        <GradientStop Offset="0.4" Color="#2B000000" />
+                                        <GradientStop Offset="0.7" Color="#14000000" />
+                                        <GradientStop Offset="1" Color="#00000000" />
+                                    </LinearGradientBrush>
+                                </Border.Background>
+                            </Border>
 
                             <Button x:Name="JumpToBottomButton" Classes="jump-bottom" IsVisible="False"
                                     HorizontalAlignment="Center" VerticalAlignment="Bottom"
-                                    Margin="0,0,0,25" Click="OnJumpToBottomClicked" ToolTip.Tip="{DynamicResource S.6d9531c4}">
+                                    Margin="0,0,0,14" Click="OnJumpToBottomClicked" ToolTip.Tip="{DynamicResource S.6d9531c4}">
                                 <Path Width="13" Height="13" Data="{StaticResource ArrowDownIcon}" Stretch="Uniform"
-                                      StrokeThickness="1.5" StrokeLineCap="Round" StrokeJoin="Round" Fill="Transparent">
-                                    <Path.Stroke>
-                                        <LinearGradientBrush StartPoint="50%,0%" EndPoint="50%,100%">
-                                            <GradientStop Offset="0" Color="#8E8F91" />
-                                            <GradientStop Offset="1" Color="#E3E4E6" />
-                                        </LinearGradientBrush>
-                                    </Path.Stroke>
+                                      Stroke="{DynamicResource JumpArrow}" StrokeThickness="1.5" StrokeLineCap="Round" StrokeJoin="Round" Fill="Transparent">
+
                                 </Path>
                             </Button>
 
@@ -1242,8 +1228,8 @@
                                        Foreground="{DynamicResource TextPrimary}"
                                        HorizontalAlignment="Center" Margin="0,0,0,21"
                                        IsVisible="{Binding ShowChatComposerChips}" />
-                            <Border Grid.Row="0" IsVisible="{Binding ShowWorkspaceStrip}" Height="41"
-                                    Margin="12,0,12,0" Background="{DynamicResource MenuSurfaceAlt}" CornerRadius="16,16,0,0" Padding="12,0">
+                          <Border Grid.Row="0" IsVisible="{Binding ShowWorkspaceStrip}" Height="40"
+                                    Margin="10,0,10,0" HorizontalAlignment="Stretch" Background="{DynamicResource MenuSurfaceAlt}" CornerRadius="12" Padding="18,0">
                                 <Button Background="Transparent" BorderThickness="0" Padding="0"
                                         Click="OnWorkspacePickerClicked" ToolTip.Tip="{Binding WorkspacePath}"
                                         HorizontalAlignment="Left" VerticalAlignment="Center">
@@ -1304,7 +1290,7 @@
                             </Border>
 
                             <Border x:Name="ComposerCard" Grid.Row="3"
-                                    Background="{DynamicResource ComposerFill}" CornerRadius="24"
+                                    Background="{DynamicResource ComposerFill}" CornerRadius="20"
                                     BorderBrush="{DynamicResource BorderMedium}" BorderThickness="1"
                                     Padding="5,10,6,7">
                                 <Grid RowDefinitions="Auto,Auto,Auto,Auto">
@@ -1330,7 +1316,7 @@
 
                                     <Grid Grid.Row="2">
                                         <TextBox x:Name="HeroComposerBox" Classes="composer"
-                                                 IsVisible="{Binding IsEmpty}"
+                                                 IsVisible="{Binding ShowHomePanel}"
                                                  Text="{Binding Composer, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                                  PlaceholderText="{Binding ComposerPlaceholder}"
                                                  AcceptsReturn="True" TextWrapping="Wrap"
@@ -1357,13 +1343,18 @@
                                         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="1"
                                                     HorizontalAlignment="Left" VerticalAlignment="Center"
                                                     Margin="4,0,0,0">
-                                            <Button Classes="permission-chip" ToolTip.Tip="{DynamicResource S.f4ad2bb4}">
+                                            <Button Classes="permission-chip" ToolTip.Tip="{DynamicResource S.f4ad2bb4}" x:Name="PermissionChipButton" Click="OnPermissionChipClicked">
                                                 <Button.Flyout>
-                                                    <Flyout Placement="TopEdgeAlignedLeft">
-                                                        <Border Width="340" Background="{DynamicResource ProductMenuFill}"
+                                                    <Flyout Placement="TopEdgeAlignedLeft" Opened="OnPermissionFlyoutOpened">
+                                                        <Border x:Name="PermissionFlyoutCard" Width="340" Background="{DynamicResource ProductMenuFill}"
                                                                 BorderBrush="{DynamicResource ProductMenuLine}" BorderThickness="1"
                                                                 CornerRadius="12" Padding="8"
-                                                                Cursor="Arrow">
+                                                                Cursor="Arrow" Opacity="0">
+                                                            <Border.Transitions>
+                                                                <Transitions>
+                                                                    <DoubleTransition Property="Opacity" Duration="0:0:0.15" />
+                                                                </Transitions>
+                                                            </Border.Transitions>
                                                                                                                         <StackPanel Spacing="1">
                                                                 <Grid ColumnDefinitions="*,Auto"
                                                                       Margin="8,4,8,6">
@@ -1504,7 +1495,7 @@
                                                 </Button.Flyout>
                                                 <StackPanel Orientation="Horizontal" Spacing="5">
                                                     <TextBlock Text="{Binding PermissionModeLabel}" FontSize="12.5"
-                                                               Foreground="{DynamicResource WarningAccent}"
+                                                               Classes="perm-label" Classes.warn="{Binding IsPermissionFull}"
                                                                VerticalAlignment="Center" />
                                                 </StackPanel>
                                             </Button>
@@ -1522,7 +1513,12 @@
                                                             CornerRadius="16" Padding="4" Margin="0,0,0,4"
                                                             BoxShadow="0 8 16 -4 #1F000000" ClipToBounds="True"
                                                             VerticalAlignment="Bottom"
-                                                            Cursor="Arrow">
+                                                            Cursor="Arrow" Opacity="0">
+                                                        <Border.Transitions>
+                                                            <Transitions>
+                                                                <DoubleTransition Property="Opacity" Duration="0:0:0.2" />
+                                                            </Transitions>
+                                                        </Border.Transitions>
                                                         <Grid>
                                                         <StackPanel x:Name="ComposerEffortPanel" Spacing="10">
                                                         <StackPanel x:Name="ComposerEffortTopRow" Spacing="10">
@@ -1767,10 +1763,10 @@
                                                            IsHitTestVisible="False" />
                                             </Grid>
                                         </Button>
-                                        <Button Grid.Column="3" Classes="icon" Width="28" Height="28"
+                                        <Button Grid.Column="3" Classes="icon mic" Width="28" Height="28"
                                                 ToolTip.Tip="{DynamicResource S.553a3b6f}">
-                                            <Path Width="16" Height="16" Data="{StaticResource MicIcon}"
-                                                  Stretch="Uniform" />
+                                            <Path Width="14" Height="16" Data="{StaticResource MicIcon}"
+                                                  Stroke='#D7D8DA' StrokeThickness='1.4' Stretch="None" />
                                         </Button>
                                         <Button Grid.Column="4" Classes="stop" IsVisible="{Binding IsBusy}"
                                                 Click="OnCancelClicked" ToolTip.Tip="{DynamicResource S.9ad0aac3}">
@@ -1950,6 +1946,10 @@
                                 ToolTip.Tip="{DynamicResource S.ea303b9a}">
                             <Path Width="14" Height="14" Data="{StaticResource PanelRightIcon}" Stretch="Uniform" />
                         </Button>
+
+                        <Border x:Name="TranscriptFocusRing" Grid.Row="1" Grid.RowSpan="4" Grid.Column="0"
+                                BorderBrush="{DynamicResource FocusRingBrush}" BorderThickness="2"
+                                IsVisible="False" IsHitTestVisible="False" />
 
                     </Grid>
 

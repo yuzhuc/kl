@@ -17,6 +17,9 @@
                     <SolidColorBrush x:Key="SettingsCardBorder" Color="#E3E3E7" />
                     <SolidColorBrush x:Key="ElevatedFill" Color="#FFFFFF" />
                     <SolidColorBrush x:Key="ElevatedHover" Color="#F1F1F4" />
+                    <SolidColorBrush x:Key="HeaderActionHoverFill" Color="#EDEDF0" />
+                    <SolidColorBrush x:Key="MessageActionHoverFill" Color="#F0F0F3" />
+                    <SolidColorBrush x:Key="MessageActionIconFill" Color="#85878C" />
                     <SolidColorBrush x:Key="ComposerFill" Color="#FFFFFF" />
                     <SolidColorBrush x:Key="Line" Color="#E6E7EA" />
                     <SolidColorBrush x:Key="SidebarDivider" Color="#E3E4E8" />
@@ -25,6 +28,9 @@
                     <SolidColorBrush x:Key="TextSecondary" Color="#5A5C61" />
                     <SolidColorBrush x:Key="TextTertiary" Color="#7B7D82" />
                     <SolidColorBrush x:Key="TextCaption" Color="#85878C" />
+                    <SolidColorBrush x:Key="TimestampFill" Color="#85878C" />
+                    <SolidColorBrush x:Key="SkeletonFill" Color="#E6E7EA" />
+                    <SolidColorBrush x:Key="SkeletonShimmerFill" Color="#FFFFFF" />
                     <SolidColorBrush x:Key="UserBubbleFill" Color="#ECEFF3" />
                     <SolidColorBrush x:Key="HoverFill" Color="#F0F0F3" />
                     <SolidColorBrush x:Key="ActiveFill" Color="#E6E7EA" />
@@ -82,6 +88,14 @@
                     <SolidColorBrush x:Key="ControlBorderStrong" Color="#C9CBD1" />
                     <SolidColorBrush x:Key="SurfaceMenu" Color="#FFFFFF" />
                     <SolidColorBrush x:Key="SurfaceMenuBorder" Color="#D6D7DC" />
+                    <!-- Unsampled light counterparts, pending Codex light sampling. -->
+                    <SolidColorBrush x:Key="JumpRing" Color="#C9CBD1" />
+                    <SolidColorBrush x:Key="JumpArrow" Color="#75777C" />
+                    <SolidColorBrush x:Key="AttachHoverFill" Color="#EDEDF0" />
+                    <SolidColorBrush x:Key="ComposerPlaceholderFill" Color="#85878C" />
+                    <SolidColorBrush x:Key="PermissionCalmText" Color="#75777C" />
+                    <SolidColorBrush x:Key="SendIdleFill" Color="#858587" />
+                    <SolidColorBrush x:Key="SendIdleArrowFill" Color="#4B4C4E" />
                     <SolidColorBrush x:Key="SurfaceHover" Color="#ECEDF0" />
                     <SolidColorBrush x:Key="SurfaceChip" Color="#E9EAED" />
                     <SolidColorBrush x:Key="SurfaceRaised" Color="#FFFFFF" />
@@ -114,6 +128,10 @@
                     <SolidColorBrush x:Key="CodeActionFill" Color="#F0F1F4" />
                     <SolidColorBrush x:Key="CodeActionBorder" Color="#D9DBE0" />
                     <SolidColorBrush x:Key="CodeIconBrush" Color="#6F7176" />
+                    <SolidColorBrush x:Key="CodeHeaderIconBrush" Color="#6F7176" />
+                    <SolidColorBrush x:Key="FocusRingBrush" Color="#606ACC" />
+                    <SolidColorBrush x:Key="ScrollbarThumbBrush" Color="#FFFFFF" />
+                    <SolidColorBrush x:Key="ScrollbarThumbHoverBrush" Color="#ECEDF0" />
                     <SolidColorBrush x:Key="CodeText" Color="#2B2D31" />
                     <SolidColorBrush x:Key="HighlightFill" Color="#FDE7A2" />
                     <SolidColorBrush x:Key="HighlightText" Color="#3B2C05" />

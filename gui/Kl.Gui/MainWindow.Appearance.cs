@@ -13,7 +13,6 @@ using Avalonia.LogicalTree;
 using Avalonia.VisualTree;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
-using Avalonia.Media.Transformation;
 using Avalonia.Platform.Storage;
 using Avalonia.Styling;
 using Avalonia.Threading;
@@ -181,8 +180,14 @@ public partial class MainWindow : Window
         if (eventArgs.PropertyName == nameof(MainWindowViewModel.HasConversation))
         {
             UpdateJumpButton();
+            UpdateTopShadow();
+            UpdateFocusRing();
+            UpdateScrollbarVisibility();
             // The scroll extent is only known after the transcript layout pass.
             Dispatcher.UIThread.Post(() => UpdateJumpButton(), DispatcherPriority.Background);
+            Dispatcher.UIThread.Post(() => UpdateTopShadow(), DispatcherPriority.Background);
+            Dispatcher.UIThread.Post(() => UpdateFocusRing(), DispatcherPriority.Background);
+            Dispatcher.UIThread.Post(() => UpdateScrollbarVisibility(), DispatcherPriority.Background);
             return;
         }
 
@@ -265,6 +270,7 @@ public partial class MainWindow : Window
     private ChatItemViewModel? _jumpHighlightedItem;
     private readonly DispatcherTimer _jumpHighlightTimer = new() { Interval = TimeSpan.FromMilliseconds(1600) };
     private readonly DispatcherTimer _rulerPreviewCloseTimer = new() { Interval = TimeSpan.FromMilliseconds(160) };
+    private Transitions? _jumpTransitions;
     private const double RulerTickBaseWidth = 6;
     private const double RulerHoverRadius = 6;
     private static readonly IBrush RulerTickBrush = new SolidColorBrush(Color.Parse("#373739"));
@@ -690,6 +696,7 @@ public partial class MainWindow : Window
 
         ScheduleRulerRebuild();
         UpdateJumpButton();
+        UpdateTopShadow();
         ScrollTranscript(force: eventArgs.Action is NotifyCollectionChangedAction.Add
             or NotifyCollectionChangedAction.Reset);
     }
@@ -755,6 +762,7 @@ public partial class MainWindow : Window
             - TranscriptScroller.Viewport.Height
             - TranscriptScroller.Offset.Y;
         _transcriptPinnedToBottom = distanceFromBottom <= 32;
+
         if (Math.Abs(TranscriptScroller.Extent.Height - _lastRulerExtent) > 0.5)
         {
             ScheduleRulerRebuild();
@@ -766,6 +774,30 @@ public partial class MainWindow : Window
 
 
         UpdateJumpButton(distanceFromBottom);
+        UpdateTopShadow();
+        UpdateScrollbarVisibility();
+    }
+    private void UpdateTopShadow()
+    {
+        TopShadow.IsVisible = _viewModel.HasConversation && TranscriptScroller.Offset.Y > 1;
+    }
+
+    private void UpdateFocusRing()
+    {
+        TranscriptFocusRing.IsVisible = _viewModel.HasConversation && TranscriptScroller.IsKeyboardFocusWithin;
+    }
+    private void UpdateScrollbarVisibility()
+    {
+        // Codex keeps the thumb visible while a conversation is open; there is no auto-hide.
+        var show = _viewModel.HasConversation;
+        if (show)
+        {
+            TranscriptScroller.Classes.Remove("scrollbar-hidden");
+        }
+        else if (!TranscriptScroller.Classes.Contains("scrollbar-hidden"))
+        {
+            TranscriptScroller.Classes.Add("scrollbar-hidden");
+        }
     }
 
     private void UpdateJumpButton(double? distanceFromBottom = null)
@@ -782,10 +814,20 @@ public partial class MainWindow : Window
                - TranscriptScroller.Viewport.Height
                - TranscriptScroller.Offset.Y;
         var showJump = distance > 32;
+
         JumpToBottomButton.IsVisible = true;
         JumpToBottomButton.IsHitTestVisible = showJump;
-        JumpToBottomButton.Opacity = showJump ? 1 : 0;
-        JumpToBottomButton.RenderTransform = TransformOperations.Parse(
-            showJump ? "translate(0px,0px)" : "translate(0px,6px)");
+        if (showJump)
+        {
+            // Codex appears instantly, disappears with 0.1s fade.
+            _jumpTransitions ??= JumpToBottomButton.Transitions;
+            JumpToBottomButton.Transitions = null;
+            JumpToBottomButton.Opacity = 1;
+            JumpToBottomButton.Transitions = _jumpTransitions;
+        }
+        else
+        {
+            JumpToBottomButton.Opacity = 0;
+        }
     }
 }
