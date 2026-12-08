@@ -236,7 +236,7 @@ public sealed class MainWindowInteractionTests
     });
 
     [Fact]
-    public void MockTranscriptRendersToolsApprovalAndRulerWithoutRealCore() => _avalonia.Run(() =>
+    public void MockTranscriptRendersToolsAndApprovalWithoutRealCore() => _avalonia.Run(() =>
     {
         using var temp = new TempDirectory();
         var store = temp.CreateStore();
@@ -291,8 +291,6 @@ public sealed class MainWindowInteractionTests
 
         Assert.Contains(window.GetVisualDescendants().OfType<Border>(),
             border => border.Classes.Contains("tool-panel") && border.IsEffectivelyVisible);
-        Assert.True(window.FindControl<Border>("RulerStrip")!.IsVisible);
-        Assert.NotEmpty(window.FindControl<Canvas>("RulerTicksPanel")!.Children);
         var approvalTool = Assert.Single(tools, item => item.IsApprovalPending);
         Assert.Contains("echo approval", approvalTool.ApprovalArgs);
         Assert.Contains(window.GetVisualDescendants().OfType<Button>(),
@@ -523,32 +521,6 @@ public sealed class MainWindowInteractionTests
     });
 
     [Fact]
-    public void ReducedMotionAppliesToRulerTicksCreatedAfterToggle() => _avalonia.Run(() =>
-    {
-        using var temp = new TempDirectory();
-        var store = temp.CreateStore();
-        TestData.Seed(store, temp.Path);
-        var vm = TestData.CreateViewModel(temp, store, new FakeCoreSessionService());
-        var window = new MainWindow(vm);
-        window.Width = 960;
-        window.Height = 640;
-        window.Show();
-        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
-        vm.SetReduceMotionMode("on");
-        vm.Messages.Add(ChatItemViewModel.User("turn"));
-        vm.Messages.Add(ChatItemViewModel.Assistant(new string('x', 400)));
-        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
-        window.UpdateLayout();
-        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
-        var ticks = window.FindControl<Canvas>("RulerTicksPanel")!.Children.OfType<Border>();
-        Assert.NotEmpty(ticks);
-        Assert.All(ticks, tick => Assert.Null(tick.Transitions));
-
-        window.Close();
-        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
-    });
-
-    [Fact]
     public void PopupCloseIsDeferred() => _avalonia.Run(() =>
     {
         using var temp = new TempDirectory();
@@ -636,68 +608,6 @@ public sealed class MainWindowInteractionTests
 
 
     [Fact]
-    public void TranscriptShowsOneRulerTickPerTurn() => _avalonia.Run(() =>
-    {
-        using var temp = new TempDirectory();
-        var store = temp.CreateStore();
-        TestData.Seed(store, temp.Path);
-        var vm = TestData.CreateViewModel(temp, store, new FakeCoreSessionService());
-        var window = new MainWindow(vm);
-        window.Show();
-        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
-
-        for (var index = 0; index < 3; index++)
-        {
-            vm.Messages.Add(ChatItemViewModel.User($"question {index}"));
-            vm.Messages.Add(ChatItemViewModel.Assistant($"answer {index}"));
-        }
-        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
-        window.UpdateLayout();
-        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
-        window.UpdateLayout();
-
-        var ticks = window.FindControl<Canvas>("RulerTicksPanel")!.Children;
-        // Three user turns plus the selection marker.
-        Assert.Equal(4, ticks.Count);
-
-        window.Close();
-        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
-    });
-
-    [Fact]
-    public void RulerClickJumpsToTurn() => _avalonia.Run(() =>
-    {
-        using var temp = new TempDirectory();
-        var store = temp.CreateStore();
-        TestData.Seed(store, temp.Path);
-        var vm = TestData.CreateViewModel(temp, store, new FakeCoreSessionService());
-        var window = new MainWindow(vm);
-        window.Show();
-        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
-
-        for (var index = 0; index < 24; index++)
-        {
-            vm.Messages.Add(ChatItemViewModel.User($"turn {index}"));
-            vm.Messages.Add(ChatItemViewModel.Assistant(new string('x', 400)));
-        }
-        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
-        window.UpdateLayout();
-        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
-        window.UpdateLayout();
-
-        var scroller = window.FindControl<ScrollViewer>("TranscriptScroller")!;
-        Assert.True(scroller.Extent.Height > scroller.Viewport.Height);
-        window.JumpToRulerTick(0);
-        Assert.True(scroller.Offset.Y < 40, $"offset {scroller.Offset.Y}");
-        window.JumpToRulerTick(23);
-        Assert.True(scroller.Offset.Y > 100, $"offset {scroller.Offset.Y}");
-
-        window.Close();
-        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
-    });
-
-
-    [Fact]
     public void NarrowWindowMatrixKeepsPrimaryControlsInBounds() => _avalonia.Run(() =>
     {
         using var temp = new TempDirectory();
@@ -759,62 +669,6 @@ public sealed class MainWindowInteractionTests
         Assert.True(scroller.Extent.Width <= scroller.Viewport.Width + 1,
             $"extent {scroller.Extent.Width}, viewport {scroller.Viewport.Width}");
         Assert.Equal(0, scroller.Offset.X);
-        window.Close();
-        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
-    });
-
-    [Fact]
-    public void RulerResizeAndKeyboardNavigationStayInSync() => _avalonia.Run(() =>
-    {
-        using var temp = new TempDirectory();
-        var store = temp.CreateStore();
-        TestData.Seed(store, temp.Path);
-        var vm = TestData.CreateViewModel(temp, store, new FakeCoreSessionService());
-        var window = new MainWindow(vm);
-        window.Width = 960;
-        window.Height = 640;
-        window.Show();
-        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
-        for (var index = 0; index < 24; index++)
-        {
-            vm.Messages.Add(ChatItemViewModel.User($"turn {index}"));
-            vm.Messages.Add(ChatItemViewModel.Assistant(new string('x', 400)));
-        }
-        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
-        window.UpdateLayout();
-        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
-        window.UpdateLayout();
-        var ruler = window.FindControl<Border>("RulerStrip")!;
-        var ticks = window.FindControl<Canvas>("RulerTicksPanel")!;
-        Assert.Equal(25, ticks.Children.Count);
-
-        window.Height = 800;
-        window.UpdateLayout();
-        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
-        Assert.Equal(25, ticks.Children.Count);
-        foreach (var tick in ticks.Children.OfType<Border>().Where(border => border.IsVisible))
-        {
-            Assert.InRange(Avalonia.Controls.Canvas.GetTop(tick), 0, ruler.Bounds.Height);
-        }
-
-        window.Height = 640;
-        window.UpdateLayout();
-        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
-        Assert.Equal(25, ticks.Children.Count);
-        ruler.Focus();
-        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
-        Assert.True(ruler.IsFocused);
-        ruler.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Right });
-        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
-        Assert.True(window.FindControl<Border>("RulerPreviewCard")!.IsVisible);
-        Assert.Equal("turn 0", window.FindControl<TextBlock>("RulerPreviewTitle")!.Text);
-        ruler.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Enter });
-        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
-        Assert.False(window.FindControl<Border>("RulerPreviewCard")!.IsVisible);
-        ruler.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Escape });
-        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
-        Assert.False(window.FindControl<Border>("RulerPreviewCard")!.IsVisible);
-
         window.Close();
         Avalonia.Threading.Dispatcher.UIThread.RunJobs();
     });
@@ -2356,6 +2210,126 @@ public sealed class MainWindowInteractionTests
         var warn = Assert.IsType<Avalonia.Media.SolidColorBrush>(label.Foreground);
         Assert.Equal(Avalonia.Media.Color.Parse("#E25507"), warn.Color);
  
+        window.Close();
+        Dispatcher.UIThread.RunJobs();
+    });
+    [Fact]
+    public void SessionHeaderShowsSummaryPopup() => _avalonia.Run(() =>
+    {
+        using var temp = new TempDirectory();
+        var store = temp.CreateStore();
+        TestData.Seed(store, temp.Path);
+        var vm = TestData.CreateViewModel(temp, store, new FakeCoreSessionService());
+        var window = new MainWindow(vm);
+        window.Show();
+        Dispatcher.UIThread.RunJobs();
+        vm.Messages.Add(ChatItemViewModel.User("question"));
+        vm.Messages.Add(ChatItemViewModel.Assistant("answer"));
+        Dispatcher.UIThread.RunJobs();
+        window.UpdateLayout();
+
+        var button = window.FindControl<Button>("SessionSummaryButton")!;
+        Assert.True(button.IsEffectivelyVisible);
+        button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Dispatcher.UIThread.RunJobs();
+        var popup = window.FindControl<Popup>("SessionSummaryPopup")!;
+        Assert.True(popup.IsOpen);
+        Assert.False(string.IsNullOrEmpty(window.FindControl<TextBlock>("SessionSummaryBody")!.Text));
+
+        window.ClosePopup(popup);
+        window.Close();
+        Dispatcher.UIThread.RunJobs();
+    });
+
+    [Fact]
+    public void AssistantRowTogglesLikeAndShowsSpeaker() => _avalonia.Run(() =>
+    {
+        using var temp = new TempDirectory();
+        var store = temp.CreateStore();
+        TestData.Seed(store, temp.Path);
+        var vm = TestData.CreateViewModel(temp, store, new FakeCoreSessionService());
+        var window = new MainWindow(vm);
+        window.Show();
+        Dispatcher.UIThread.RunJobs();
+        vm.Messages.Add(ChatItemViewModel.User("question"));
+        vm.Messages.Add(ChatItemViewModel.Assistant("answer"));
+        Dispatcher.UIThread.RunJobs();
+        window.UpdateLayout();
+        Dispatcher.UIThread.RunJobs();
+        var likeIcon = (Geometry)Application.Current!.FindResource("LikeIcon")!;
+        var speakerIcon = (Geometry)Application.Current!.FindResource("SpeakerIcon")!;
+        var assistant = vm.Messages.First(item => item.IsAssistant);
+        Button? like = null;
+        Button? speaker = null;
+        foreach (var candidate in window.GetVisualDescendants().OfType<Button>())
+        {
+            if (!candidate.Classes.Contains("message-action")
+                || !ReferenceEquals(candidate.DataContext, assistant))
+            {
+                continue;
+            }
+            foreach (var path in candidate.GetVisualDescendants().OfType<Avalonia.Controls.Shapes.Path>())
+            {
+                if (ReferenceEquals(path.Data, likeIcon))
+                {
+                    like = candidate;
+                }
+                if (ReferenceEquals(path.Data, speakerIcon))
+                {
+                    speaker = candidate;
+                }
+            }
+        }
+        Assert.NotNull(like);
+        Assert.NotNull(speaker);
+        like!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Assert.True(assistant.IsLiked);
+        Assert.Contains("liked", like.Classes);
+        like.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Assert.False(assistant.IsLiked);
+
+        window.Close();
+        Dispatcher.UIThread.RunJobs();
+    });
+
+    [Fact]
+    public void CompletedTurnShowsDurationStrip() => _avalonia.Run(() =>
+    {
+        using var temp = new TempDirectory();
+        var store = temp.CreateStore();
+        TestData.Seed(store, temp.Path);
+        var core = new FakeCoreSessionService();
+        var vm = TestData.CreateViewModel(temp, store, core);
+        var window = new MainWindow(vm);
+        window.Show();
+        Dispatcher.UIThread.RunJobs();
+
+        core.Raise(new SessionEvent(SessionEventKind.UserMessage, Text: "hi"));
+        core.Raise(new SessionEvent(SessionEventKind.AssistantDelta, Text: "answer"));
+        core.Raise(new SessionEvent(
+            SessionEventKind.TurnCompleted,
+            Status: "completed",
+            InputTokens: 10,
+            OutputTokens: 5));
+        Dispatcher.UIThread.RunJobs();
+        window.UpdateLayout();
+        Dispatcher.UIThread.RunJobs();
+        window.UpdateLayout();
+
+        var assistant = vm.Messages.First(item => item.IsAssistant);
+        Assert.True(assistant.HasDuration);
+        Assert.Contains("tokens 10/5", assistant.TurnDetailText);
+        Dispatcher.UIThread.RunJobs();
+        window.UpdateLayout();
+        Dispatcher.UIThread.RunJobs();
+        var strips = window.GetVisualDescendants().OfType<Button>()
+            .Where(button => button.Classes.Contains("turn-duration")).ToList();
+        var strip = strips.First(button => ReferenceEquals(button.DataContext, assistant));
+        Assert.True(strip.IsVisible);
+        Assert.True(strip.IsEffectivelyVisible);
+        strip.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Assert.True(assistant.DurationExpanded);
+
         window.Close();
         Dispatcher.UIThread.RunJobs();
     });

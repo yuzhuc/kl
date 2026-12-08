@@ -14,7 +14,6 @@ namespace Kl.Gui.ViewModels;
 
 public sealed partial class MainWindowViewModel : ObservableObject
 {
-    /// <summary>Codex-style transcript ruler ticks down the left edge of the chat column.</summary>
     private static readonly string[] SupportedPermissionModes = ["full", "auto", "ask"];
     private int _permissionModeVersion;
     private static readonly HashSet<string> SupportedAttachmentExtensions = new(StringComparer.OrdinalIgnoreCase)

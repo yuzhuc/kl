@@ -664,6 +664,36 @@ public partial class MainWindow : Window
         }, TimeSpan.FromMilliseconds(1200));
     }
 
+    /// <summary>Codex header sliders: session summary stats the GUI already tracks.</summary>
+    private void OnSessionSummaryClicked(object? sender, RoutedEventArgs eventArgs)
+    {
+        if (sender is not Control button)
+        {
+            return;
+        }
+        SessionSummaryPopup.PlacementTarget = button;
+        var messages = _viewModel.Messages;
+        var turns = messages.Count(item => item.IsUser);
+        var replies = messages.Count(item => item.IsAssistant);
+        var total = TimeSpan.Zero;
+        foreach (var item in messages)
+        {
+            total += item.TurnDuration ?? TimeSpan.Zero;
+        }
+        SessionSummaryTitle.Text = Loc.T("会话摘要");
+        var lines = new List<string> { Loc.F("{0} 轮 · {1} 条消息", turns, replies) };
+        if (!string.IsNullOrEmpty(_viewModel.UsageText))
+        {
+            lines.Add(_viewModel.UsageText);
+        }
+        if (total > TimeSpan.Zero)
+        {
+            lines.Add(Loc.F("总用时 {0}", ChatItemViewModel.FormatDuration(total)));
+        }
+        SessionSummaryBody.Text = string.Join("\n", lines);
+        TogglePopup(SessionSummaryPopup, button);
+    }
+
     private void OnRenameActiveSessionClicked(object? sender, RoutedEventArgs eventArgs)
     {
         if (_viewModel.ActiveSessionItem is { } session)
