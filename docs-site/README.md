@@ -73,3 +73,20 @@ bun run preview  # 预览构建结果
 自定义域名在平台控制台配置，仓库里不需要额外文件。
 
 如果以后改用 GitHub Pages，需要另外加 `public/.nojekyll`（否则 `_astro/` 不会被发布）并配置自定义域名。
+
+## 部署到 Cloudflare Workers
+纯静态托管（无 Worker 脚本）：先构建再部署。
+```sh
+bun run build
+npx wrangler deploy
+```
+- `wrangler.jsonc` 只声明了 `dist/` 静态资源目录，部署后不跑任何代码。
+- `public/_headers` 让带哈希的资源（`/_astro/*`、`/pagefind/*`）缓存一年，回头客几乎不产生请求；HTML 走默认缓存。
+- 自定义域名在 Cloudflare 控制台 Workers → Custom Domains 里加，仓库里配不了。
+- 首次部署先 `npx wrangler login` 登录。
+
+## 部署到阿里云 ESA Pages
+在 ESA 控制台导入 GitHub 仓库，项目根目录设为 `docs-site`，构建会自动读取 `esa.jsonc`（有它在时控制台里的构建配置会被忽略）。
+- `installCommand` / `buildCommand` 用 bun，和本地一致。
+- `notFoundStrategy` 用 `404Page`：多页站，未匹配路径返回 `dist/404.html`。
+- 注意 `name` 必须和控制台里的现有项目同名，否则会新建一个项目而不是更新旧的。
