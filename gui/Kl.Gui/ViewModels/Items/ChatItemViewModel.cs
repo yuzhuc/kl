@@ -26,8 +26,16 @@ public sealed class ChatItemViewModel : ObservableObject
     private string _groupKind = string.Empty;
     private bool _groupExpanded;
     private bool _isRunning;
-    private bool _isJumpHighlighted;
     private bool _isLatestAssistant;
+    private bool _isLiked;
+    private bool _isSpeaking;
+    private bool _durationExpanded;
+    private TimeSpan? _turnDuration;
+    private DateTimeOffset? _turnStart;
+    private DateTimeOffset? _turnEnd;
+    private long _turnInputTokens;
+    private long _turnOutputTokens;
+    private int _turnToolCount;
     private bool _isExpanded;
     private long? _seq;
     private string? _approvalId;
@@ -278,15 +286,6 @@ public sealed class ChatItemViewModel : ObservableObject
         }
     }
 
-    /// <summary>Transient highlight set when jumping to this turn from the ruler preview.</summary>
-    public bool IsJumpHighlighted
-    {
-        get => _isJumpHighlighted;
-        private set => SetProperty(ref _isJumpHighlighted, value);
-    }
-
-    public void SetJumpHighlighted(bool value) => IsJumpHighlighted = value;
-
     /// <summary>True for the last assistant message; its action row stays visible (Codex-style).</summary>
     public bool IsLatestAssistant
     {
@@ -296,6 +295,104 @@ public sealed class ChatItemViewModel : ObservableObject
 
     public void SetLatestAssistant(bool value) => IsLatestAssistant = value;
 
+    internal DateTimeOffset? Timestamp => _timestamp;
+
+    internal TimeSpan? TurnDuration => _turnDuration;
+
+    /// <summary>Local-only thumbs-up; kl has no feedback backend.</summary>
+    // shortcut: liked state is in-memory only, persist with session feedback if a backend appears.
+    public bool IsLiked
+    {
+        get => _isLiked;
+        private set => SetProperty(ref _isLiked, value);
+    }
+
+    public void SetLiked(bool value) => IsLiked = value;
+
+    public bool IsSpeaking
+    {
+        get => _isSpeaking;
+        private set => SetProperty(ref _isSpeaking, value);
+    }
+
+    public void SetSpeaking(bool value) => IsSpeaking = value;
+
+    /// <summary>Codex-style per-turn duration strip; set on the turn's last assistant item.</summary>
+    public bool HasDuration => IsAssistant && _turnDuration is { } duration && duration >= TimeSpan.Zero;
+
+    public string DurationLabel =>
+        HasDuration ? Loc.F("用时 {0}", FormatDuration(_turnDuration!.Value)) : string.Empty;
+
+    public bool DurationExpanded
+    {
+        get => _durationExpanded;
+        private set => SetProperty(ref _durationExpanded, value);
+    }
+
+    public void ToggleDuration() => DurationExpanded = !DurationExpanded;
+
+    public string TurnDetailText
+    {
+        get
+        {
+            if (!HasDuration)
+            {
+                return string.Empty;
+            }
+            var lines = new List<string>();
+            if (_turnStart is { } start && _turnEnd is { } end)
+            {
+                lines.Add(start.ToLocalTime().ToString("H:mm:ss") + " -> " + end.ToLocalTime().ToString("H:mm:ss"));
+            }
+            if (_turnToolCount > 0)
+            {
+                lines.Add(Loc.F("{0} 个工具调用", _turnToolCount));
+            }
+            if (_turnInputTokens > 0 || _turnOutputTokens > 0)
+            {
+                lines.Add($"tokens {_turnInputTokens}/{_turnOutputTokens}");
+            }
+            return string.Join("\n", lines);
+        }
+    }
+
+    public void SetTurnTiming(
+        DateTimeOffset? start,
+        DateTimeOffset? end,
+        int toolCount,
+        long inputTokens,
+        long outputTokens)
+    {
+        _turnStart = start;
+        _turnEnd = end;
+        _turnToolCount = toolCount;
+        _turnInputTokens = inputTokens;
+        _turnOutputTokens = outputTokens;
+        _turnDuration = start is { } s && end is { } e && e >= s ? e - s : null;
+        OnPropertyChanged(nameof(HasDuration));
+        OnPropertyChanged(nameof(DurationLabel));
+        OnPropertyChanged(nameof(TurnDetailText));
+    }
+
+    /// <summary>Codex duration units (9m 29s) in both languages.</summary>
+    public static string FormatDuration(TimeSpan value)
+    {
+        if (value < TimeSpan.Zero)
+        {
+            value = TimeSpan.Zero;
+        }
+        var parts = new List<string>();
+        if (value.TotalHours >= 1)
+        {
+            parts.Add(((int)value.TotalHours).ToString() + "h");
+        }
+        if (value.TotalMinutes >= 1)
+        {
+            parts.Add(value.Minutes.ToString() + "m");
+        }
+        parts.Add(value.Seconds.ToString() + "s");
+        return string.Join(" ", parts);
+    }
     public bool IsExpanded
     {
         get => _isExpanded;

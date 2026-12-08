@@ -856,25 +856,6 @@
         <Style Selector="StackPanel.chat-assistant:pointerover TextBlock.chat-inline-time">
             <Setter Property="Opacity" Value="1" />
         </Style>
-    <Style Selector="Border.ruler-preview">
-        <Setter Property="Transitions">
-            <Transitions>
-                <BrushTransition Property="BorderBrush" Duration="0:0:0.12" />
-            </Transitions>
-        </Setter>
-    </Style>
-    <Style Selector="Border.ruler-preview:pointerover">
-        <Setter Property="BorderBrush" Value="{DynamicResource ControlBorderStrong}" />
-    </Style>
-    <Style Selector="Border.chat-user-bubble.jump-highlight">
-        <Setter Property="Background" Value="{DynamicResource SurfaceChip}" />
-        <Setter Property="BorderBrush" Value="{DynamicResource ControlBorderStrong}" />
-        <Setter Property="BorderThickness" Value="1" />
-    </Style>
-    <Style Selector="Button.ruler-preview-icon.active Path">
-        <Setter Property="Fill" Value="{DynamicResource TextStrong}" />
-        <Setter Property="Stroke" Value="{DynamicResource TextStrong}" />
-    </Style>
     <Style Selector="Button.message-action">
             <Setter Property="MinHeight" Value="22" />
             <Setter Property="Padding" Value="5,2" />
@@ -892,6 +873,20 @@
             <Setter Property="Fill" Value="Transparent" />
         </Style>
         <Style Selector="Button.message-action:pointerover">
+            <Setter Property="Background" Value="{DynamicResource MessageActionHoverFill}" />
+        </Style>
+
+        <Style Selector="Button.message-action.liked Path, Button.message-action.speaking Path">
+            <Setter Property="Fill" Value="{DynamicResource MessageActionIconFill}" />
+        </Style>
+        <Style Selector="Button.turn-duration">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="0,2" />
+            <Setter Property="HorizontalAlignment" Value="Left" />
+            <Setter Property="Cursor" Value="Hand" />
+        </Style>
+        <Style Selector="Button.turn-duration:pointerover">
             <Setter Property="Background" Value="{DynamicResource MessageActionHoverFill}" />
         </Style>
 
@@ -1307,9 +1302,6 @@
         </Style>
         <Style Selector="ToggleSwitch.setting:focus-visible /template/ Border#Track">
             <Setter Property="BoxShadow" Value="0 0 0 1 #88888F91" />
-        </Style>
-        <Style Selector="Border#RulerStrip:focus">
-            <Setter Property="Background" Value="{DynamicResource HoverFill}" />
         </Style>
 
         <!-- Inputs -->

@@ -1074,6 +1074,70 @@ public sealed partial class MainWindowViewModel
                     break;
             }
         }
+
+        AssignTurnDurations();
+    }
+
+    /// <summary>Groups history into user turns; each turn's last assistant item carries its duration.</summary>
+    private void AssignTurnDurations()
+    {
+        var start = 0;
+        for (var index = 0; index <= Messages.Count; index++)
+        {
+            if (index < Messages.Count && !Messages[index].IsUser)
+            {
+                continue;
+            }
+            StampTurnRange(start, index, 0, 0);
+            start = index;
+        }
+    }
+
+    private void StampLiveTurn(long inputTokens, long outputTokens)
+    {
+        var start = 0;
+        for (var index = Messages.Count - 1; index >= 0; index--)
+        {
+            if (Messages[index].IsUser)
+            {
+                start = index;
+                break;
+            }
+        }
+        StampTurnRange(start, Messages.Count, inputTokens, outputTokens);
+    }
+
+    private void StampTurnRange(int start, int end, long inputTokens, long outputTokens)
+    {
+        ChatItemViewModel? user = null;
+        ChatItemViewModel? lastAssistant = null;
+        var tools = 0;
+        for (var index = start; index < end; index++)
+        {
+            var item = Messages[index];
+            if (item.IsUser && user is null)
+            {
+                user = item;
+            }
+            else if (item.IsAssistant)
+            {
+                lastAssistant = item;
+            }
+            else if (item.IsToolGroup)
+            {
+                tools += item.Children.Count(child => child.IsTool);
+            }
+            else if (item.IsTool)
+            {
+                tools++;
+            }
+        }
+        lastAssistant?.SetTurnTiming(
+            (user ?? Messages[start]).Timestamp,
+            lastAssistant.Timestamp,
+            tools,
+            inputTokens,
+            outputTokens);
     }
 
     /// <summary>
@@ -1328,7 +1392,7 @@ public sealed partial class MainWindowViewModel
                     OnPropertyChanged(nameof(UsageText));
                     OnPropertyChanged(nameof(HasUsageText));
                 }
-                FinishTurn(sessionEvent.Status == "cancelled" ? "cancelled" : "completed");
+                FinishTurn(sessionEvent.Status == "cancelled" ? "cancelled" : "completed", sessionEvent.InputTokens, sessionEvent.OutputTokens);
                 if (sessionEvent.Status != "cancelled")
                 {
                     RequestAttention(AttentionKind.TurnCompleted);
@@ -1449,7 +1513,7 @@ public sealed partial class MainWindowViewModel
             item.SetImageCount(count);
         }
     }
-    private void FinishTurn(string status)
+    private void FinishTurn(string status, long inputTokens = 0, long outputTokens = 0)
     {
         IsBusy = false;
         CoreStatusText = IsCoreReady ? Loc.T("KL Core 就绪") : CoreStatusText;
@@ -1476,6 +1540,7 @@ public sealed partial class MainWindowViewModel
         _activeToolItem = null;
         _activeAssistant = null;
         _activeReasoning = null;
+        StampLiveTurn(inputTokens, outputTokens);
         foreach (var approval in _approvalItems.Values)
         {
             approval.ResolveApproval();
