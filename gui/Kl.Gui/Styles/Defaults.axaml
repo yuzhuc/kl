@@ -110,7 +110,7 @@
         <StreamGeometry x:Key="ConversationIcon">M8 4.5H16A3.5 3.5 0 0 1 19.5 8V16A3.5 3.5 0 0 1 16 19.5H8A3.5 3.5 0 0 1 4.5 16V8A3.5 3.5 0 0 1 8 4.5Z M4.5 9.5H19.5</StreamGeometry>
         <StreamGeometry x:Key="ShieldIcon">M12 3L20 6V12C20 16.4 16.6 20 12 21C7.4 20 4 16.4 4 12V6Z M3 3 M21 21</StreamGeometry>
         <StreamGeometry x:Key="AlertIcon">M6 12A6 6 0 1 0 18 12A6 6 0 1 0 6 12 M12 8V12.4 M12 15.5V15.7</StreamGeometry>
-        <StreamGeometry x:Key="MicIcon">M12 4A3 3 0 0 0 9 7V12A3 3 0 0 0 15 12V7A3 3 0 0 0 12 4Z M6 11V12A6 6 0 0 0 18 12V11 M12 18V21 M3.5 4 M20.5 21</StreamGeometry>
+        <StreamGeometry x:Key="MicIcon">M4.45 4.05A2.55 2.55 0 0 1 9.55 4.05V7.4A2.55 2.55 0 0 1 4.45 7.4Z M2.2 9.3V10.6C2.7 11.9 5.0 13.9 7 13.4C9.0 13.9 11.3 11.9 11.8 10.6V9.3 M7 13.4V14.2</StreamGeometry>  
         <StreamGeometry x:Key="ArrowLeftIcon">M19 12H5 M12 19L5 12L12 5</StreamGeometry>
         <StreamGeometry x:Key="ArrowRightIcon">M5 12H19 M12 5L19 12L12 19</StreamGeometry>
         <StreamGeometry x:Key="AnchorIcon">M12 21V8 M12 2A3 3 0 1 0 12 8A3 3 0 1 0 12 2 M5 12H2A10 10 0 0 0 22 12H19</StreamGeometry>

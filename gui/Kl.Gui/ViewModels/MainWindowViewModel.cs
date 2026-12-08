@@ -122,7 +122,6 @@ public sealed partial class MainWindowViewModel : ObservableObject
         _activeWorkspace = Workspaces.First(workspace => workspace.Id == _state.ActiveWorkspaceId);
         _activeWorkspace.IsSelected = true;
         StartDraftSession();
-        SeedStartupSessionTabs();
 
         RightPanelTabs.CollectionChanged += (_, _) =>
         {
@@ -146,6 +145,8 @@ public sealed partial class MainWindowViewModel : ObservableObject
         Messages.CollectionChanged += (_, _) =>
         {
             OnPropertyChanged(nameof(IsEmpty));
+            OnPropertyChanged(nameof(ShowHistorySkeleton));
+            OnPropertyChanged(nameof(ShowHomePanel));
             OnPropertyChanged(nameof(HasConversation));
             OnPropertyChanged(nameof(ShowConversationHeader));
             OnPropertyChanged(nameof(ShowWorkspaceStrip));
@@ -153,9 +154,19 @@ public sealed partial class MainWindowViewModel : ObservableObject
             OnPropertyChanged(nameof(ComposerMargin));
             OnPropertyChanged(nameof(ComposerMaxWidth));
             OnPropertyChanged(nameof(ComposerPlaceholder));
+            RefreshLatestAssistant();
         };
 
         _ = InitializeCoreAsync();
+    }
+
+    private void RefreshLatestAssistant()
+    {
+        var latest = Messages.LastOrDefault(item => item.IsAssistant);
+        foreach (var item in Messages)
+        {
+            item.SetLatestAssistant(ReferenceEquals(item, latest));
+        }
     }
 
     public ObservableCollection<WorkspaceItemViewModel> Workspaces { get; } = [];
@@ -1214,7 +1225,8 @@ public sealed partial class MainWindowViewModel : ObservableObject
         SyncList(RecentSessions, items);
         SyncList(ArchivedSessions, archived);
 
-        OnPropertyChanged(nameof(HasPinnedSessions));
+      OnPropertyChanged(nameof(HasPinnedSessions));  
+      OnPropertyChanged(nameof(IsPinnedExpanded));  
         OnPropertyChanged(nameof(HasRecentSessions));
         OnPropertyChanged(nameof(ShowNoRecentSessions));
         OnPropertyChanged(nameof(ShowArchivedSessions));

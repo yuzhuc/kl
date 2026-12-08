@@ -31,6 +31,7 @@ public sealed class MarkdownTextBlock : UserControl
     private static IBrush PrimaryBrush => ThemeBrushes.Get("TextPrimary", "#E3E4E6");
     private readonly StackPanel _root;
     private readonly DispatcherTimer _rebuildTimer = new() { Interval = TimeSpan.FromMilliseconds(40) };
+    internal static bool HistoryApplyActive;
 
     static MarkdownTextBlock()
     {
@@ -128,6 +129,11 @@ public sealed class MarkdownTextBlock : UserControl
 
     private void ScheduleRebuild()
     {
+        if (HistoryApplyActive)
+        {
+            Rebuild();
+            return;
+        }
         _rebuildTimer.Stop();
         _rebuildTimer.Start();
     }
@@ -301,7 +307,7 @@ public sealed class MarkdownTextBlock : UserControl
         var headerIcon = new Avalonia.Controls.Shapes.Path
         {
             Data = Geometry.Parse("M10 4V20 M4 12H20 M16 8L20 12L16 16"),
-            Stroke = ThemeBrushes.Get("CodeIconBrush", "#7E7F82"),
+            Stroke = ThemeBrushes.Get("CodeHeaderIconBrush", "#B6B6B9"),
             StrokeThickness = 1.3,
             StrokeLineCap = PenLineCap.Round,
             StrokeJoin = PenLineJoin.Round,
@@ -315,7 +321,7 @@ public sealed class MarkdownTextBlock : UserControl
         {
             Text = string.IsNullOrWhiteSpace(language) ? Loc.T("纯文本") : language,
             FontSize = 12,
-            Foreground = ThemeBrushes.Get("CodeText", "#D0D1D3"),
+            Foreground = ThemeBrushes.Get("CodeText", "#A6A6A9"),
             VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center
         };
         var headerStack = new StackPanel
@@ -399,7 +405,7 @@ public sealed class MarkdownTextBlock : UserControl
         var header = new Grid
         {
             ColumnDefinitions = new ColumnDefinitions("*,Auto"),
-            Height = 36,
+            Height = 30,
             Margin = new Thickness(22, 0, 10, 0)
         };
         header.Children.Add(headerStack);
@@ -452,7 +458,7 @@ public sealed class MarkdownTextBlock : UserControl
             Background = ThemeBrushes.Get("CodeBlockFill", "#1E1E20"),
             BorderBrush = ThemeBrushes.Get("CodeActionBorder", "#262628"),
             BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(10),
+            CornerRadius = new CornerRadius(16),
             ClipToBounds = true
         });
     }

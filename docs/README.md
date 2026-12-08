@@ -3,6 +3,13 @@
 Reference documentation and product plans for the repository. The project
 entry point is [`../README.md`](../README.md).
 
+## Start here
+
+| Document | Purpose |
+|---|---|
+| [`getting-started.md`](getting-started.md) | Prerequisites, source build, TUI/GUI launch and component checks |
+| [`deployment.md`](deployment.md) | Release bundles, remote Core, TLS, upgrade and rollback |
+
 ## Reference
 
 | Document | Purpose |

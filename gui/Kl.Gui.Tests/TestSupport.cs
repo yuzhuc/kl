@@ -161,6 +161,7 @@ internal sealed class FakeCoreSessionService : ICoreSessionService
     public Func<string, object?, JsonElement>? RequestHandler { get; set; }
     public Func<JsonElement, Exception>? AgentConfigFailure { get; set; }
     public TaskCompletionSource<bool>? SnapshotGate { get; set; }
+    public TaskCompletionSource<bool>? OpenGate { get; set; }
     public TaskCompletionSource? ReasoningGate { get; set; }
     public TaskCompletionSource? AgentConfigRelease { get; set; }
     public List<(string ApprovalId, string Decision)> ApprovalDecisions { get; } = [];
@@ -172,11 +173,16 @@ internal sealed class FakeCoreSessionService : ICoreSessionService
 
     public void Raise(SessionEvent sessionEvent) => EventReceived?.Invoke(sessionEvent);
 
-    public Task<CoreConnectResult> OpenSessionAsync(
+    public async Task<CoreConnectResult> OpenSessionAsync(
         CoreSessionRequest request,
         Action<string>? progress,
         CancellationToken cancellationToken)
     {
+        if (OpenGate is not null)
+        {
+            await OpenGate.Task.ConfigureAwait(false);
+        }
+
         OpenRequests.Add(request);
         progress?.Invoke("session-ready");
         var result = OpenResult ?? new CoreConnectResult(
@@ -197,7 +203,7 @@ internal sealed class FakeCoreSessionService : ICoreSessionService
             Model = result.Model;
         }
 
-        return Task.FromResult(result);
+        return result;
     }
 
     public Task CloseSessionAsync()

@@ -116,6 +116,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
         var userItem = ChatItemViewModel.User(displayPrompt, modelPrompt, DateTimeOffset.Now);
         _pendingUserItem = rewindSeq is not null ? null : userItem;
+        ApplyTurnLabelRule(userItem);
         Messages.Add(userItem);
         SyncSessionMessages();
         UpdateSessionOrder();

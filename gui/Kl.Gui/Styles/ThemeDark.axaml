@@ -1,11 +1,11 @@
 <ResourceDictionary xmlns="https://github.com/avaloniaui"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
                     <SolidColorBrush x:Key="BgBase" Color="#0F0F11" />
-                    <SolidColorBrush x:Key="SidebarRailFill" Color="#0D0D0F" />
-                    <SolidColorBrush x:Key="SidebarFill" Color="#0F0F10" />
+                    <SolidColorBrush x:Key="SidebarRailFill" Color="#0E0E10" />
+                    <SolidColorBrush x:Key="SidebarFill" Color="#0E0E10" />
                     <SolidColorBrush x:Key="SidebarHoverFill" Color="#1D1D1F" />
                     <SolidColorBrush x:Key="SidebarActiveFill" Color="#1D1D1F" />
-                    <SolidColorBrush x:Key="SidebarText" Color="#C3C4C6" />
+                    <SolidColorBrush x:Key="SidebarText" Color="#A3A3A5" />
                     <SolidColorBrush x:Key="SidebarTextHover" Color="#E3E4E6" />
                     <SolidColorBrush x:Key="SidebarLabel" Color="#727275" />
                     <SolidColorBrush x:Key="SidebarIconButtonHover" Color="#1E1E1F" />
@@ -17,6 +17,9 @@
                     <SolidColorBrush x:Key="SettingsCardBorder" Color="#2D2D2F" />
                     <SolidColorBrush x:Key="ElevatedFill" Color="#141416" />
                     <SolidColorBrush x:Key="ElevatedHover" Color="#1A1A1D" />
+                    <SolidColorBrush x:Key="HeaderActionHoverFill" Color="#1E1E20" />
+                    <SolidColorBrush x:Key="MessageActionHoverFill" Color="#1E1E20" />
+                    <SolidColorBrush x:Key="MessageActionIconFill" Color="#737375" />
                     <SolidColorBrush x:Key="ComposerFill" Color="#262729" />
                     <SolidColorBrush x:Key="Line" Color="#131315" />
                     <SolidColorBrush x:Key="SidebarDivider" Color="#1D1D1F" />
@@ -25,20 +28,24 @@
                     <SolidColorBrush x:Key="TextSecondary" Color="#A2A3A6" />
                     <SolidColorBrush x:Key="TextTertiary" Color="#7C7D81" />
                     <SolidColorBrush x:Key="TextCaption" Color="#797A7E" />
+                    <SolidColorBrush x:Key="TimestampFill" Color="#717375" />
+                    <SolidColorBrush x:Key="SkeletonFill" Color="#19191B" />
+                    <SolidColorBrush x:Key="SkeletonShimmerFill" Color="#28282A" />
+                    <SolidColorBrush x:Key="ComposerPlaceholderFill" Color="#515154" />
                     <SolidColorBrush x:Key="UserBubbleFill" Color="#19191C" />
                     <SolidColorBrush x:Key="HoverFill" Color="#17171A" />
                     <SolidColorBrush x:Key="ActiveFill" Color="#232326" />
                     <SolidColorBrush x:Key="RailIcon" Color="#727274" />
-                    <SolidColorBrush x:Key="ProductMenuFill" Color="#17171A" />
+                    <SolidColorBrush x:Key="ProductMenuFill" Color="#1E1E21" />
                     <SolidColorBrush x:Key="ProductMenuLine" Color="#2B2B2E" />
                     <SolidColorBrush x:Key="ProductMenuHoverFill" Color="#232326" />
                     <SolidColorBrush x:Key="PressedFill" Color="#2B2B2F" />
                     <SolidColorBrush x:Key="PressedFillStrong" Color="#343438" />
                     <SolidColorBrush x:Key="RailIconHover" Color="#E3E4E6" />
                     <SolidColorBrush x:Key="RailIconActive" Color="#E3E4E6" />
-                    <SolidColorBrush x:Key="RailActiveFill" Color="#1C1C1E" />
+                    <SolidColorBrush x:Key="RailActiveFill" Color="#1D1D1F" />
                     <SolidColorBrush x:Key="TooltipFill" Color="#202022" />
-                    <SolidColorBrush x:Key="TooltipText" Color="#E3E4E6" />
+                  <SolidColorBrush x:Key="TooltipText" Color="#B5B5B8" />  
                     <SolidColorBrush x:Key="MoreMenuFill" Color="#1C1C1E" />
                     <SolidColorBrush x:Key="MoreMenuHoverFill" Color="#2C2C2F" />
                     <SolidColorBrush x:Key="RailHoverFillZero" Color="#001C1C1E" />
@@ -64,7 +71,7 @@
                     <SolidColorBrush x:Key="SliderThumbBackgroundPointerOver" Color="#FFFFFF" />
                     <SolidColorBrush x:Key="SliderThumbBackgroundPressed" Color="#FFFFFF" />
                     <SolidColorBrush x:Key="SliderTickFill" Color="#66FFFFFF" />
-                    <SolidColorBrush x:Key="ChipGhostFill" Color="#1FFFFFFF" />
+                    <SolidColorBrush x:Key="ChipGhostFill" Color="#10FFFFFF" />
                     <SolidColorBrush x:Key="MenuRing" Color="#1FFFFFFF" />
                     <SolidColorBrush x:Key="EffortAccent" Color="#A78BFA" />
                     <SolidColorBrush x:Key="CardFill" Color="#141416" />
@@ -82,6 +89,9 @@
                     <SolidColorBrush x:Key="ControlBorderStrong" Color="#34343A" />
                     <SolidColorBrush x:Key="SurfaceMenu" Color="#202022" />
                     <SolidColorBrush x:Key="SurfaceMenuBorder" Color="#2E2E31" />
+                    <SolidColorBrush x:Key="JumpRing" Color="#1B1B1E" />
+                    <SolidColorBrush x:Key="JumpArrow" Color="#9E9FA1" />
+                    <SolidColorBrush x:Key="AttachHoverFill" Color="#323436" />
                     <SolidColorBrush x:Key="SurfaceHover" Color="#2C2C2F" />
                     <SolidColorBrush x:Key="SurfaceChip" Color="#2A2A2D" />
                     <SolidColorBrush x:Key="SurfaceRaised" Color="#1E1E22" />
@@ -96,12 +106,15 @@
                     <SolidColorBrush x:Key="WarningText" Color="#E6D2B4" />
                     <SolidColorBrush x:Key="WarningTextSoft" Color="#E6C79A" />
                     <SolidColorBrush x:Key="WarningAccent" Color="#E25507" />
+                    <SolidColorBrush x:Key="PermissionCalmText" Color="#737375" />
                     <SolidColorBrush x:Key="LinkText" Color="#7EA7E8" />
                     <SolidColorBrush x:Key="AccentGlow" Color="#667EA6F2" />
                     <SolidColorBrush x:Key="PrimaryButtonFill" Color="#E9EAEC" />
                     <SolidColorBrush x:Key="PrimaryButtonHoverFill" Color="#FFFFFF" />
                     <SolidColorBrush x:Key="PrimaryButtonPressedFill" Color="#D6D7DA" />
                     <SolidColorBrush x:Key="PrimaryButtonText" Color="#111113" />
+                    <SolidColorBrush x:Key="SendIdleFill" Color="#858587" />
+                    <SolidColorBrush x:Key="SendIdleArrowFill" Color="#4B4C4E" />
                     <SolidColorBrush x:Key="ActiveTintFill" Color="#0C2C4C" />
                     <SolidColorBrush x:Key="ActiveTintHoverFill" Color="#123A5C" />
                     <SolidColorBrush x:Key="ActiveTintIcon" Color="#6E6EE0" />
@@ -114,7 +127,11 @@
                     <SolidColorBrush x:Key="CodeActionFill" Color="#1E1E20" />
                     <SolidColorBrush x:Key="CodeActionBorder" Color="#262628" />
                     <SolidColorBrush x:Key="CodeIconBrush" Color="#7E7F82" />
-                    <SolidColorBrush x:Key="CodeText" Color="#D0D1D3" />
+                    <SolidColorBrush x:Key="CodeHeaderIconBrush" Color="#B6B6B9" />
+                    <SolidColorBrush x:Key="FocusRingBrush" Color="#606ACC" />
+                    <SolidColorBrush x:Key="ScrollbarThumbBrush" Color="#1F1F21" />
+                    <SolidColorBrush x:Key="ScrollbarThumbHoverBrush" Color="#2D2D2F" />
+                    <SolidColorBrush x:Key="CodeText" Color="#A6A6A9" />
                     <SolidColorBrush x:Key="HighlightFill" Color="#453719" />
                     <SolidColorBrush x:Key="HighlightText" Color="#F0D9A8" />
                     <SolidColorBrush x:Key="ChartYellow" Color="#E3C63B" />

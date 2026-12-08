@@ -66,6 +66,7 @@ never execute tools or call providers directly. See
 | `plugins/` | plugin examples and host fixtures |
 | [`scripts/`](scripts/README.md) | Python build, package, validation, benchmark and demo scripts |
 | `docs/` | architecture, security, ADR and API docs |
+| [docs-site/](docs-site/README.md) | Bun/Astro documentation website |
 | `plan/` | product, UI, hot-update plans and the project handoff note |
 
 Cargo and .NET intermediates remain in repository cache directories. Final local builds are staged to `D:\kl\bin`.
@@ -266,6 +267,10 @@ and the release matrix in
 [`docs/README.md`](docs/README.md) is the documentation index. Main entry
 points:
 
+- [`docs/getting-started.md`](docs/getting-started.md) — prerequisites,
+  source build, run commands and component checks
+- [`docs/deployment.md`](docs/deployment.md) — release bundles, remote Core,
+  TLS, upgrade and rollback
 - [`docs/architecture/overview.md`](docs/architecture/overview.md) — process
   model, transports, protocol, sessions and boundaries
 - [`docs/project-structure.md`](docs/project-structure.md) — repository layout

@@ -41,6 +41,9 @@ public partial class MainWindow : Window
     private readonly DispatcherTimer _previewCloseTimer = new() { Interval = TimeSpan.FromMilliseconds(140) };
     private readonly DispatcherTimer _previewShowTimer = new() { Interval = TimeSpan.FromMilliseconds(200) };
     private readonly DispatcherTimer _sectionSubmenuCloseTimer = new() { Interval = TimeSpan.FromMilliseconds(180) };
+    // Normal priority ticks through history-apply layout; Input starves and freezes the sweep.
+    private readonly DispatcherTimer _historyShimmerTimer = new() { Interval = TimeSpan.FromMilliseconds(32) };
+    private long _shimmerStartTick = Environment.TickCount64;
     private static readonly string[] UiFonts =
     [
         "Inter, Segoe UI Variable Text, Segoe UI, Microsoft YaHei UI",
@@ -126,6 +129,7 @@ public partial class MainWindow : Window
         Services.Localization.Apply(viewModel.LanguageSetting);
         ApplyThemeVariant();
         InitializeComponent();
+        PermissionChipButton.AddHandler(PointerPressedEvent, OnPermissionChipPressed, handledEventsToo: true);
         AppLog.Write(KlDataPaths.Default.HomeDirectory, "startup: xaml parsed in " + (Environment.TickCount64 - Program.StartTick) + "ms");
         ApplyStartupWindowSize();
         if (IsSmoke || IsCapture)
@@ -233,6 +237,14 @@ public partial class MainWindow : Window
             _jumpHighlightedItem = null;
         };
         TranscriptScroller.ScrollChanged += OnTranscriptScrollChanged;
+        _historyShimmerTimer.Tick += (_, _) => SweepHistoryShimmer();
+        SweepHistoryShimmer();
+        _historyShimmerTimer.Start();
+
+        TranscriptScroller.GotFocus += (_, _) => { UpdateFocusRing(); UpdateScrollbarVisibility(); };
+        TranscriptScroller.LostFocus += (_, _) => { UpdateFocusRing(); UpdateScrollbarVisibility(); };
+        TranscriptScroller.PointerEntered += (_, _) => UpdateScrollbarVisibility();
+        TranscriptScroller.PointerExited += (_, _) => UpdateScrollbarVisibility();
         foreach (var item in _viewModel.Messages)
         {
             item.PropertyChanged += OnMessagePropertyChanged;
@@ -508,6 +520,20 @@ public partial class MainWindow : Window
     {
         _automationTimer.Stop();
         _providerRefreshTimer.Stop();
+    }
+
+    // shortcut: shimmer gradient core is hardcoded dark (#28282A); add theme Color resources when light theme is sampled.
+    private void SweepHistoryShimmer()
+    {
+        SweepShimmer(HistoryShimmerBar1);
+        SweepShimmer(HistoryShimmerBar2);
+    }
+
+    // Canvas.Left alone drives arrange; the compositor repaints arranged visuals every frame.
+    private void SweepShimmer(Border shimmer)
+    {
+        var elapsed = (Environment.TickCount64 - _shimmerStartTick) % 1600;
+        Canvas.SetLeft(shimmer, -170 + elapsed / 1600.0 * 500);
     }
 
     internal void OnCancelCloseClicked(object? sender, RoutedEventArgs eventArgs) =>
