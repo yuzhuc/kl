@@ -1,0 +1,64 @@
+---
+title: 架构
+description: KL 如何隔离 Rust Core、C# 客户端和模型提供商。
+sidebar:
+  order: 1
+---
+
+## 进程模型
+
+```text
+TUI（C#）       GUI（C#）       无界面 / CI
+    \              |              /
+     +--------- Kl.Client -------+
+                    |
+        JSON-RPC 2.0 / stdio 或本地套接字
+                    |
+              Rust Core（kl-core）
+   会话 / 代理 / 工具 / 策略 / 沙箱 / 审计
+                    |
+        模型 API、MCP 服务器和插件
+```
+
+Rust Core 是可信执行边界。对于协议客户端，只有 Core 会执行工具、调用模型、写入
+会话或评估策略。C# TUI、GUI 和无界面客户端通过 `Kl.Client` 发起请求并渲染事件。
+
+GUI 的内置终端是例外：它是客户端直接启动的用户交互式 Shell，不受 KL 沙箱、
+审批或审计保护。
+
+## Rust 分层
+
+| 层 | 职责 |
+|---|---|
+| `kl-protocol` | JSON-RPC 消息、事件、错误和 DTO |
+| `kl-core` | 服务端、会话、编排和扩展装配 |
+| `kl-agent` | 与模型无关的回合循环、工具调度和上下文压缩 |
+| `kl-provider` | OpenAI 兼容、Anthropic 和 Responses 适配器 |
+| `kl-tools` | 内置工具和统一执行管线 |
+| `kl-policy` | 路径、命令、插件和审批决策 |
+| `kl-sandbox` | Windows AppContainer、Linux bubblewrap 和 macOS Seatbelt |
+| `kl-store` | 会话元数据、事件日志和投影 |
+| `kl-audit` | 追加式 JSONL 审计和 SQLite 查询索引 |
+| `kl-plugin-host` | Sidecar/WASM 监督和完整性校验 |
+
+## C# 客户端
+
+- `Kl.Client` 提供传输、请求/响应、会话状态和事件流。
+- `Kl.Tui` 提供 Terminal.Gui v2 聊天界面、审批和斜杠命令。
+- `Kl.Gui` 是 Avalonia 桌面客户端，提供会话、工具活动、模型控制、设置、
+  浏览器面板和本地终端标签页。
+
+## 协议与会话
+
+- 每行一条 JSON-RPC 2.0 消息，通过 stdio 或本地命名管道/UDS 传输。
+- `kl.handshake` 在会话方法前协商协议版本。
+- Core 按会话发送带递增 `seq` 的事件；客户端用 `session_id + seq` 去重。
+- `session.attach` 重放已存储事件并订阅实时事件。
+- 会话租约允许一个写入者，其他客户端以只读观察者身份连接。
+- 可选的 TCP/TLS 远程 Core 使用端点、令牌和证书指纹配置。
+
+## 延伸阅读
+
+- [安全模型](/zh/reference/security/)
+- 仓库文档 `docs/architecture/overview.md`
+- `crates/README.md` 中的各 crate 职责

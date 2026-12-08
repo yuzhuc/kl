@@ -33,3 +33,11 @@ __pycache__/
 /.codex/
 /tools/
 /demo/
+# Astro docs site
+dist/
+.astro/
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
