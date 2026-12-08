@@ -1,0 +1,31 @@
+---
+// Static hosting can't read Accept-Language, so redirect on the client.
+// Order: language picked in the switcher (localStorage) > browser language > en.
+---
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<title>KL Docs</title>
+		<meta name="robots" content="noindex" />
+		<link rel="icon" href="/favicon.svg" />
+		<script is:inline>
+			const locales = ['en', 'zh', 'zh-tw'];
+			let saved = null;
+			try {
+				saved = localStorage.getItem('kl-locale');
+			} catch {}
+
+			const langs = navigator.languages?.length ? navigator.languages : [navigator.language];
+			const zh = langs.find((l) => l.toLowerCase().startsWith('zh'))?.toLowerCase();
+			const detected = !zh ? 'en' : /^zh-(tw|hk|mo|hant)/.test(zh) ? 'zh-tw' : 'zh';
+
+			location.replace('/' + (locales.includes(saved) ? saved : detected) + '/' + location.search + location.hash);
+		</script>
+		<noscript><meta http-equiv="refresh" content="0; url=/en/" /></noscript>
+	</head>
+	<body data-pagefind-ignore>
+		<a href="/en/">English</a> · <a href="/zh/">中文</a> · <a href="/zh-tw/">繁體中文</a>
+	</body>
+</html>

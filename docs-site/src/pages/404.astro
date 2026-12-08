@@ -1,0 +1,28 @@
+---
+import StarlightPage from '@astrojs/starlight/components/StarlightPage.astro';
+---
+
+<StarlightPage
+	frontmatter={{
+		title: '404',
+		template: 'splash',
+		pagefind: false,
+		hero: {
+			tagline: 'The page you are looking for does not exist.',
+			actions: [
+				{ text: 'English home', link: '/en/' },
+				{ text: '中文首页', link: '/zh/' },
+				{ text: '繁體中文首頁', link: '/zh-tw/' },
+			],
+		},
+	}}
+>
+	<style is:global>
+		starlight-lang-select {
+			display: none;
+		}
+	</style>
+
+	<p>找不到你要的页面。</p>
+	<p>找不到您要的頁面。</p>
+</StarlightPage>
