@@ -1257,6 +1257,102 @@ public partial class MainWindow : Window
         }
     }
 
+    private void OnLikeMessageClicked(object? sender, RoutedEventArgs eventArgs)
+    {
+        if (sender is Control { DataContext: ChatItemViewModel item })
+        {
+            item.SetLiked(!item.IsLiked);
+        }
+    }
+
+    private void OnToggleDurationClicked(object? sender, RoutedEventArgs eventArgs)
+    {
+        if (sender is Control { DataContext: ChatItemViewModel item })
+        {
+            item.ToggleDuration();
+        }
+    }
+
+    private Process? _ttsProcess;
+    private ChatItemViewModel? _ttsItem;
+
+    private void OnReadAloudClicked(object? sender, RoutedEventArgs eventArgs)
+    {
+        if (sender is not Control { DataContext: ChatItemViewModel item })
+        {
+            return;
+        }
+        if (ReferenceEquals(_ttsItem, item) && _ttsProcess is { HasExited: false })
+        {
+            StopReadAloud();
+            return;
+        }
+        StopReadAloud();
+        if (!OperatingSystem.IsWindows() || string.IsNullOrWhiteSpace(item.Text))
+        {
+            return;
+        }
+        try
+        {
+            // shortcut: raw markdown is read aloud; strip markup if TTS quality matters.
+            var file = Path.Combine(Path.GetTempPath(), "kl-readaloud.txt");
+            File.WriteAllText(file, item.Text);
+            var script = "Add-Type -AssemblyName System.Speech; "
+                + "(New-Object System.Speech.Synthesis.SpeechSynthesizer).Speak("
+                + "[IO.File]::ReadAllText('" + file.Replace("'", "''") + "'))";
+            var process = new Process
+            {
+                StartInfo = new ProcessStartInfo
+                {
+                    FileName = "powershell",
+                    Arguments = "-NoProfile -Command \"" + script + "\"",
+                    CreateNoWindow = true,
+                    UseShellExecute = false
+                },
+                EnableRaisingEvents = true
+            };
+            process.Exited += (_, _) =>
+            {
+                Dispatcher.UIThread.Post(() =>
+                {
+                    if (ReferenceEquals(_ttsItem, item))
+                    {
+                        StopReadAloud();
+                    }
+                });
+            };
+            if (!process.Start())
+            {
+                return;
+            }
+            _ttsProcess = process;
+            _ttsItem = item;
+            item.SetSpeaking(true);
+        }
+        catch (Exception)
+        {
+            StopReadAloud();
+        }
+    }
+
+    private void StopReadAloud()
+    {
+        try
+        {
+            if (_ttsProcess is { HasExited: false } running)
+            {
+                running.Kill();
+            }
+        }
+        catch (Exception)
+        {
+        }
+        _ttsProcess?.Dispose();
+        _ttsProcess = null;
+        _ttsItem?.SetSpeaking(false);
+        _ttsItem = null;
+    }
+
     private void OnDismissErrorClicked(object? sender, RoutedEventArgs eventArgs) =>
         _viewModel.DismissError();
 

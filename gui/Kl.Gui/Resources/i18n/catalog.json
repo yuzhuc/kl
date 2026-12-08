@@ -4206,5 +4206,37 @@
   "S.ffa0a402": {
     "zh": "启用 KL 记忆功能",
     "en": "Enable KL memory"
+  },
+  "S.a1c30101": {
+    "zh": "点赞",
+    "en": "Like"
+  },
+  "S.a1c30102": {
+    "zh": "朗读",
+    "en": "Read aloud"
+  },
+  "S.a1c30103": {
+    "zh": "摘要",
+    "en": "Summary"
+  },
+  "S.a1c30104": {
+    "zh": "会话摘要",
+    "en": "Session summary"
+  },
+  "S.a1c30105": {
+    "zh": "用时 {0}",
+    "en": "Took {0}"
+  },
+  "S.a1c30106": {
+    "zh": "总用时 {0}",
+    "en": "Total {0}"
+  },
+  "S.a1c30107": {
+    "zh": "{0} 轮 · {1} 条消息",
+    "en": "{0} turns · {1} messages"
+  },
+  "S.a1c30108": {
+    "zh": "{0} 个工具调用",
+    "en": "{0} tool calls"
   }
 }

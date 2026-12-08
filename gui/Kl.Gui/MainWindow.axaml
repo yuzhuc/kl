@@ -267,7 +267,6 @@
                                Margin="0,31,0,0" />
                     <StackPanel Classes="chat-user" HorizontalAlignment="Right" Spacing="3">
                         <Border MaxWidth="560" Classes="chat-user-bubble"
-                                Classes.jump-highlight="{Binding IsJumpHighlighted}"
                                 Background="{DynamicResource UserBubbleFill}" CornerRadius="16"
                                 Padding="15,10" HorizontalAlignment="Right">
                             <SelectableTextBlock Text="{Binding Text}"
@@ -318,16 +317,18 @@
                         <Button Classes="message-action" Click="OnCopyMessageClicked" ToolTip.Tip="{DynamicResource S.d784b8b7}">
                             <Path Width="13" Height="13" Data="{StaticResource CopyIcon}" Stretch="Uniform" />
                         </Button>
-                        <Button Classes="message-action" Click="OnRegenerateMessageClicked" ToolTip.Tip="{DynamicResource S.175d3274}">
-                            <Path Width="13" Height="13" Data="{StaticResource RefreshIcon}" Stretch="Uniform"
-                                  Stroke="{DynamicResource TextSecondary}" StrokeThickness="1.4"
-                                  StrokeLineCap="Round" StrokeJoin="Round" />
+                        <Button Classes="message-action" Classes.liked="{Binding IsLiked}" Click="OnLikeMessageClicked" ToolTip.Tip="{DynamicResource S.a1c30101}">
+                            <Path Width="13" Height="13" Data="{StaticResource LikeIcon}" Stretch="Uniform" />
+                        </Button>
+                        <Button Classes="message-action" Classes.speaking="{Binding IsSpeaking}" Click="OnReadAloudClicked" ToolTip.Tip="{DynamicResource S.a1c30102}">
+                            <Path Width="13" Height="13" Data="{StaticResource SpeakerIcon}" Stretch="Uniform" />
                         </Button>
                         <Button Classes="message-action" ToolTip.Tip="{DynamicResource S.38844b13}">
                             <Path Width="13" Height="13" Data="{StaticResource MoreDotsIcon}" Stretch="Uniform" />
                             <Button.Flyout>
                                 <MenuFlyout Placement="BottomEdgeAlignedLeft">
                                     <MenuItem Header="{DynamicResource S.d784b8b7}" Tag="{Binding}" Click="OnCopyMessageClicked" />
+                                    <MenuItem Header="{DynamicResource S.175d3274}" Tag="{Binding}" Click="OnRegenerateMessageClicked" />
                                 </MenuFlyout>
                             </Button.Flyout>
                         </Button>
@@ -335,6 +336,14 @@
                                    FontSize="11" Foreground="{DynamicResource TimestampFill}"
                                    VerticalAlignment="Center" Margin="4,0,0,0" />
                     </StackPanel>
+                    <Button Classes="turn-duration" IsVisible="{Binding HasDuration}"
+                            Click="OnToggleDurationClicked">
+                        <TextBlock Text="{Binding DurationLabel}" FontSize="11"
+                                   Foreground="{DynamicResource TimestampFill}" />
+                    </Button>
+                    <TextBlock Text="{Binding TurnDetailText}" FontSize="11" LineHeight="18"
+                               Foreground="{DynamicResource TextCaption}"
+                               IsVisible="{Binding DurationExpanded}" />
                 </StackPanel>
 
                 <!-- error -->
@@ -1034,6 +1043,32 @@
                                         <Path x:Name="ShareHeaderIcon" Width="14" Height="14"
                                               Data="{StaticResource ShareIcon}" Stretch="Uniform" />
                                     </Button>
+                                    <Button x:Name="SessionSummaryButton" Classes="icon header-action"
+                                            IsVisible="{Binding HasConversation}"
+                                            Click="OnSessionSummaryClicked" ToolTip.Tip="{DynamicResource S.a1c30103}">
+                                        <Path Width="14" Height="14"
+                                              Data="{StaticResource SlidersIcon}" Stretch="Uniform" />
+                                    </Button>
+                                    <Popup x:Name="SessionSummaryPopup" Placement="BottomEdgeAlignedRight"
+                                           VerticalOffset="4" IsLightDismissEnabled="True">
+                                        <Border x:Name="SessionSummaryCard" Width="232" Opacity="0"
+                                                Background="{DynamicResource ProductMenuFill}"
+                                                BorderBrush="{DynamicResource ProductMenuLine}" BorderThickness="1"
+                                                CornerRadius="12" Padding="12,10"
+                                                BoxShadow="0 14 34 0 #99000000">
+                                            <Border.Transitions>
+                                                <Transitions>
+                                                    <DoubleTransition Property="Opacity" Duration="0:0:0.10" />
+                                                </Transitions>
+                                            </Border.Transitions>
+                                            <StackPanel Spacing="4">
+                                                <TextBlock x:Name="SessionSummaryTitle" FontSize="13" FontWeight="SemiBold"
+                                                           Foreground="{DynamicResource TextPrimary}" />
+                                                <TextBlock x:Name="SessionSummaryBody" FontSize="12" LineHeight="20"
+                                                           Foreground="{DynamicResource TextFaint}" TextWrapping="Wrap" />
+                                            </StackPanel>
+                                        </Border>
+                                    </Popup>
                                 </StackPanel>
                             </Grid>
                         </Border>
@@ -1163,61 +1198,6 @@
 
                                 </Path>
                             </Button>
-
-                            <Border x:Name="RulerStrip" IsVisible="{Binding HasConversation}"
-                                   Width="44" HorizontalAlignment="Left" VerticalAlignment="Stretch"
-                                   Margin="6,0,0,0" Background="Transparent"
-                                   Focusable="True"
-                                   AutomationProperties.Name="{DynamicResource S.cfb3350d}"
-                                   KeyDown="OnRulerKeyDown"
-                                   PointerMoved="OnRulerPointerMoved"
-                                   PointerExited="OnRulerPointerExited"
-                                   PointerPressed="OnRulerPointerPressed">
-                                <Canvas x:Name="RulerTicksPanel" Width="6"
-                                        HorizontalAlignment="Left" VerticalAlignment="Stretch"
-                                        Margin="10,0,0,0" IsHitTestVisible="False" />
-                            </Border>
-
-                            <Border x:Name="RulerPreviewCard" Classes="ruler-preview" IsVisible="False" Width="322" MaxHeight="220"
-                                    HorizontalAlignment="Left" VerticalAlignment="Top"
-                                    Margin="45,0,0,0" Background="{DynamicResource SurfaceMenu}" CornerRadius="10"
-                                    Padding="12,10" BoxShadow="0 12 32 0 #66000000"
-                                    BorderBrush="Transparent" BorderThickness="1"
-                                    IsHitTestVisible="True" ZIndex="30" Opacity="0"
-                                    PointerEntered="OnRulerPreviewPointerEntered"
-                                    PointerExited="OnRulerPreviewPointerExited">
-                                <Border.Transitions>
-                                    <Transitions>
-                                        <DoubleTransition Property="Opacity" Duration="0:0:0.12" />
-                                    </Transitions>
-                                </Border.Transitions>
-                                <Grid RowDefinitions="Auto,Auto,Auto" RowSpacing="6">
-                                    <Grid ColumnDefinitions="*,Auto">
-                                        <TextBlock x:Name="RulerPreviewTitle" FontSize="13" FontWeight="SemiBold"
-                                                   Foreground="{DynamicResource TextPrimary}" TextTrimming="CharacterEllipsis"
-                                                   MaxLines="1" />
-                                        <Button x:Name="RulerPreviewIconButton" Grid.Column="1"
-                                                Classes="message-action ruler-preview-icon"
-                                                Width="22" Height="22" Padding="0" Cursor="Hand"
-                                                VerticalAlignment="Center" Margin="8,0,0,0"
-                                                Click="OnRulerPreviewJumpClicked" ToolTip.Tip="{DynamicResource S.bafeb8cd}">
-                                            <Path Width="14" Height="14" Data="{StaticResource ChatIcon}"
-                                                  Stretch="Uniform" Stroke="{DynamicResource TextTertiary}" StrokeThickness="1.3"
-                                                  StrokeLineCap="Round" StrokeJoin="Round" Fill="Transparent" />
-                                        </Button>
-                                    </Grid>
-                                    <TextBlock x:Name="RulerPreviewBody" Grid.Row="1" FontSize="12" LineHeight="21"
-                                               Foreground="{DynamicResource TextFaint}" TextWrapping="Wrap"
-                                               MaxLines="4" TextTrimming="CharacterEllipsis" />
-                                    <StackPanel x:Name="RulerPreviewBulletRow" Grid.Row="2" Orientation="Horizontal"
-                                                Spacing="8" Margin="2,0,0,0">
-                                        <TextBlock Text="•" FontSize="12" Foreground="{DynamicResource TextFaint}"
-                                                   VerticalAlignment="Top" />
-                                        <TextBlock x:Name="RulerPreviewBullet" FontSize="12" LineHeight="21"
-                                                   Foreground="{DynamicResource TextFaint}" TextWrapping="Wrap" />
-                                    </StackPanel>
-                                </Grid>
-                            </Border>
                         </Grid>
 
                         </Grid>

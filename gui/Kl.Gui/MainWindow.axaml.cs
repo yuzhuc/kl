@@ -177,8 +177,6 @@ public partial class MainWindow : Window
             _previewCloseTimer.Stop();
             _previewShowTimer.Stop();
             _sectionSubmenuCloseTimer.Stop();
-            _jumpHighlightTimer.Stop();
-            _rulerPreviewCloseTimer.Stop();
             _composerPanelSwitchTimer?.Stop();
             StopComposerCardHeightAnimation();
             StopReasoningSlide();
@@ -217,24 +215,12 @@ public partial class MainWindow : Window
             ? Math.Clamp(_viewModel.SidebarWidth, SidebarMinWidth, SidebarMaxWidth)
             : 0;
         _viewModel.Messages.CollectionChanged += OnMessagesChanged;
-        RulerStrip.SizeChanged += (_, _) => BuildRulerTicks();
         // The right panel yields to the sidebar: recompute its visible width as the
         // sidebar animates or the window resizes.
         ContentHost.SizeChanged += (_, _) =>
         {
             _paneBaseWidth = ContentHost.Bounds.Width + CurrentSidebarWidth();
             ReapplyPaneWidths();
-        };
-        _rulerPreviewCloseTimer.Tick += (_, _) =>
-        {
-            _rulerPreviewCloseTimer.Stop();
-            HideRulerPreview();
-        };
-        _jumpHighlightTimer.Tick += (_, _) =>
-        {
-            _jumpHighlightTimer.Stop();
-            _jumpHighlightedItem?.SetJumpHighlighted(false);
-            _jumpHighlightedItem = null;
         };
         TranscriptScroller.ScrollChanged += OnTranscriptScrollChanged;
         _historyShimmerTimer.Tick += (_, _) => SweepHistoryShimmer();
