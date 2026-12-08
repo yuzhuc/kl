@@ -639,6 +639,9 @@ public sealed class FabParityHeadlessTests
             var arrow = (Avalonia.Controls.Shapes.Path)fab.Content!;
             Assert.Equal(Avalonia.Media.Color.Parse("#9E9FA1"),
                 ((Avalonia.Media.SolidColorBrush)arrow.Stroke!).Color);
+            var fade = fab.Transitions!.OfType<Avalonia.Animation.DoubleTransition>()
+                .Single(t => t.Property == Visual.OpacityProperty);
+            Assert.Equal(TimeSpan.FromSeconds(0.04), fade.Duration); // Codex 40ms fade
             Assert.True(app.TryFindResource("AttachHoverFill", app.ActualThemeVariant, out var hoverObj));
             var hover = Assert.IsType<Avalonia.Media.SolidColorBrush>(hoverObj);
             Assert.Equal(Avalonia.Media.Color.Parse("#323436"), hover.Color);
