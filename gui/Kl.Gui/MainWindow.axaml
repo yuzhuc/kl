@@ -685,7 +685,7 @@
             <Border x:Name="SidebarPanelBorder" Grid.Column="1" Width="284" ClipToBounds="True"
                     IsEnabled="{Binding !IsSettingsOpen}"
                     Background="{DynamicResource SidebarFill}"
-                    BorderBrush="{DynamicResource SidebarDivider}" BorderThickness="0,0,1,0">
+                    BorderBrush="{DynamicResource SidebarContentDivider}" BorderThickness="0,0,1,0">
                 <Grid>
                     <!-- chat sidebar -->
                     <Grid IsVisible="{Binding IsChatPage}" RowDefinitions="Auto,Auto,Auto,*">
