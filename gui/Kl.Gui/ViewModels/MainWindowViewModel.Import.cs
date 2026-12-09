@@ -1,4 +1,4 @@
-﻿using System.Collections.ObjectModel;
+using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Globalization;
 using System.Text.Json;
@@ -324,4 +324,85 @@ public sealed partial class MainWindowViewModel : ObservableObject
         SaveState();
         NotifyAutomationCollectionChanged();
     }
+
+    public string ImportCodexHome => _importService.CodexHome;
+    public string ImportClaudeHome => _importService.ClaudeHome;
+    public bool IsImportScanning
+    {
+        get => _isImportScanning;
+        private set
+        {
+            if (SetProperty(ref _isImportScanning, value))
+            {
+                OnPropertyChanged(nameof(CanImportSelected));
+            }
+        }
+    }
+
+    public string ImportStatusText
+    {
+        get => _importStatusText;
+        private set => SetProperty(ref _importStatusText, value);
+    }
+
+    public bool HasImportCandidates => ImportCandidates.Count > 0;
+    public bool CanImportSelected => !IsImportScanning && ImportCandidates.Any(item => item.IsSelected);
+
+    private void NotifyImportSelection() => OnPropertyChanged(nameof(CanImportSelected));
+
+    public bool ImportPlugin(string sourceDirectory)
+    {
+        LastImportedPluginPath = null;
+        if (IsRemoteCore)
+        {
+            ErrorMessage = RemoteDisabled(Loc.T("插件导入"));
+            return false;
+        }
+        try
+        {
+            var source = Path.GetFullPath(sourceDirectory)
+                .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            if (!File.Exists(Path.Combine(source, "plugin.json"))
+                && !File.Exists(Path.Combine(source, "manifest.json")))
+            {
+                ErrorMessage = Loc.T("所选目录中没有 plugin.json 或 manifest.json。");
+                return false;
+            }
+
+            Directory.CreateDirectory(PluginDirectoryPath);
+            var managedRoot = Path.GetFullPath(PluginDirectoryPath)
+                .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+                + Path.DirectorySeparatorChar;
+            if (source.StartsWith(managedRoot, StringComparison.OrdinalIgnoreCase))
+            {
+                ErrorMessage = Loc.T("该目录已经位于插件管理目录中。");
+                return false;
+            }
+            var baseName = Path.GetFileName(source);
+            if (string.IsNullOrWhiteSpace(baseName))
+            {
+                baseName = "plugin";
+            }
+            var target = Path.Combine(PluginDirectoryPath, baseName);
+            var suffix = 2;
+            while (Directory.Exists(target))
+            {
+                target = Path.Combine(PluginDirectoryPath, $"{baseName}-{suffix++}");
+            }
+
+            var temporary = target + ".tmp-" + Guid.NewGuid().ToString("N");
+            KlDataPaths.CopyDirectory(source, temporary);
+            Directory.Move(temporary, target);
+            LastImportedPluginPath = target;
+            RefreshPlugins();
+            return true;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            ErrorMessage = Loc.F("导入插件失败：{0}", (error.Message));
+            return false;
+        }
+    }
+
+    public string? LastImportedPluginPath { get; private set; }
 }

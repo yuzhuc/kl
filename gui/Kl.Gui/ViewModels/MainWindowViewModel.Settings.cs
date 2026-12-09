@@ -630,4 +630,421 @@ public sealed partial class MainWindowViewModel : ObservableObject
             _ = RefreshAuditAsync();
         }
     }
+
+
+    public async Task SaveSettingsAsync()
+    {
+        if (!SupportedPermissionModes.Contains(SettingsPermissionMode))
+        {
+            SetSettingsStatus(Loc.T("权限模式无效。"), isError: true);
+            return;
+        }
+
+        _state.PermissionMode = SettingsPermissionMode;
+        if (SettingsPermissionMode == "full" && !_state.FullAccessWarningDismissed)
+        {
+            _showFullAccessWarning = true;
+        }
+        SettingsContentFontSize = Math.Clamp(SettingsContentFontSize, 12, 20);
+        _state.ContentFontSize = SettingsContentFontSize;
+        CodeFontSize = Math.Clamp(CodeFontSize, 9, 20);
+        OnPropertyChanged(nameof(ContentFontSize));
+        OnPropertyChanged(nameof(PermissionModeLabel));
+        OnPropertyChanged(nameof(IsPermissionFull));
+        OnPropertyChanged(nameof(IsPermissionAuto));
+        OnPropertyChanged(nameof(IsPermissionAsk));
+        OnPropertyChanged(nameof(ShowFullAccessWarning));
+        SaveState();
+        var permissionPush = await PushPermissionModeAsync(
+            SettingsPermissionMode,
+            CancellationToken.None).ConfigureAwait(true);
+        if (!permissionPush.Success)
+        {
+            SetSettingsStatus(Loc.F("设置已在本机保存，但审批模式未能同步到 KL Core：{0}", (permissionPush.Error)), isError: true);
+            return;
+        }
+        SetSettingsStatus(Loc.T("设置已保存。审批模式由 KL Core 执行。"), isError: false);
+    }
+
+    public async Task TestConnectionAsync()
+    {
+        if (IsTestingConnection)
+        {
+            return;
+        }
+
+        _isTestingConnection = true;
+        OnPropertyChanged(nameof(IsTestingConnection));
+        OnPropertyChanged(nameof(CanTestConnection));
+        OnPropertyChanged(nameof(TestConnectionButtonText));
+        SetSettingsStatus(Loc.T("正在检查 KL Core…"), isError: false);
+        try
+        {
+            var snapshot = await _core.LoadSnapshotAsync(CancellationToken.None).ConfigureAwait(true);
+            if (!snapshot.Success)
+            {
+                SetSettingsStatus(Loc.F("KL Core 不可用：{0}", (snapshot.Error)), isError: true);
+                return;
+            }
+
+            ApplyCatalogSnapshot(snapshot);
+            SetSettingsStatus(
+                Loc.F("KL Core {0}（protocol {1}）连通正常。", (snapshot.CoreVersion), (snapshot.ProtocolVersion)),
+                isError: false);
+        }
+        finally
+        {
+            _isTestingConnection = false;
+            OnPropertyChanged(nameof(IsTestingConnection));
+            OnPropertyChanged(nameof(CanTestConnection));
+            OnPropertyChanged(nameof(TestConnectionButtonText));
+        }
+    }
+
+    /// <summary>Applies the chosen model through Core; the GUI never calls a provider.</summary>
+    public async Task SaveModelAsync()
+    {
+        if (!EnsureCanWriteCore())
+        {
+            return;
+        }
+        var choice = SettingsSelectedModel;
+        if (string.IsNullOrWhiteSpace(choice))
+        {
+            SetSettingsStatus(Loc.T("请选择要设为默认的模型。"), isError: true);
+            return;
+        }
+
+        var (provider, model) = ParseModelChoice(choice);
+        if (provider.Length == 0)
+        {
+            SetSettingsStatus(Loc.T("该模型没有对应的 Provider，无法切换。"), isError: true);
+            return;
+        }
+
+        try
+        {
+            await _core.RequestAsync(
+                Protocol.ConfigSetDefaultModel,
+                new { provider, model },
+                CancellationToken.None).ConfigureAwait(true);
+            await RefreshCatalogQuietlyAsync().ConfigureAwait(true);
+            SetSettingsStatus(Loc.F("默认模型已切换为 {0} / {1}。", (provider), (model)), isError: false);
+        }
+        catch (Exception error) when (error is JsonRpcException or IOException or InvalidOperationException)
+        {
+            SetSettingsStatus(Loc.F("切换模型失败：{0}", (error.Message)), isError: true);
+        }
+    }
+
+
+    /// <summary>Quick permission switch from the composer chip.</summary>
+    public void SetPermissionMode(string mode)
+    {
+        if (!EnsureCanWriteCore())
+        {
+            return;
+        }
+        if (!SupportedPermissionModes.Contains(mode))
+        {
+            return;
+        }
+
+        if (_state.PermissionMode == mode)
+        {
+            return;
+        }
+
+        _permissionModeVersion++;
+        var previousMode = _state.PermissionMode;
+        var version = _permissionModeVersion;
+        _state.PermissionMode = mode;
+        SettingsPermissionMode = mode;
+        if (mode == "full" && !_state.FullAccessWarningDismissed)
+        {
+            _showFullAccessWarning = true;
+        }
+        SaveState();
+        RaisePermissionModeChanged();
+        _ = RestorePermissionModeAfterFailedPushAsync(previousMode, mode, version);
+    }
+
+    private async Task RestorePermissionModeAfterFailedPushAsync(
+        string previousMode,
+        string mode,
+        int version)
+    {
+        var pushed = await PushPermissionModeAsync(mode, CancellationToken.None).ConfigureAwait(true);
+        if (pushed.Success)
+        {
+            return;
+        }
+
+        var rollbackError = pushed.Error;
+        if (_state.PermissionMode == mode && _permissionModeVersion == version)
+        {
+            var currentCoreMode = await ReadPermissionModeFromCoreAsync().ConfigureAwait(true);
+            if (currentCoreMode is { } coreMode && coreMode != mode)
+            {
+                _state.PermissionMode = coreMode;
+                SettingsPermissionMode = coreMode;
+                SaveState(silent: true);
+                RaisePermissionModeChanged();
+            }
+            else
+            {
+                var restored = await PushPermissionModeAsync(previousMode, CancellationToken.None).ConfigureAwait(true);
+                if (restored.Success)
+                {
+                    _state.PermissionMode = previousMode;
+                    SettingsPermissionMode = previousMode;
+                    SaveState(silent: true);
+                    RaisePermissionModeChanged();
+                }
+                else
+                {
+                    // Core remains authoritative; never show a local rollback Core did not accept.
+                    rollbackError += $"；{restored.Error}";
+                }
+            }
+        }
+
+        SetSettingsStatus(Loc.F("审批模式未能同步到 KL Core：{0}", (rollbackError)), isError: true);
+    }
+
+    /// <summary>Config pane index: 请求批准 / 帮我批准 / 完全访问.</summary>
+    public int ApprovalModeIndex
+    {
+        get => _state.PermissionMode switch
+        {
+            "full" => 2,
+            "auto" => 1,
+            _ => 0
+        };
+        set
+        {
+            var mode = value switch
+            {
+                2 => "full",
+                1 => "auto",
+                _ => "ask"
+            };
+            if (mode == _state.PermissionMode)
+            {
+                return;
+            }
+
+            SetPermissionMode(mode);
+            OnPropertyChanged();
+        }
+    }
+
+    private void RaisePermissionModeChanged()
+    {
+        OnPropertyChanged(nameof(PermissionModeLabel));
+        OnPropertyChanged(nameof(ApprovalModeIndex));
+        OnPropertyChanged(nameof(IsPermissionFull));
+        OnPropertyChanged(nameof(IsPermissionAuto));
+        OnPropertyChanged(nameof(IsPermissionAsk));
+        OnPropertyChanged(nameof(ShowFullAccessWarning));
+    }
+
+    /// <summary>Writes the API key into Core config; the draft is cleared afterwards.</summary>
+    public async Task SaveApiKeyAsync()
+    {
+        if (!EnsureCanWriteCore())
+        {
+            return;
+        }
+        var key = SettingsApiKeyDraft.Trim();
+        if (key.Length == 0)
+        {
+            SetSettingsStatus(Loc.T("请先输入 API Key。"), isError: true);
+            return;
+        }
+
+        var (provider, _) = ParseModelChoice(SettingsSelectedModel);
+        if (provider.Length == 0)
+        {
+            provider = CoreCatalogProvider;
+        }
+
+        if (provider.Length == 0)
+        {
+            SetSettingsStatus(Loc.T("KL Core 尚未报告可用的 Provider。"), isError: true);
+            return;
+        }
+
+        try
+        {
+            await _core.SetProviderApiKeyAsync(provider, key, CancellationToken.None).ConfigureAwait(true);
+            SettingsApiKeyDraft = string.Empty;
+            await RefreshCatalogQuietlyAsync().ConfigureAwait(true);
+            SetSettingsStatus(Loc.F("已把 {0} 的 API Key 写入 KL Core。", (provider)), isError: false);
+        }
+        catch (Exception error) when (error is JsonRpcException or IOException or InvalidOperationException)
+        {
+            SetSettingsStatus(Loc.F("保存 API Key 失败：{0}", (error.Message)), isError: true);
+        }
+    }
+
+    private static (string Provider, string Model) ParseModelChoice(string choice)
+    {
+        var separator = choice.IndexOf(" / ", StringComparison.Ordinal);
+        return separator > 0
+            ? (choice[..separator], choice[(separator + 3)..])
+            : (string.Empty, choice);
+    }
+
+    /// <summary>Runs kl.doctor and lists its checks in the Models settings pane.</summary>
+    public async Task RunDoctorAsync()
+    {
+        if (IsDoctorRunning)
+        {
+            return;
+        }
+
+        IsDoctorRunning = true;
+        DoctorChecks.Clear();
+        DoctorSummary = Loc.T("正在运行诊断…");
+        try
+        {
+            var result = await _core.DoctorAsync(CancellationToken.None).ConfigureAwait(true);
+            var healthy = result.TryGetProperty("ok", out var ok) && ok.ValueKind == JsonValueKind.True;
+            if (result.TryGetProperty("checks", out var checks)
+                && checks.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var check in checks.EnumerateArray())
+                {
+                    var name = check.TryGetProperty("name", out var nameValue)
+                        ? nameValue.GetString() ?? string.Empty
+                        : string.Empty;
+                    var passed = check.TryGetProperty("ok", out var passedValue)
+                        && passedValue.ValueKind == JsonValueKind.True;
+                    var detail = check.TryGetProperty("detail", out var detailValue)
+                        ? detailValue.GetString() ?? string.Empty
+                        : string.Empty;
+                    DoctorChecks.Add($"{(passed ? "✓" : "✕")} {name}"
+                        + (string.IsNullOrWhiteSpace(detail) ? string.Empty : $" — {detail}"));
+                }
+            }
+
+            var version = result.TryGetProperty("core_version", out var versionValue)
+                ? versionValue.GetString() ?? string.Empty
+                : string.Empty;
+            DoctorSummary = healthy ? Loc.T("诊断通过。") : Loc.T("诊断发现问题。");
+            if (!string.IsNullOrWhiteSpace(version))
+            {
+                DoctorSummary += $" Core {version}";
+            }
+            OnPropertyChanged(nameof(HasDoctorSummary));
+            OnPropertyChanged(nameof(HasDoctorChecks));
+        }
+        catch (Exception error) when (error is JsonRpcException
+            or IOException
+            or InvalidOperationException
+            or FileNotFoundException)
+        {
+            DoctorSummary = Loc.F("诊断失败：{0}", (error.Message));
+            OnPropertyChanged(nameof(HasDoctorSummary));
+            OnPropertyChanged(nameof(HasDoctorChecks));
+        }
+        finally
+        {
+            IsDoctorRunning = false;
+        }
+    }
+
+    private async Task RefreshCatalogQuietlyAsync()
+    {
+        try
+        {
+            var snapshot = await _core.LoadSnapshotAsync(CancellationToken.None).ConfigureAwait(false);
+            if (snapshot.Success)
+            {
+                ApplyCatalogSnapshot(snapshot);
+            }
+        }
+        catch (Exception error) when (error is JsonRpcException or IOException or InvalidOperationException)
+        {
+            // The write already succeeded; a stale catalog is only cosmetic.
+        }
+    }
+
+    public void ResetSettingsDefaults()
+    {
+        SetThemeMode("dark");
+        AccentColorIndex = 0;
+        UiFontIndex = 0;
+        ContentFontIndex = 0;
+        CodeFontIndex = 0;
+        UiFontWeightIndex = 0;
+        ContentFontWeightIndex = 0;
+        CodeFontWeightIndex = 0;
+        Contrast = 50;
+        TranslucentSidebar = false;
+        SettingsContentFontSize = 14;
+        CodeFontSize = 12;
+        SetReduceMotionMode("system");
+        SetDiffMarkerMode("color");
+        SaveAppearanceSettings();
+        SetSettingsStatus(Loc.T("已恢复默认外观设置。"), isError: false);
+    }
+
+    public ObservableCollection<UsageSessionRow> UsageRows { get; } = [];
+    public long UsageTotalInputTokens { get; private set; }
+    public long UsageTotalOutputTokens { get; private set; }
+    public double UsageTotalCostUsd { get; private set; }
+    public string UsageTokensText => $"{UsageTotalInputTokens:N0} / {UsageTotalOutputTokens:N0}";
+    public string UsageCostText => UsageTotalCostUsd > 0 ? $"${UsageTotalCostUsd:0.0000}" : "$0";
+    public bool ShowUsageRows => UsageRows.Count > 0;
+
+    /// <summary>Aggregates the per-session usage persisted on completed turns.</summary>
+    public void RefreshUsage()
+    {
+        var metered = _state.Workspaces
+            .SelectMany(workspace => workspace.Sessions)
+            .Where(session => session.InputTokens > 0 || session.OutputTokens > 0 || session.CostUsd > 0)
+            .ToList();
+        UsageTotalInputTokens = metered.Sum(session => session.InputTokens);
+        UsageTotalOutputTokens = metered.Sum(session => session.OutputTokens);
+        UsageTotalCostUsd = metered.Sum(session => session.CostUsd);
+        UsageRows.Clear();
+        foreach (var session in metered
+                     .OrderByDescending(session => session.InputTokens + session.OutputTokens)
+                     .Take(20))
+        {
+            UsageRows.Add(new UsageSessionRow(
+                session.Title,
+                $"{session.InputTokens:N0} / {session.OutputTokens:N0}",
+                session.CostUsd > 0 ? $"${session.CostUsd:0.0000}" : "—"));
+        }
+
+        // The analysis tab charts the 12 most recently touched metered chats.
+        var recent = metered
+            .OrderBy(session => session.UpdatedAt)
+            .TakeLast(12)
+            .ToList();
+        var peak = recent.Count == 0
+            ? 0d
+            : recent.Max(session => (double)(session.InputTokens + session.OutputTokens));
+        UsageBars.Clear();
+        foreach (var session in recent)
+        {
+            var tokens = (double)(session.InputTokens + session.OutputTokens);
+            UsageBars.Add(new UsageBarRow(peak > 0 ? Math.Max(4, Math.Round(110 * tokens / peak)) : 4));
+        }
+
+        OnPropertyChanged(nameof(UsageTotalInputTokens));
+        OnPropertyChanged(nameof(UsageTotalOutputTokens));
+        OnPropertyChanged(nameof(UsageTotalCostUsd));
+        OnPropertyChanged(nameof(UsageTokensText));
+        OnPropertyChanged(nameof(UsageCostText));
+        OnPropertyChanged(nameof(ShowUsageRows));
+        OnPropertyChanged(nameof(HasUsageBars));
+    }
+
+    public ObservableCollection<UsageBarRow> UsageBars { get; } = [];
+
+    public bool HasUsageBars => UsageBars.Count > 0;
 }

@@ -463,4 +463,292 @@ public sealed partial class MainWindowViewModel : ObservableObject
         ErrorMessage = message;
         Messages.Add(ChatItemViewModel.Error(message));
     }
+
+    public void RefreshRecentSessions(HashSet<SessionItemViewModel>? matches = null)
+    {
+        var query = SearchText.Trim();
+        var all = Workspaces
+            .SelectMany(workspace => workspace.Sessions)
+            .Where(item => matches is not null
+                ? matches.Contains(item)
+                : query.Length == 0 || item.Matches(query))
+            .ToList();
+
+        var pinned = all
+            .Where(item => !item.IsArchived && item.IsPinned)
+            .ToList();
+        pinned = IsPinnedSortByRecent
+            ? pinned
+                .OrderByDescending(item => IsSessionSortByCreated ? item.State.CreatedAt : item.State.UpdatedAt)
+                .ToList()
+            : pinned
+                .OrderBy(item => item.State.PinnedOrder == 0 ? int.MaxValue : item.State.PinnedOrder)
+                .ThenByDescending(item => item.State.UpdatedAt)
+                .ToList();
+        pinned = pinned.Take(50).ToList();
+
+        var items = all
+            .Where(item => !item.IsArchived && !item.IsPinned)
+            .OrderByDescending(item => IsSessionSortByCreated ? item.State.CreatedAt : item.State.UpdatedAt)
+            .Take(100)
+            .ToList();
+
+        var archived = all
+            .Where(item => item.IsArchived)
+            .OrderByDescending(item => item.State.UpdatedAt)
+            .Take(100)
+            .ToList();
+
+        // Rebuilding the observable collection on every save makes Avalonia's
+        // item container generator re-render identical rows; only publish a
+        // change when the visible sequence actually differs.
+        SyncList(PinnedSessions, pinned);
+        SyncList(RecentSessions, items);
+        SyncList(ArchivedSessions, archived);
+
+      OnPropertyChanged(nameof(HasPinnedSessions));  
+      OnPropertyChanged(nameof(IsPinnedExpanded));  
+        OnPropertyChanged(nameof(HasRecentSessions));
+        OnPropertyChanged(nameof(ShowNoRecentSessions));
+        OnPropertyChanged(nameof(ShowArchivedSessions));
+    }
+
+    private static void SyncList(ObservableCollection<SessionItemViewModel> target, List<SessionItemViewModel> items)
+    {
+        var unchanged = items.Count == target.Count;
+        if (unchanged)
+        {
+            for (var index = 0; index < items.Count; index++)
+            {
+                if (!ReferenceEquals(items[index], target[index]))
+                {
+                    unchanged = false;
+                    break;
+                }
+            }
+        }
+
+        if (unchanged)
+        {
+            return;
+        }
+
+        target.Clear();
+        foreach (var item in items)
+        {
+            target.Add(item);
+        }
+    }
+
+    public void ToggleSessionPinned(SessionItemViewModel session)
+    {
+        session.IsPinned = !session.IsPinned;
+        if (session.IsPinned)
+        {
+            MovePinnedSession(session, int.MaxValue);
+            return;
+        }
+
+        session.State.PinnedOrder = 0;
+        SaveState();
+    }
+
+    /// <summary>Codex 手动排序: drop a pinned chat at a new position in the 置顶 list.</summary>
+    public void MovePinnedSession(SessionItemViewModel session, int targetIndex)
+    {
+        var ordered = Workspaces
+            .SelectMany(workspace => workspace.Sessions)
+            .Where(item => item.IsPinned && item.State.PinnedOrder > 0)
+            .OrderBy(item => item.State.PinnedOrder)
+            .ToList();
+
+        if (!ordered.Contains(session))
+        {
+            ordered.Add(session);
+        }
+
+        var currentIndex = ordered.FindIndex(item => ReferenceEquals(item, session));
+        if (currentIndex >= 0)
+        {
+            ordered.RemoveAt(currentIndex);
+        }
+
+        var index = Math.Clamp(targetIndex, 0, ordered.Count);
+        ordered.Insert(index, session);
+        for (var i = 0; i < ordered.Count; i++)
+        {
+            ordered[i].State.PinnedOrder = i + 1;
+        }
+
+        RefreshRecentSessions();
+        SaveState();
+    }
+
+    /// <summary>Drag a chat inside its project list (Codex project rows).</summary>
+    public void MoveSessionWithinWorkspace(SessionItemViewModel session, int targetIndex)
+    {
+        var workspace = session.Workspace;
+        var ordered = workspace.Sessions.ToList();
+        var current = ordered.IndexOf(session);
+        if (current < 0)
+        {
+            return;
+        }
+
+        ordered.RemoveAt(current);
+        var index = Math.Clamp(targetIndex, 0, ordered.Count);
+        ordered.Insert(index, session);
+        for (var i = 0; i < ordered.Count; i++)
+        {
+            ordered[i].State.SortOrder = i + 1;
+        }
+
+        for (var i = 0; i < ordered.Count; i++)
+        {
+            var from = workspace.Sessions.IndexOf(ordered[i]);
+            if (from != i)
+            {
+                workspace.Sessions.Move(from, i);
+            }
+        }
+
+        workspace.State.Sessions = ordered.Select(item => item.State).ToList();
+        SaveState();
+    }
+
+    /// <summary>Drag a project folder row to reorder the 项目 section.</summary>
+    public void MoveWorkspace(WorkspaceItemViewModel workspace, int targetIndex)
+    {
+        var ordered = Workspaces.ToList();
+        var current = ordered.IndexOf(workspace);
+        if (current < 0)
+        {
+            return;
+        }
+
+        ordered.RemoveAt(current);
+        var index = Math.Clamp(targetIndex, 0, ordered.Count);
+        ordered.Insert(index, workspace);
+        for (var i = 0; i < ordered.Count; i++)
+        {
+            var from = Workspaces.IndexOf(ordered[i]);
+            if (from != i)
+            {
+                Workspaces.Move(from, i);
+            }
+        }
+
+        _state.Workspaces = ordered.Select(item => item.State).ToList();
+        SaveState();
+    }
+
+    /// <summary>Archives the chat currently on screen (Ctrl+Shift+A).</summary>
+    public void ArchiveActiveSession()
+    {
+        if (_activeSessionItem is { } session)
+        {
+            ArchiveSession(session);
+        }
+    }
+
+    /// <summary>Pins or unpins the chat currently on screen (Ctrl+Alt+P).</summary>
+    public void ToggleActiveSessionPinned()
+    {
+        if (_activeSessionItem is { } session)
+        {
+            ToggleSessionPinned(session);
+        }
+    }
+
+    public void MarkSessionUnread(SessionItemViewModel session)
+    {
+        session.IsUnread = true;
+        SaveState();
+    }
+
+    /// <summary>Marks the chat currently on screen unread (Ctrl+Shift+U).</summary>
+    public void ToggleActiveSessionUnread()
+    {
+        if (_activeSessionItem is { } session)
+        {
+            session.IsUnread = !session.IsUnread;
+            SaveState();
+        }
+    }
+
+    /// <summary>Last fenced code block in the newest assistant reply.</summary>
+    public string? LastAssistantCodeBlock()
+    {
+        for (var index = Messages.Count - 1; index >= 0; index--)
+        {
+            if (Messages[index].IsAssistant
+                && ExtractLastCodeBlock(Messages[index].Text) is { } code)
+            {
+                return code;
+            }
+        }
+
+        return null;
+    }
+
+    public static string? ExtractLastCodeBlock(string markdown)
+    {
+        var blocks = new List<string>();
+        var current = new System.Text.StringBuilder();
+        var inside = false;
+        foreach (var line in markdown.Replace("\r\n", "\n").Split('\n'))
+        {
+            if (line.TrimStart().StartsWith("```", StringComparison.Ordinal))
+            {
+                if (inside)
+                {
+                    blocks.Add(current.ToString().TrimEnd().Replace(Environment.NewLine, "\n"));
+                    current.Clear();
+                }
+
+                inside = !inside;
+                continue;
+            }
+
+            if (inside)
+            {
+                current.AppendLine(line);
+            }
+        }
+
+        return blocks.Count == 0 ? null : blocks[^1];
+    }
+
+    public void ArchiveSession(SessionItemViewModel session)
+    {
+        session.IsArchived = true;
+        SaveState();
+        _ = PushArchivedAsync(session, archived: true);
+    }
+
+    public void UnarchiveSession(SessionItemViewModel session)
+    {
+        session.IsArchived = false;
+        SaveState();
+        _ = PushArchivedAsync(session, archived: false);
+    }
+
+    /// <summary>Mirrors the local archive flag into the session store.</summary>
+    private async Task PushArchivedAsync(SessionItemViewModel session, bool archived)
+    {
+        try
+        {
+            await _core.ArchiveAsync(session.Id, archived, CancellationToken.None)
+                .ConfigureAwait(false);
+        }
+        catch (Exception error) when (error is JsonRpcException or IOException or InvalidOperationException)
+        {
+            _dispatch(() =>
+            {
+                session.IsArchived = !archived;
+                SaveState();
+                SetCoreStatus(Loc.F("{0}失败：{1}", (archived ? Loc.T("归档") : Loc.T("取消归档")), (error.Message)));
+            });
+        }
+    }
 }

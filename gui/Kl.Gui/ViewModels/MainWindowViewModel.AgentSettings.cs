@@ -755,4 +755,167 @@ public sealed partial class MainWindowViewModel : ObservableObject
     }
 
     public void CloseAgentsEditor() => IsAgentsEditorOpen = false;
+
+
+    /// <summary>Reads Core's reasoning effort and reflects it in the chip + picker.</summary>
+    public async Task LoadReasoningEffortAsync()
+    {
+        try
+        {
+            ReasoningEffort = await _core.GetReasoningEffortAsync(CancellationToken.None)
+                .ConfigureAwait(true);
+            RefreshReasoningEffortSelection();
+        }
+        catch (Exception error) when (error is JsonRpcException
+            or IOException
+            or InvalidOperationException
+            or FileNotFoundException)
+        {
+            // Reasoning effort is optional metadata; the chip simply stays at 默认.
+        }
+    }
+
+    /// <summary>Reads Core's global agent settings for the settings panes.</summary>
+    public async Task RefreshAgentSettingsAsync()
+    {
+        await RefreshAgentPresetsAsync().ConfigureAwait(true);
+        try
+        {
+            var result = await _core.GetAgentConfigAsync(CancellationToken.None).ConfigureAwait(true);
+            if (result.ValueKind != JsonValueKind.Object)
+            {
+                return;
+            }
+
+            _loadingAgentSettings = true;
+            try
+            {
+                if (JsonRead.TryGetBool(result, "web_search", out var webSearch))
+                {
+                    WebSearch = webSearch;
+                }
+                if (JsonRead.TryGetBool(result, "network_access", out var networkAccess))
+                {
+                    NetworkAccess = networkAccess;
+                }
+                if (JsonRead.TryGetBool(result, "memory_enabled", out var memoryEnabled))
+                {
+                    MemoryEnabled = memoryEnabled;
+                }
+                if (JsonRead.TryGetBool(result, "plugins_enabled", out var pluginsEnabled))
+                {
+                    PluginsEnabled = pluginsEnabled;
+                }
+                if (result.TryGetProperty("output_verbosity", out var verbosity)
+                    && verbosity.GetString() is { } verbosityValue)
+                {
+                    _outputVerbosity = verbosityValue is "concise" or "detailed"
+                        ? verbosityValue
+                        : "default";
+                }
+                if (result.TryGetProperty("reasoning_summary", out var summary)
+                    && summary.GetString() is { } summaryValue)
+                {
+                    _reasoningSummary = summaryValue is "off" or "detailed"
+                        ? summaryValue
+                        : "auto";
+                }
+                if (result.TryGetProperty("custom_instructions", out var instructions)
+                    && instructions.GetString() is { } instructionsValue)
+                {
+                    CustomInstructionsDraft = instructionsValue;
+                }
+                if (result.TryGetProperty("personal_style", out var style)
+                    && style.GetString() is { } styleValue)
+                {
+                    _personalStyle = styleValue is "friendly" or "professional"
+                        ? styleValue
+                        : "default";
+                }
+                if (result.TryGetProperty("warmth", out var warmth)
+                    && warmth.GetString() is { } warmthValue)
+                {
+                    _warmth = warmthValue is "low" or "high" ? warmthValue : "default";
+                }
+                if (result.TryGetProperty("enthusiasm", out var enthusiasm)
+                    && enthusiasm.GetString() is { } enthusiasmValue)
+                {
+                    _enthusiasm = enthusiasmValue is "low" or "high" ? enthusiasmValue : "default";
+                }
+                if (result.TryGetProperty("emoji_usage", out var emoji)
+                    && emoji.GetString() is { } emojiValue)
+                {
+                    _emojiUsage = emojiValue is "less" or "more" ? emojiValue : "default";
+                }
+                if (result.TryGetProperty("visual_answers", out var visual)
+                    && visual.GetString() is { } visualValue)
+                {
+                    _visualAnswers = visualValue is "off" or "on" ? visualValue : "default";
+                }
+                if (result.TryGetProperty("heading_style", out var heading)
+                    && heading.GetString() is { } headingValue)
+                {
+                    _headingStyle = headingValue is "concise" or "detailed"
+                        ? headingValue
+                        : "default";
+                }
+                if (JsonRead.TryGetBool(result, "quick_answers", out var quickAnswers))
+                {
+                    _quickAnswers = quickAnswers;
+                }
+            }
+            finally
+            {
+                _loadingAgentSettings = false;
+            }
+
+            OnPropertyChanged(nameof(OutputVerbosityIndex));
+            OnPropertyChanged(nameof(ReasoningSummaryIndex));
+            OnPropertyChanged(nameof(PersonalStyleIndex));
+            OnPropertyChanged(nameof(WarmthIndex));
+            OnPropertyChanged(nameof(EnthusiasmIndex));
+            OnPropertyChanged(nameof(EmojiIndex));
+            OnPropertyChanged(nameof(VisualAnswersIndex));
+            OnPropertyChanged(nameof(HeadingStyleIndex));
+            OnPropertyChanged(nameof(QuickAnswers));
+        }
+        catch (Exception error) when (error is JsonRpcException
+            or IOException
+            or InvalidOperationException
+            or FileNotFoundException)
+        {
+            // Settings stay at their last known values when Core is unavailable.
+        }
+    }
+
+    /// <summary>Applies a reasoning effort through Core and updates the picker.</summary>
+    public async Task SetReasoningEffortAsync(string effort)
+    {
+        if (!EnsureCanWriteCore())
+        {
+            return;
+        }
+        try
+        {
+            ReasoningEffort = await _core.SetReasoningEffortAsync(effort, CancellationToken.None)
+                .ConfigureAwait(true);
+            RefreshReasoningEffortSelection();
+        }
+        catch (Exception error) when (error is JsonRpcException
+            or IOException
+            or InvalidOperationException
+            or FileNotFoundException)
+        {
+            ReportError(Loc.F("切换推理强度失败：{0}", (error.Message)));
+        }
+    }
+
+    private void RefreshReasoningEffortSelection()
+    {
+        foreach (var option in ReasoningEffortOptions)
+        {
+            option.IsSelected = string.Equals(option.Id, _reasoningEffort, StringComparison.Ordinal);
+        }
+        OnPropertyChanged(nameof(ReasoningEffortIndex));
+    }
 }

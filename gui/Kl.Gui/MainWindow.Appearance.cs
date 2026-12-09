@@ -241,8 +241,8 @@ public partial class MainWindow : Window
 
     }
 
-    private const double SidebarMinWidth = 238;
-    private const double SidebarMaxWidth = 468;
+    private const double SidebarMinWidth = ThreePaneLayout.SidebarMinWidth;
+    private const double SidebarMaxWidth = ThreePaneLayout.SidebarMaxWidth;
 
     // Width of the left rail; the sidebar's left edge sits right after it.
     private const double RailWidth = 52;
@@ -251,13 +251,13 @@ public partial class MainWindow : Window
     // pulling the collapsed sidebar past the same offset expands it again.
     private const double SidebarCollapseThreshold = SidebarMinWidth * 0.5;
 
-    private bool _sidebarDragging;
     private bool _settingsNavDragging;
     private bool _transcriptPinnedToBottom = true;
     private Transitions? _jumpTransitions;
     private readonly Dictionary<Control, CancellationTokenSource> _sectionAnimations = new();
     private CancellationTokenSource? _sidebarAnimationCts;
     private double _sidebarAnimationTarget;
+    private bool _sidebarDragging;
     private bool _sidebarAnimating;
 
     /// <summary>Codex-style slide: the sidebar column animates instead of jumping.</summary>
@@ -310,34 +310,20 @@ public partial class MainWindow : Window
             SidebarResizeHandle.Classes.Set("suppress-hover", true);
         }
 
-        var stopwatch = Stopwatch.StartNew();
-        const double durationMilliseconds = 200;
         try
         {
-            while (!cts.IsCancellationRequested)
+            await Tween.RunAsync(start, target, 200, width =>
             {
-                var progress = Math.Min(1, stopwatch.Elapsed.TotalMilliseconds / durationMilliseconds);
-                var eased = 1 - Math.Pow(1 - progress, 3);
-                var width = start + ((target - start) * eased);
                 SidebarPanelBorder.Width = width;
                 if (width <= 0.1)
                 {
                     SidebarPanelBorder.BorderThickness = default;
                 }
-                if (progress >= 1)
-                {
-                    break;
-                }
+            }, cts.Token);
 
-                await Task.Delay(10, cts.Token);
-            }
-
-            if (!cts.IsCancellationRequested)
-            {
-                SidebarPanelBorder.Width = target;
-                // A zero-width border still paints; remove it when fully collapsed.
-                SidebarPanelBorder.BorderThickness = new Thickness(0, 0, target > 0.5 ? 1 : 0, 0);
-            }
+            SidebarPanelBorder.Width = target;
+            // A zero-width border still paints; remove it when fully collapsed.
+            SidebarPanelBorder.BorderThickness = new Thickness(0, 0, target > 0.5 ? 1 : 0, 0);
         }
         catch (OperationCanceledException)
         {
@@ -436,7 +422,7 @@ public partial class MainWindow : Window
 
         // While the open animation is still playing, let it finish rather than
         // fighting the pointer; it is cancelled if the pointer crosses back.
-        if (_sidebarAnimating)
+        if (_sidebarAnimationCts is not null)
         {
             eventArgs.Handled = true;
             return;

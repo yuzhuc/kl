@@ -314,11 +314,11 @@ public partial class MainWindow : Window
     private bool _rightPanePriority;
     private double _paneBaseWidth;
     private const double PanelAnimationDurationMilliseconds = 320;
-    private const double TerminalSplitterHitSize = 12;
-    private const double ChatPageEndMargin = 3;
+    private const double TerminalSplitterHitSize = ThreePaneLayout.TerminalSplitterHitSize;
+    private const double ChatPageEndMargin = ThreePaneLayout.ChatPageEndMargin;
     // Codex's right-panel width module keeps max(320, workspace - 352), so the
     // middle column always gets 352 whichever side is being dragged.
-    private const double ChatMinWidth = 352;
+    private const double ChatMinWidth = ThreePaneLayout.ChatMinWidth;
 
     private void SyncPanelVisibility()
     {
@@ -326,9 +326,8 @@ public partial class MainWindow : Window
         // so a closed panel can be pulled back out. The line itself only shows on
         // hover or while open, matching Codex.
         TerminalSplitter.IsVisible = _viewModel.CanUseLocalTerminal;
-        var visible = _viewModel.IsTerminalPanelOpen
-            || _panelAnimationCts is not null
-            || ReadPanelExtent() > 0.5;
+        var visible = ThreePaneLayout.IsPanelVisible(
+            _viewModel.IsTerminalPanelOpen, _panelAnimationCts is not null, ReadPanelExtent());
         TerminalPanelBorder.IsVisible = visible;
         TerminalSplitter.Classes.Set("panel-open", visible);
         // Hide the line itself when closed; transparency can leave a stale 1px
@@ -404,85 +403,54 @@ public partial class MainWindow : Window
     /// </summary>
     private double SqueezeSidebarForPanel(double panelExtent)
     {
-        var baseWidth = PaneBaseWidth();
-        if (baseWidth <= 0)
-        {
-            return panelExtent;
-        }
-
-        var savedLeft = Math.Clamp(_viewModel.SidebarWidth, SidebarMinWidth, SidebarMaxWidth);
-        var left = _viewModel.IsSidebarVisible
-            ? Math.Clamp(
-                Math.Min(savedLeft, baseWidth - panelExtent - ChatPageEndMargin
-                    - TerminalSplitterHitSize - ChatMinWidth),
-                SidebarMinWidth,
-                savedLeft)
-            : 0.0;
-        if (_viewModel.IsSidebarVisible && !_sidebarDragging && !_sidebarAnimating)
+        var (left, panel) = ThreePaneLayout.Squeeze(
+            PaneBaseWidth(), _viewModel.IsSidebarVisible, _viewModel.SidebarWidth,
+            panelOpen: true, panelPriority: true, requestedPanelWidth: panelExtent);
+        if (_viewModel.IsSidebarVisible && !SidebarInteraction)
         {
             SidebarPanelBorder.Width = left;
         }
 
-        return Math.Min(panelExtent, Math.Max(0, baseWidth - left - ChatPageEndMargin
-            - TerminalSplitterHitSize - ChatMinWidth));
+        return panel;
     }
 
     private void ReapplyPaneWidths()
     {
-        if (_terminalSplitterDragging || _panelAnimationCts is not null)
+        if (PanelInteraction)
         {
             return;
         }
 
+        var sidebarInteraction = SidebarInteraction;
         if (!_viewModel.IsTerminalRight)
         {
             // A bottom panel does not compete for width; give the sidebar its saved size.
-            if (_viewModel.IsSidebarVisible && !_sidebarDragging && !_sidebarAnimating)
+            if (_viewModel.IsSidebarVisible && !sidebarInteraction)
             {
-                SidebarPanelBorder.Width = Math.Clamp(
-                    _viewModel.SidebarWidth, SidebarMinWidth, SidebarMaxWidth);
+                SidebarPanelBorder.Width = ThreePaneLayout.ClampedSidebar(_viewModel.SidebarWidth);
             }
 
             return;
         }
 
-        var baseWidth = PaneBaseWidth();
-        if (baseWidth <= 0)
+        if (PaneBaseWidth() <= 0)
         {
             return;
         }
 
-        var savedLeft = Math.Clamp(_viewModel.SidebarWidth, SidebarMinWidth, SidebarMaxWidth);
-        var leftMin = _viewModel.IsSidebarVisible ? SidebarMinWidth : 0.0;
-        var savedRight = _viewModel.TerminalPanelSize;
-        var open = _viewModel.IsTerminalPanelOpen && _viewModel.CanUseLocalTerminal;
-        var gutter = ChatPageEndMargin + TerminalSplitterHitSize + ChatMinWidth;
-
-        if (_rightPanePriority && open)
+        var left = ThreePaneLayout.SidebarExtent(
+            _viewModel.IsSidebarVisible, _viewModel.SidebarWidth, CurrentSidebarWidth(), sidebarInteraction);
+        var (squeezedLeft, panel) = ThreePaneLayout.Squeeze(
+            PaneBaseWidth(), _viewModel.IsSidebarVisible, left,
+            _viewModel.IsTerminalPanelOpen && _viewModel.CanUseLocalTerminal,
+            _rightPanePriority && _viewModel.IsTerminalPanelOpen,
+            _viewModel.TerminalPanelSize);
+        if (_viewModel.IsSidebarVisible && !sidebarInteraction)
         {
-            var left = _viewModel.IsSidebarVisible
-                ? Math.Clamp(
-                    Math.Min(savedLeft, baseWidth - savedRight - gutter), leftMin, savedLeft)
-                : 0.0;
-            if (_viewModel.IsSidebarVisible && !_sidebarDragging && !_sidebarAnimating)
-            {
-                SidebarPanelBorder.Width = left;
-            }
-
-            TerminalPanelBorder.Width = Math.Min(savedRight, Math.Max(0, baseWidth - left - gutter));
-            TerminalPanelBorder.Height = double.NaN;
-            return;
+            SidebarPanelBorder.Width = squeezedLeft;
         }
 
-        var visibleLeft = _viewModel.IsSidebarVisible ? savedLeft : 0.0;
-        if (_viewModel.IsSidebarVisible && !_sidebarDragging && !_sidebarAnimating)
-        {
-            SidebarPanelBorder.Width = visibleLeft;
-        }
-
-        TerminalPanelBorder.Width = open
-            ? Math.Min(savedRight, Math.Max(0, baseWidth - CurrentSidebarWidth() - gutter))
-            : 0;
+        TerminalPanelBorder.Width = panel;
         TerminalPanelBorder.Height = double.NaN;
     }
 
@@ -526,27 +494,11 @@ public partial class MainWindow : Window
         {
             TerminalSplitter.Classes.Set("suppress-hover", true);
         }
-        var stopwatch = Stopwatch.StartNew();
         try
         {
-            while (!cts.IsCancellationRequested)
-            {
-                var progress = Math.Min(
-                    1, stopwatch.Elapsed.TotalMilliseconds / PanelAnimationDurationMilliseconds);
-                var eased = 1 - Math.Pow(1 - progress, 3);
-                SetPanelExtent(from + ((to - from) * eased));
-                if (progress >= 1)
-                {
-                    break;
-                }
-
-                await Task.Delay(10, cts.Token);
-            }
-
-            if (!cts.IsCancellationRequested)
-            {
-                SetPanelExtent(to);
-            }
+            await Tween.RunAsync(
+                from, to, (int)PanelAnimationDurationMilliseconds, SetPanelExtent, cts.Token);
+            SetPanelExtent(to);
         }
         catch (OperationCanceledException)
         {
@@ -577,10 +529,13 @@ public partial class MainWindow : Window
     }
 
     private bool _terminalSplitterDragging;
-    private double _terminalDragStartExtent;
-    private Point _terminalDragStartPoint;
+    private PanelDragSession? _panelDrag;
     private double? _terminalOpenTarget;
-    private double? _terminalDragIntent;
+
+    /// <summary>A gesture or tween holds the sidebar; the model must not write it.</summary>
+    private bool SidebarInteraction => _sidebarDragging || _sidebarAnimationCts is not null;
+    /// <summary>A gesture or tween holds the right panel; the model must not write it.</summary>
+    private bool PanelInteraction => _terminalSplitterDragging || _panelAnimationCts is not null;
 
     private void OnTerminalSplitterPressed(object? sender, PointerPressedEventArgs eventArgs)
     {
@@ -592,7 +547,7 @@ public partial class MainWindow : Window
 
         _rightPanePriority = true;
         CancelPanelAnimation();
-        _terminalDragIntent = _viewModel.TerminalPanelSize;
+        _panelDrag = new PanelDragSession { Intent = _viewModel.TerminalPanelSize };
         var extent = ReadPanelExtent();
         if (!_viewModel.IsTerminalPanelOpen && extent > 0.5)
         {
@@ -604,8 +559,8 @@ public partial class MainWindow : Window
             SetPanelExtent(extent);
         }
 
-        _terminalDragStartExtent = ReadPanelExtent();
-        _terminalDragStartPoint = eventArgs.GetPosition(this);
+        _panelDrag.StartExtent = ReadPanelExtent();
+        _panelDrag.StartPoint = eventArgs.GetPosition(this);
         _terminalSplitterDragging = true;
         eventArgs.Pointer.Capture(TerminalSplitter);
         eventArgs.Handled = true;
@@ -629,9 +584,9 @@ public partial class MainWindow : Window
         // Anchor the drag to its starting extent so grabbing mid-animation cannot jump.
         var point = eventArgs.GetPosition(this);
         var delta = _viewModel.IsTerminalRight
-            ? _terminalDragStartPoint.X - point.X
-            : point.Y - _terminalDragStartPoint.Y;
-        var pointerExtent = _terminalDragStartExtent + delta;
+            ? _panelDrag.StartPoint.X - point.X
+            : point.Y - _panelDrag.StartPoint.Y;
+        var pointerExtent = _panelDrag.StartExtent + delta;
         var threshold = _viewModel.TerminalPanelMinExtent * 0.5;
         if (_viewModel.IsTerminalPanelOpen)
         {
@@ -645,7 +600,7 @@ public partial class MainWindow : Window
                 var intent = Math.Clamp(pointerExtent,
                     _viewModel.TerminalPanelMinExtent,
                     MainWindowViewModel.TerminalPanelMaxSize);
-                _terminalDragIntent = intent;
+                _panelDrag.Intent = intent;
                 if (_viewModel.IsTerminalRight)
                 {
                     TerminalPanelBorder.Width = SqueezeSidebarForPanel(intent);
@@ -663,7 +618,7 @@ public partial class MainWindow : Window
             var intent = Math.Clamp(pointerExtent,
                 _viewModel.TerminalPanelMinExtent,
                 MainWindowViewModel.TerminalPanelMaxSize);
-            _terminalDragIntent = intent;
+            _panelDrag.Intent = intent;
             _terminalOpenTarget = _viewModel.IsTerminalRight
                 ? SqueezeSidebarForPanel(intent)
                 : intent;
@@ -721,13 +676,13 @@ public partial class MainWindow : Window
         {
             // Persist the drag's intent, not the width clamped by the sidebar, so
             // the panel restores once the sidebar frees the space again.
-            _viewModel.SetTerminalPanelSize(_terminalDragIntent ?? Math.Clamp(
+            _viewModel.SetTerminalPanelSize(_panelDrag.Intent ?? Math.Clamp(
                 ReadPanelExtent(),
                 _viewModel.TerminalPanelMinExtent,
                 MainWindowViewModel.TerminalPanelMaxSize));
         }
 
-        _terminalDragIntent = null;
+        _panelDrag = null;
         AnimateTerminalPanel(_viewModel.IsTerminalPanelOpen);
     }
 }

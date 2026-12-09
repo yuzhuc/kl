@@ -655,25 +655,10 @@ public partial class MainWindow : Window
         }
     }
 
-    private static async Task AnimateHeightAsync(
+    private static Task AnimateHeightAsync(
         Control list,
         double from,
         double to,
-        CancellationToken cancellationToken)
-    {
-        var stopwatch = Stopwatch.StartNew();
-        const double durationMilliseconds = 160;
-        while (true)
-        {
-            var progress = Math.Min(1, stopwatch.Elapsed.TotalMilliseconds / durationMilliseconds);
-            var eased = 1 - Math.Pow(1 - progress, 3);
-            list.Height = from + ((to - from) * eased);
-            if (progress >= 1)
-            {
-                return;
-            }
-
-            await Task.Delay(10, cancellationToken);
-        }
-    }
+        CancellationToken cancellationToken) =>
+        Tween.RunAsync(from, to, 160, height => list.Height = height, cancellationToken);
 }

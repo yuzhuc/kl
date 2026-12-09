@@ -1,4 +1,4 @@
-﻿using System.Collections.ObjectModel;
+using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Globalization;
 using System.Text.Json;
@@ -1718,4 +1718,282 @@ public sealed partial class MainWindowViewModel : ObservableObject
             "openai-responses" => (256_000, 16_384),
             _ => (128_000, 8_192)
         };
+
+    /// <summary>Groups the Core provider catalog into the Usage → provider card.</summary>
+    private void ApplyProviderCards(
+        IReadOnlyList<CoreModelOption> options,
+        IReadOnlyList<string> models,
+        string provider,
+        string activeProvider,
+        bool keyConfigured,
+        IReadOnlyList<CoreProviderProtocols> protocols)
+    {
+        if (options.Count == 0 && provider.Length > 0)
+        {
+            options = models
+                .Select(model => new CoreModelOption(provider, model, true, keyConfigured))
+                .ToList();
+        }
+
+        var profiles = _state.ProviderProfiles ??= [];
+        var rows = options
+            .Where(option => !string.IsNullOrWhiteSpace(option.Provider))
+            .GroupBy(option => option.Provider, StringComparer.OrdinalIgnoreCase)
+            .Select(group =>
+            {
+                var id = group.Key;
+                profiles.TryGetValue(id.ToLowerInvariant(), out var profile);
+                var protocolUrls = protocols
+                    .FirstOrDefault(entry =>
+                        string.Equals(entry.Provider, id, StringComparison.OrdinalIgnoreCase))
+                    ?.AsMap();
+                return new ProviderCardRow(
+                    id,
+                    ProviderText(profile?.DisplayName, ProviderDisplayName(id)),
+                    ProviderText(profile?.Note, Loc.T("已接入的模型提供商")),
+                    ProviderText(profile?.Website, string.Empty),
+                    string.Equals(id, activeProvider, StringComparison.OrdinalIgnoreCase),
+                    true,
+                    group.Any(option => option.KeyConfigured),
+                    group.ToList(),
+                    protocolUrls);
+            })
+            .ToList();
+
+        // A provider can exist with no models yet; keep it visible from its protocol URLs.
+        foreach (var entry in protocols)
+        {
+            if (string.IsNullOrWhiteSpace(entry.Provider)
+                || rows.Any(row => string.Equals(row.Id, entry.Provider, StringComparison.OrdinalIgnoreCase)))
+            {
+                continue;
+            }
+
+            profiles.TryGetValue(entry.Provider.ToLowerInvariant(), out var profile);
+            rows.Add(new ProviderCardRow(
+                entry.Provider,
+                ProviderText(profile?.DisplayName, ProviderDisplayName(entry.Provider)),
+                ProviderText(profile?.Note, Loc.T("已接入的模型提供商")),
+                ProviderText(profile?.Website, string.Empty),
+                isDefault: false,
+                enabled: true,
+                keyConfigured: false,
+                models: [],
+                entry.AsMap()));
+        }
+
+        ApplyProviderRows(rows
+            .OrderByDescending(row => row.IsDefault)
+            .ThenByDescending(row => row.Enabled)
+            .ThenBy(row => row.Name, StringComparer.CurrentCultureIgnoreCase)
+            .ToList());
+        RefreshComposerReasoningEfforts();
+    }
+
+    /// <summary>Applies provider rows in place so the ten-second refresh does not flicker.</summary>
+    private void ApplyProviderRows(IReadOnlyList<ProviderCardRow> rows)
+    {
+        foreach (var row in rows)
+        {
+            var current = ProviderCards.FirstOrDefault(candidate =>
+                string.Equals(candidate.Id, row.Id, StringComparison.OrdinalIgnoreCase));
+            if (current is null)
+            {
+                ProviderCards.Add(row);
+                continue;
+            }
+
+            current.Name = row.Name;
+            current.Note = row.Note;
+            current.Website = row.Website;
+            current.Enabled = row.Enabled;
+            current.SetKeyConfigured(row.KeyConfigured);
+            current.SetModels(row.Models);
+            current.SetProtocols(row.Protocols);
+        }
+
+        foreach (var stale in ProviderCards
+            .Where(card => !rows.Any(row =>
+                string.Equals(row.Id, card.Id, StringComparison.OrdinalIgnoreCase)))
+            .ToList())
+        {
+            ProviderCards.Remove(stale);
+        }
+
+        RemoveDuplicateProviderCards();
+        EnsureUniqueProviderNames();
+        NotifyProviderCardsChanged();
+    }
+
+    private void RemoveDuplicateProviderCards()
+    {
+        foreach (var duplicate in ProviderCards
+            .GroupBy(card => card.Id, StringComparer.OrdinalIgnoreCase)
+            .Where(group => group.Count() > 1)
+            .SelectMany(group => group.Skip(1))
+            .ToList())
+        {
+            ProviderCards.Remove(duplicate);
+        }
+    }
+
+    private void EnsureUniqueProviderNames()
+    {
+        var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var card in ProviderCards
+            .OrderByDescending(card => card.IsDefault)
+            .ThenByDescending(card => card.Enabled)
+            .ThenBy(card => card.Name, StringComparer.CurrentCultureIgnoreCase)
+            .ThenBy(card => card.Id, StringComparer.OrdinalIgnoreCase)
+            .ToList())
+        {
+            var baseName = string.IsNullOrWhiteSpace(card.Name) ? card.Id : card.Name.Trim();
+            if (used.Add(baseName))
+            {
+                card.Name = baseName;
+                continue;
+            }
+
+            var suffix = " copy";
+            var candidate = baseName + suffix;
+            while (!used.Add(candidate))
+            {
+                suffix += "copy";
+                candidate = baseName + suffix;
+            }
+
+            card.Name = candidate;
+        }
+    }
+
+    private void NotifyProviderCardsChanged()
+    {
+        OnPropertyChanged(nameof(HasProviderCards));
+        OnPropertyChanged(nameof(ShowNoProviderCards));
+        OnPropertyChanged(nameof(ProviderSummaryText));
+    }
+
+    private void HydrateProviderCache()
+    {
+        var cached = _providerCacheStore.Load();
+        if (cached is null || cached.Providers.Count == 0)
+        {
+            return;
+        }
+
+        var profiles = _state.ProviderProfiles ??= [];
+        var rows = new List<ProviderCardRow>();
+        foreach (var entry in cached.Providers)
+        {
+            if (entry is null)
+            {
+                continue;
+            }
+
+            var id = entry.Id?.Trim() ?? string.Empty;
+            if (id.Length == 0)
+            {
+                continue;
+            }
+
+            profiles.TryGetValue(id.ToLowerInvariant(), out var profile);
+            rows.Add(new ProviderCardRow(
+                id,
+                string.IsNullOrWhiteSpace(profile?.DisplayName)
+                    ? entry.Name ?? string.Empty
+                    : profile.DisplayName.Trim(),
+                profile is null ? entry.Note ?? string.Empty : profile.Note,
+                profile is null ? entry.Website ?? string.Empty : profile.Website,
+                entry.IsDefault,
+                entry.Enabled,
+                entry.KeyConfigured,
+                entry.Models ?? [],
+                entry.Protocols));
+        }
+
+        if (rows.Count > 0)
+        {
+            ApplyProviderRows(rows);
+        }
+    }
+
+    /// <summary>Persists the cards the page shows; the file never contains API keys.</summary>
+    private void SaveProviderCache()
+    {
+        RemoveDuplicateProviderCards();
+        EnsureUniqueProviderNames();
+        _providerCacheStore.Save(ProviderCards.Select(row => new ProviderCacheEntry
+        {
+            Id = row.Id,
+            Name = row.Name,
+            Note = row.Note,
+            Website = row.Website,
+            IsDefault = row.IsDefault,
+            Enabled = row.Enabled,
+            KeyConfigured = row.KeyConfigured,
+            Models = row.Models.ToList(),
+            Protocols = new Dictionary<string, string>(row.Protocols, StringComparer.OrdinalIgnoreCase)
+        }).ToList());
+    }
+
+    private static string ProviderText(string? value, string fallback) =>
+        string.IsNullOrWhiteSpace(value) ? fallback : value.Trim();
+
+    /// <summary>Adds disabled providers that the live router does not list.</summary>
+    private void MergeConfiguredProviders(JsonElement configResult)
+    {
+        if (configResult.ValueKind != JsonValueKind.Object
+            || !configResult.TryGetProperty("config", out var config)
+            || !config.TryGetProperty("providers", out var providers)
+            || providers.ValueKind != JsonValueKind.Object)
+        {
+            return;
+        }
+
+        var profiles = _state.ProviderProfiles ??= [];
+        var added = false;
+        foreach (var provider in providers.EnumerateObject())
+        {
+            var id = provider.Name;
+            if (id.Length == 0
+                || ProviderCards.Any(row => string.Equals(row.Id, id, StringComparison.OrdinalIgnoreCase)))
+            {
+                continue;
+            }
+
+            var enabled = provider.Value.ValueKind == JsonValueKind.Object
+                && provider.Value.TryGetProperty("enabled", out var enabledValue)
+                && enabledValue.ValueKind == JsonValueKind.True;
+            profiles.TryGetValue(id.ToLowerInvariant(), out var profile);
+            ProviderCards.Add(new ProviderCardRow(
+                id,
+                ProviderText(profile?.DisplayName, ProviderDisplayName(id)),
+                ProviderText(profile?.Note, Loc.T("已接入的模型提供商")),
+                ProviderText(profile?.Website, string.Empty),
+                isDefault: false,
+                enabled,
+                keyConfigured: false,
+                models: []));
+            added = true;
+        }
+
+        if (added)
+        {
+            NotifyProviderCardsChanged();
+        }
+    }
+
+    private static string ProviderDisplayName(string id) => id.ToLowerInvariant() switch
+    {
+        "openai" => "OpenAI",
+        "anthropic" => "Anthropic",
+        "deepseek" => "DeepSeek",
+        "opencode" => "OpenCode",
+        "openrouter" => "OpenRouter",
+        "google" or "gemini" => "Google Gemini",
+        "xai" => "xAI",
+        "ollama" => "Ollama",
+        "fake" => "Scripted / Fake",
+        _ => id
+    };
 }
