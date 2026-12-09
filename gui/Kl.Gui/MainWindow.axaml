@@ -688,7 +688,7 @@
                     BorderBrush="{DynamicResource SidebarContentDivider}" BorderThickness="0,0,1,0">
                 <Grid>
                     <!-- chat sidebar -->
-                    <Grid IsVisible="{Binding IsChatPage}" RowDefinitions="Auto,Auto,Auto,*,Auto">
+                    <Grid IsVisible="{Binding IsChatPage}" RowDefinitions="Auto,Auto,Auto,*">
                         <Grid Grid.Row="0" Height="29" ColumnDefinitions="*,Auto" Margin="18,12,11,0">
                             <Button x:Name="ProductMenuButton" Classes="product-menu-toggle"
                                     HorizontalAlignment="Left" VerticalAlignment="Center"
@@ -837,9 +837,6 @@
                             </StackPanel>
                         </ScrollViewer>
 
-                        <TextBlock Grid.Row="4" FontSize="12" Foreground="{DynamicResource SidebarLabel}"
-                                   Margin="16,4,16,10" TextTrimming="CharacterEllipsis"
-                                   Text="{Binding WorkspacePathText}" />
 
                         <!-- notifications pane (Codex bell) -->
                         <ScrollViewer Grid.Row="3" IsVisible="{Binding IsNotificationsVisible}"
