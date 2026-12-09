@@ -41,6 +41,9 @@ GUI 的內建終端機是例外：它是由用戶端直接啟動的使用者互�
 | `kl-store` | 工作階段中繼資料、事件日誌和投影 |
 | `kl-audit` | 附加式 JSONL 稽核和 SQLite 查詢索引 |
 | `kl-plugin-host` | Sidecar/WASM 監督和完整性檢查 |
+| `kl-exec` | 工具使用的命令規格與執行後端 |
+| `kl-review` | 審查模式、嚴重層級與發現項目 |
+| `kl-index` | 倉庫符號索引與索引檔案 |
 
 ## C# 用戶端
 

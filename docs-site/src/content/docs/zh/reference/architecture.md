@@ -40,6 +40,9 @@ GUI 的内置终端是例外：它是客户端直接启动的用户交互式 She
 | `kl-store` | 会话元数据、事件日志和投影 |
 | `kl-audit` | 追加式 JSONL 审计和 SQLite 查询索引 |
 | `kl-plugin-host` | Sidecar/WASM 监督和完整性校验 |
+| `kl-exec` | 工具使用的命令规格与执行后端 |
+| `kl-review` | 审查模式、严重级别与发现项 |
+| `kl-index` | 仓库符号索引与索引文件 |
 
 ## C# 客户端
 

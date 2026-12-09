@@ -43,6 +43,9 @@ KL.
 | `kl-store` | Session metadata, event log and projection |
 | `kl-audit` | Append-only JSONL audit and SQLite query index |
 | `kl-plugin-host` | Sidecar/WASM supervision and integrity checks |
+| `kl-exec` | Command specifications and execution backends used by tools |
+| `kl-review` | Review modes, severity levels and findings |
+| `kl-index` | Repository symbol index and indexed files |
 
 ## C# clients
 
