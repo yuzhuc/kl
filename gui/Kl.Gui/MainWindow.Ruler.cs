@@ -185,8 +185,8 @@ public partial class MainWindow : Window
     }
 
     /// <summary>
-    /// One ruler tick per user turn (two turns render two ticks, three render three), packed at the
-    /// same tight 10px pitch and vertically centred in the ruler column.
+    /// Codex fills the ruler column with fixed-pitch dashes across the full height; each dash
+    /// maps to the message at that fraction of the transcript for hover preview and jumps.
     /// </summary>
     private void BuildRulerTicks()
     {
@@ -241,12 +241,15 @@ public partial class MainWindow : Window
             return;
         }
 
+        var contentExtent = top;
+
         var usable = height - 36;
-        const double preferredPitch = 10;
-        var pitch = turns.Count == 1 ? 0 : Math.Min(preferredPitch, usable / (turns.Count - 1));
-        var total = pitch * (turns.Count - 1);
-        var startY = 18 + Math.Max(0, (usable - total) / 2);
-        for (var index = 0; index < turns.Count; index++)
+        const double pitch = 10;
+        var tickCount = Math.Max(2, (int)(usable / pitch) + 1);
+        var startY = 18 + Math.Max(0, (usable - (tickCount - 1) * pitch) / 2);
+        var scrollable = Math.Max(0, contentExtent - TranscriptScroller.Viewport.Height);
+        var nextTurn = 0;
+        for (var index = 0; index < tickCount; index++)
         {
             var y = startY + (index * pitch);
             var tick = CreateRulerTick();
@@ -259,7 +262,15 @@ public partial class MainWindow : Window
             RulerTicksPanel.Children.Add(tick);
             _rulerTicks.Add(tick);
             _rulerTickYs.Add(y);
-            _rulerTickTargets.Add(turns[index]);
+
+            // Each dash anchors to the user turn covering that fraction of the
+            // transcript, so hover previews and jumps stay content-aware.
+            var contentTop = scrollable * index / (tickCount - 1);
+            while (nextTurn + 1 < turns.Count && turns[nextTurn + 1].Top <= contentTop)
+            {
+                nextTurn++;
+            }
+            _rulerTickTargets.Add(turns[nextTurn]);
         }
 
         _rulerSelectionMarker = CreateRulerMarker();

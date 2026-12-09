@@ -293,6 +293,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
     public string SectionTitle => IsLibraryPage ? Loc.T("资料库") : IsProjectsPage ? Loc.T("项目") : IsPluginsPage ? (IsSkillsList ? Loc.T("技能") : Loc.T("插件")) : IsAutomationPage ? Loc.T("自动化任务") : IsSettingsPage ? Loc.T("设置") : Loc.T("聊天");
     public string WorkspaceName => _activeWorkspace.Name;
     public string WorkspacePath => _activeWorkspace.Path;
+    public string WorkspacePathText => Loc.F("工作目录: {0}", _activeWorkspace.Path);
     public string ModelName => _core.IsSessionOpen
         ? _core.Model
         : string.IsNullOrWhiteSpace(CoreCatalogModel) ? _state.Model : CoreCatalogModel;
