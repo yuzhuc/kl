@@ -225,8 +225,14 @@ public partial class MainWindow : Window
         };
         TranscriptScroller.ScrollChanged += OnTranscriptScrollChanged;
         _historyShimmerTimer.Tick += (_, _) => SweepHistoryShimmer();
-        SweepHistoryShimmer();
-        _historyShimmerTimer.Start();
+        PropertyChanged += (_, e) =>
+        {
+            if (e.Property == IsVisibleProperty || e.Property == WindowStateProperty)
+            {
+                UpdateShimmerTimer();
+            }
+        };
+        UpdateShimmerTimer();
 
         TranscriptScroller.GotFocus += (_, _) => { UpdateFocusRing(); UpdateScrollbarVisibility(); };
         TranscriptScroller.LostFocus += (_, _) => { UpdateFocusRing(); UpdateScrollbarVisibility(); };
@@ -507,6 +513,24 @@ public partial class MainWindow : Window
     {
         _automationTimer.Stop();
         _providerRefreshTimer.Stop();
+    }
+
+    /// <summary>The shimmer only repaints while the skeleton is on screen; idle
+    /// and tray-hidden windows must not keep a 30fps timer alive.</summary>
+    private void UpdateShimmerTimer()
+    {
+        var needed = _viewModel.ShowHistorySkeleton
+            && IsVisible
+            && WindowState != WindowState.Minimized;
+        if (needed && !_historyShimmerTimer.IsEnabled)
+        {
+            SweepHistoryShimmer();
+            _historyShimmerTimer.Start();
+        }
+        else if (!needed && _historyShimmerTimer.IsEnabled)
+        {
+            _historyShimmerTimer.Stop();
+        }
     }
 
     // shortcut: shimmer gradient core is hardcoded dark (#28282A); add theme Color resources when light theme is sampled.

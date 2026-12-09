@@ -31,6 +31,42 @@ public sealed class MainWindowInteractionTests
     }
 
     [Fact]
+    public void ShimmerTimerOnlyRunsWhileSkeletonVisible() => _avalonia.Run(() =>
+    {
+        using var temp = new TempDirectory();
+        var store = temp.CreateStore();
+        TestData.Seed(store, temp.Path);
+        var vm = TestData.CreateViewModel(temp, store, new FakeCoreSessionService());
+        var window = new MainWindow(vm);
+        window.Show();
+        Dispatcher.UIThread.RunJobs();
+
+        var timer = (DispatcherTimer?)typeof(MainWindow)
+            .GetField("_historyShimmerTimer", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!
+            .GetValue(window);
+        Assert.NotNull(timer);
+        Assert.False(timer!.IsEnabled);
+
+        typeof(MainWindowViewModel).GetProperty("IsCoreBusy")!.SetValue(vm, true);
+        Dispatcher.UIThread.RunJobs();
+        Assert.True(timer.IsEnabled);
+
+        // Tray-hide must stop the repaint loop even while the skeleton is showing.
+        window.Hide();
+        Dispatcher.UIThread.RunJobs();
+        Assert.False(timer.IsEnabled);
+
+        window.Show();
+        Dispatcher.UIThread.RunJobs();
+        Assert.True(timer.IsEnabled);
+
+        typeof(MainWindowViewModel).GetProperty("IsCoreBusy")!.SetValue(vm, false);
+        Dispatcher.UIThread.RunJobs();
+        Assert.False(timer.IsEnabled);
+
+        window.Close();
+        Dispatcher.UIThread.RunJobs();
+    });
     public void AuditRefreshButtonCallsCore() => _avalonia.Run(() =>
     {
         using var temp = new TempDirectory();
@@ -2147,7 +2183,7 @@ public sealed class MainWindowInteractionTests
 
             scroller.Offset = new Vector(0, 0);
             Dispatcher.UIThread.RunJobs();
-            Assert.False(scroller.Classes.Contains("scrollbar-hidden"));
+            Assert.DoesNotContain("scrollbar-hidden", scroller.Classes);
         });
 
         // Codex keeps the thumb visible; there is no auto-hide on idle or blur.
@@ -2156,11 +2192,11 @@ public sealed class MainWindowInteractionTests
         _avalonia.Run(() =>
         {
             Dispatcher.UIThread.RunJobs();
-            Assert.False(scroller!.Classes.Contains("scrollbar-hidden"));
+            Assert.DoesNotContain("scrollbar-hidden", scroller!.Classes);
 
             window!.FindControl<TextBox>("ChatComposerBox")!.Focus();
             Dispatcher.UIThread.RunJobs();
-            Assert.False(scroller.Classes.Contains("scrollbar-hidden"));
+            Assert.DoesNotContain("scrollbar-hidden", scroller.Classes);
 
             window.Close();
             Dispatcher.UIThread.RunJobs();

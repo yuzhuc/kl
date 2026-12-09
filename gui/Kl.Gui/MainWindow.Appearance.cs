@@ -90,6 +90,12 @@ public partial class MainWindow : Window
             return;
         }
 
+        if (eventArgs.PropertyName == nameof(MainWindowViewModel.ShowHistorySkeleton))
+        {
+            UpdateShimmerTimer();
+            return;
+        }
+
         if (eventArgs.PropertyName is nameof(MainWindowViewModel.IsChatPage)
             or nameof(MainWindowViewModel.IsProjectsPage)
             or nameof(MainWindowViewModel.IsPluginsPage)
@@ -184,10 +190,9 @@ public partial class MainWindow : Window
             UpdateFocusRing();
             UpdateScrollbarVisibility();
             // The scroll extent is only known after the transcript layout pass.
-            Dispatcher.UIThread.Post(() => UpdateJumpButton(), DispatcherPriority.Background);
-            Dispatcher.UIThread.Post(() => UpdateTopShadow(), DispatcherPriority.Background);
-            Dispatcher.UIThread.Post(() => UpdateFocusRing(), DispatcherPriority.Background);
-            Dispatcher.UIThread.Post(() => UpdateScrollbarVisibility(), DispatcherPriority.Background);
+            Dispatcher.UIThread.Post(
+                () => { UpdateJumpButton(); UpdateTopShadow(); UpdateFocusRing(); UpdateScrollbarVisibility(); },
+                DispatcherPriority.Background);
             return;
         }
 
