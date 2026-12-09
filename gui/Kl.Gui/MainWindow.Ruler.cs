@@ -185,8 +185,8 @@ public partial class MainWindow : Window
     }
 
     /// <summary>
-    /// Codex fills the ruler column with fixed-pitch dashes across the full height; each dash
-    /// maps to the message at that fraction of the transcript for hover preview and jumps.
+    /// One dash per transcript history entry (Codex parity): packed at the tight 10px pitch and
+    /// vertically centred; overlong histories sample evenly so every dash stays content-aware.
     /// </summary>
     private void BuildRulerTicks()
     {
@@ -223,33 +223,22 @@ public partial class MainWindow : Window
             _averageItemHeight = _itemHeights.Values.Average();
         }
 
-        var turns = new List<(ChatItemViewModel Item, double Top)>();
+        var entries = new List<(ChatItemViewModel Item, double Top)>();
         var top = 0d;
         for (var index = 0; index < _viewModel.Messages.Count; index++)
         {
-            var item = _viewModel.Messages[index];
-            if (item.IsUser)
-            {
-                turns.Add((item, top));
-            }
-
+            entries.Add((_viewModel.Messages[index], top));
             top += _itemHeights.TryGetValue(index, out var measured) ? measured : _averageItemHeight;
         }
 
-        if (turns.Count == 0)
-        {
-            return;
-        }
-
-        var contentExtent = top;
-
         var usable = height - 36;
         const double pitch = 10;
-        var tickCount = Math.Max(2, (int)(usable / pitch) + 1);
-        var startY = 18 + Math.Max(0, (usable - (tickCount - 1) * pitch) / 2);
-        var scrollable = Math.Max(0, contentExtent - TranscriptScroller.Viewport.Height);
-        var nextTurn = 0;
-        for (var index = 0; index < tickCount; index++)
+        var capacity = (int)(usable / pitch) + 1;
+        var count = Math.Min(entries.Count, capacity);
+        var total = (count - 1) * pitch;
+        var startY = 18 + Math.Max(0, (usable - total) / 2);
+        var step = count > 1 ? (double)(entries.Count - 1) / (count - 1) : 0d;
+        for (var index = 0; index < count; index++)
         {
             var y = startY + (index * pitch);
             var tick = CreateRulerTick();
@@ -262,15 +251,7 @@ public partial class MainWindow : Window
             RulerTicksPanel.Children.Add(tick);
             _rulerTicks.Add(tick);
             _rulerTickYs.Add(y);
-
-            // Each dash anchors to the user turn covering that fraction of the
-            // transcript, so hover previews and jumps stay content-aware.
-            var contentTop = scrollable * index / (tickCount - 1);
-            while (nextTurn + 1 < turns.Count && turns[nextTurn + 1].Top <= contentTop)
-            {
-                nextTurn++;
-            }
-            _rulerTickTargets.Add(turns[nextTurn]);
+            _rulerTickTargets.Add(entries[count == entries.Count ? index : (int)Math.Round(index * step)]);
         }
 
         _rulerSelectionMarker = CreateRulerMarker();
