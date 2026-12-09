@@ -1359,7 +1359,9 @@ public sealed class MainWindowInteractionTests
         Avalonia.Threading.Dispatcher.UIThread.RunJobs();
 
         Assert.False(vm.IsSidebarVisible);
-        Assert.Equal(0, window.FindControl<Border>("SidebarPanelBorder")!.Width);
+        var sidebar = window.FindControl<Border>("SidebarPanelBorder")!;
+        Assert.Equal(0, sidebar.Width);
+        Assert.Equal(0, sidebar.BorderThickness.Right);
 
         window.Close();
         Avalonia.Threading.Dispatcher.UIThread.RunJobs();
@@ -1509,7 +1511,7 @@ public sealed class MainWindowInteractionTests
         var panel = window.FindControl<Border>("TerminalPanelBorder")!;
         var line = window.FindControl<Border>("TerminalSplitterLine")!;
 
-        // The divider stays at the edge, so a closed panel can be pulled out.
+        // The hit area stays at the edge, so a closed panel can be pulled out.
         Assert.True(splitter.IsVisible);
         Assert.False(panel.IsVisible);
         Assert.Equal(0, ReadPanelExtent(panel, position));

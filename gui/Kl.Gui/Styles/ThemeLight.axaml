@@ -23,6 +23,7 @@
                     <SolidColorBrush x:Key="ComposerFill" Color="#FFFFFF" />
                     <SolidColorBrush x:Key="Line" Color="#E6E7EA" />
                     <SolidColorBrush x:Key="SidebarDivider" Color="#E3E4E8" />
+                    <SolidColorBrush x:Key="SidebarContentDivider" Color="#EAEAEA" />
                     <SolidColorBrush x:Key="LineStrong" Color="#D3D5DA" />
                     <SolidColorBrush x:Key="TextPrimary" Color="#1B1C1E" />
                     <SolidColorBrush x:Key="TextSecondary" Color="#5A5C61" />

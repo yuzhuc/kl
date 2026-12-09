@@ -271,6 +271,7 @@ public partial class MainWindow : Window
         {
             CancelSidebarAnimation();
             SidebarPanelBorder.Width = visible ? expandedWidth : 0;
+            SidebarPanelBorder.BorderThickness = new Thickness(0, 0, visible ? 1 : 0, 0);
             return;
         }
 
@@ -297,6 +298,7 @@ public partial class MainWindow : Window
         if (Math.Abs(start - target) < 0.5)
         {
             SidebarPanelBorder.Width = target;
+            SidebarPanelBorder.BorderThickness = new Thickness(0, 0, target > 0.5 ? 1 : 0, 0);
             return;
         }
 
@@ -316,7 +318,12 @@ public partial class MainWindow : Window
             {
                 var progress = Math.Min(1, stopwatch.Elapsed.TotalMilliseconds / durationMilliseconds);
                 var eased = 1 - Math.Pow(1 - progress, 3);
-                SidebarPanelBorder.Width = start + ((target - start) * eased);
+                var width = start + ((target - start) * eased);
+                SidebarPanelBorder.Width = width;
+                if (width <= 0.1)
+                {
+                    SidebarPanelBorder.BorderThickness = default;
+                }
                 if (progress >= 1)
                 {
                     break;
@@ -328,6 +335,8 @@ public partial class MainWindow : Window
             if (!cts.IsCancellationRequested)
             {
                 SidebarPanelBorder.Width = target;
+                // A zero-width border still paints; remove it when fully collapsed.
+                SidebarPanelBorder.BorderThickness = new Thickness(0, 0, target > 0.5 ? 1 : 0, 0);
             }
         }
         catch (OperationCanceledException)
@@ -360,6 +369,7 @@ public partial class MainWindow : Window
         if (snapToTarget)
         {
             SidebarPanelBorder.Width = _sidebarAnimationTarget;
+            SidebarPanelBorder.BorderThickness = new Thickness(0, 0, _sidebarAnimationTarget > 0.5 ? 1 : 0, 0);
         }
     }
 

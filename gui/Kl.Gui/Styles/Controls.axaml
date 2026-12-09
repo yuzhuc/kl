@@ -487,6 +487,9 @@
             <Setter Property="Background" Value="{DynamicResource ResizeHandleFill}" />
         </Style>
         <Style Selector="Border.terminal-resize-line">
+            <Setter Property="Background" Value="Transparent" />
+        </Style>
+        <Style Selector="Border.sidebar-resize.panel-open Border.terminal-resize-line">
             <Setter Property="Background" Value="{DynamicResource SidebarDivider}" />
         </Style>
         <Style Selector="Border.sidebar-resize:pointerover Border.terminal-resize-line">
@@ -498,6 +501,9 @@
             <Setter Property="Background" Value="Transparent" />
         </Style>
         <Style Selector="Border.sidebar-resize.suppress-hover Border.terminal-resize-line">
+            <Setter Property="Background" Value="Transparent" />
+        </Style>
+        <Style Selector="Border.sidebar-resize.panel-open.suppress-hover Border.terminal-resize-line">
             <Setter Property="Background" Value="{DynamicResource SidebarDivider}" />
         </Style>
 

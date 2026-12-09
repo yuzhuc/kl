@@ -2,6 +2,7 @@ using System.Collections.Specialized;
 using Avalonia;
 using System.Diagnostics;
 using System.ComponentModel;
+using System.Runtime.InteropServices;
 using Avalonia.Animation;
 using Avalonia.Animation.Easings;
 using Avalonia.Controls;
@@ -166,8 +167,37 @@ public partial class MainWindow : Window
             ApplyAppearanceResources();
             ApplyAccentResources();
             ApplyDiffMarkerResources();
+            ApplyWindowBorderColor();
         }, DispatcherPriority.Background);
     }
+
+    protected override void OnOpened(EventArgs eventArgs)
+    {
+        base.OnOpened(eventArgs);
+        ApplyWindowBorderColor();
+    }
+
+    // Blend the Win32 frame border into the background for the frameless Codex look.
+    // DWMWA_BORDER_COLOR needs Win11; on Win10 the call fails silently and the border stays.
+    private void ApplyWindowBorderColor()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+        if (TryGetPlatformHandle()?.Handle is not { } handle || handle == IntPtr.Zero)
+        {
+            return;
+        }
+        var light = (Application.Current?.ActualThemeVariant ?? ThemeVariant.Dark) == ThemeVariant.Light;
+        var color = light ? 0xF8F7F7 : 0x11100F; // COLORREF 0x00BBGGRR matching BgBase.
+        DwmSetWindowAttribute(handle, DWMWA_BORDER_COLOR, ref color, sizeof(int));
+    }
+
+    private const int DWMWA_BORDER_COLOR = 34;
+
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int value, int size);
 
     private void SyncEffectiveTheme()
     {

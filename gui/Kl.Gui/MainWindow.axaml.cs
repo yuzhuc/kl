@@ -214,6 +214,7 @@ public partial class MainWindow : Window
         SidebarPanelBorder.Width = _viewModel.IsSidebarVisible
             ? Math.Clamp(_viewModel.SidebarWidth, SidebarMinWidth, SidebarMaxWidth)
             : 0;
+        SidebarPanelBorder.BorderThickness = new Thickness(0, 0, _viewModel.IsSidebarVisible ? 1 : 0, 0);
         _viewModel.Messages.CollectionChanged += OnMessagesChanged;
         // The right panel yields to the sidebar: recompute its visible width as the
         // sidebar animates or the window resizes.

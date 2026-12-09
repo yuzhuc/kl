@@ -285,7 +285,6 @@ public partial class MainWindow : Window
             {
                 SetPanelExtent(_viewModel.IsTerminalPanelOpen ? size : 0);
             }
-            TerminalPanelBorder.BorderThickness = new Thickness(1, 0, 0, 0);
             return;
         }
 
@@ -309,7 +308,6 @@ public partial class MainWindow : Window
         {
             SetPanelExtent(_viewModel.IsTerminalPanelOpen ? size : 0);
         }
-        TerminalPanelBorder.BorderThickness = new Thickness(0, 1, 0, 0);
     }
 
     private CancellationTokenSource? _panelAnimationCts;
@@ -324,13 +322,24 @@ public partial class MainWindow : Window
 
     private void SyncPanelVisibility()
     {
-        // The divider stays at the edge even while closed, like the left sidebar,
-        // so a closed panel can be pulled back out.
+        // The hit area stays at the edge even while closed, like the left sidebar,
+        // so a closed panel can be pulled back out. The line itself only shows on
+        // hover or while open, matching Codex.
         TerminalSplitter.IsVisible = _viewModel.CanUseLocalTerminal;
-        TerminalPanelBorder.IsVisible = _viewModel.IsTerminalPanelOpen
+        var visible = _viewModel.IsTerminalPanelOpen
             || _panelAnimationCts is not null
-            || _terminalSplitterDragging
             || ReadPanelExtent() > 0.5;
+        TerminalPanelBorder.IsVisible = visible;
+        TerminalSplitter.Classes.Set("panel-open", visible);
+        // Hide the line itself when closed; transparency can leave a stale 1px
+        // layer after the window is hidden to tray and shown again.
+        TerminalSplitterLine.IsVisible = visible;
+        // A zero-width panel still paints a 1px border; only show it while open.
+        TerminalPanelBorder.BorderThickness = TerminalPanelBorder.IsVisible
+            ? _viewModel.IsTerminalRight
+                ? new Thickness(1, 0, 0, 0)
+                : new Thickness(0, 1, 0, 0)
+            : default;
     }
 
     private double ReadPanelExtent()
@@ -496,21 +505,20 @@ public partial class MainWindow : Window
                 _viewModel.TerminalPanelMinExtent)
             : 0;
         _terminalOpenTarget = null;
-        TerminalPanelBorder.IsVisible = true;
-        TerminalSplitter.IsVisible = _viewModel.CanUseLocalTerminal;
+        SyncPanelVisibility();
 
         if (_viewModel.ReduceMotion || Math.Abs(current - target) < 0.5)
         {
             SetPanelExtent(target);
-            TerminalPanelBorder.IsVisible = open;
+            SyncPanelVisibility();
             ReapplyPaneWidths();
             return;
         }
 
-        _ = AnimatePanelExtentAsync(current, target, hideWhenDone: !open);
+        _ = AnimatePanelExtentAsync(current, target);
     }
 
-    private async Task AnimatePanelExtentAsync(double from, double to, bool hideWhenDone)
+    private async Task AnimatePanelExtentAsync(double from, double to)
     {
         var cts = new CancellationTokenSource();
         _panelAnimationCts = cts;
@@ -538,10 +546,6 @@ public partial class MainWindow : Window
             if (!cts.IsCancellationRequested)
             {
                 SetPanelExtent(to);
-                if (hideWhenDone)
-                {
-                    TerminalPanelBorder.IsVisible = false;
-                }
             }
         }
         catch (OperationCanceledException)
@@ -556,6 +560,9 @@ public partial class MainWindow : Window
                 if (!cts.IsCancellationRequested)
                 {
                     ReapplyPaneWidths();
+                    // Sync after clearing the token: the start-of-animation sync
+                    // made the splitter line visible and only this hides it again.
+                    SyncPanelVisibility();
                 }
             }
 
@@ -666,11 +673,25 @@ public partial class MainWindow : Window
         eventArgs.Handled = true;
     }
 
+    private void OnTerminalSplitterEntered(object? sender, PointerEventArgs eventArgs)
+    {
+        // Hover reveal, like Codex: the line itself is hidden while closed.
+        if (!_viewModel.IsTerminalPanelOpen)
+        {
+            TerminalSplitterLine.IsVisible = true;
+        }
+    }
+
     private void OnTerminalSplitterExited(object? sender, PointerEventArgs eventArgs)
     {
         if (sender is Control handle)
         {
             handle.Cursor = Cursor.Default;
+        }
+
+        if (!_viewModel.IsTerminalPanelOpen && !_terminalSplitterDragging)
+        {
+            TerminalSplitterLine.IsVisible = false;
         }
     }
 
