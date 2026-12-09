@@ -27,6 +27,7 @@ public sealed class ChatItemViewModel : ObservableObject
     private bool _groupExpanded;
     private bool _isRunning;
     private bool _isLatestAssistant;
+    private bool _isJumpHighlighted;
     private bool _isLiked;
     private bool _isSpeaking;
     private bool _durationExpanded;
@@ -294,6 +295,15 @@ public sealed class ChatItemViewModel : ObservableObject
     }
 
     public void SetLatestAssistant(bool value) => IsLatestAssistant = value;
+
+    /// <summary>Transient highlight set when jumping to this turn from the ruler preview.</summary>
+    public bool IsJumpHighlighted
+    {
+        get => _isJumpHighlighted;
+        private set => SetProperty(ref _isJumpHighlighted, value);
+    }
+
+    public void SetJumpHighlighted(bool value) => IsJumpHighlighted = value;
 
     internal DateTimeOffset? Timestamp => _timestamp;
 

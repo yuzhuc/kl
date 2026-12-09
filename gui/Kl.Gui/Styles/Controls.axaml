@@ -1310,6 +1310,10 @@
             <Setter Property="BoxShadow" Value="0 0 0 1 #88888F91" />
         </Style>
 
+        <Style Selector="Border#RulerStrip:focus">
+            <Setter Property="Background" Value="{DynamicResource HoverFill}" />
+        </Style>
+
         <!-- Inputs -->
         <Style Selector="TextBox.composer">
         <Setter Property="Background" Value="Transparent" />
@@ -1653,6 +1657,25 @@
             <Setter Property="Transitions" Value="{x:Null}" />
         </Style>
 
+        <Style Selector="Border.ruler-preview">
+            <Setter Property="Transitions">
+                <Transitions>
+                    <BrushTransition Property="BorderBrush" Duration="0:0:0.12" />
+                </Transitions>
+            </Setter>
+        </Style>
+        <Style Selector="Border.ruler-preview:pointerover">
+            <Setter Property="BorderBrush" Value="{DynamicResource ControlBorderStrong}" />
+        </Style>
+        <Style Selector="Border.chat-user-bubble.jump-highlight">
+            <Setter Property="Background" Value="{DynamicResource SurfaceChip}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource ControlBorderStrong}" />
+            <Setter Property="BorderThickness" Value="1" />
+        </Style>
+        <Style Selector="Button.ruler-preview-icon.active Path">
+            <Setter Property="Fill" Value="{DynamicResource TextStrong}" />
+            <Setter Property="Stroke" Value="{DynamicResource TextStrong}" />
+        </Style>
         <Style Selector="Button.message-action">
             <Setter Property="Transitions" Value="{x:Null}" />
         </Style>

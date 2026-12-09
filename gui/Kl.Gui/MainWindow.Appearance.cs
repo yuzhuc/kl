@@ -258,7 +258,31 @@ public partial class MainWindow : Window
 
     private bool _settingsNavDragging;
     private bool _transcriptPinnedToBottom = true;
+    private readonly List<Border> _rulerTicks = new();
+    private readonly List<double> _rulerTickYs = new();
+    private readonly List<(ChatItemViewModel Item, double Top)> _rulerTickTargets = new();
+
+    // Measured heights of realized items; unmeasured ones fall back to the average.
+    private readonly Dictionary<int, double> _itemHeights = new();
+    private double _averageItemHeight = 80;
+    private int _rulerWaveIndex = -1;
+    private double _lastRulerExtent = -1;
+    private int _rulerPreviewIndex = -1;
+    private int _selectedRulerTickIndex = -1;
+    private int _currentRulerTickIndex = -1;
+    private Border? _rulerSelectionMarker;
+    private ChatItemViewModel? _jumpHighlightedItem;
+    private readonly DispatcherTimer _jumpHighlightTimer = new() { Interval = TimeSpan.FromMilliseconds(1600) };
+    private readonly DispatcherTimer _rulerPreviewCloseTimer = new() { Interval = TimeSpan.FromMilliseconds(160) };
     private Transitions? _jumpTransitions;
+    private const double RulerTickBaseWidth = 6;
+    private const double RulerHoverRadius = 6;
+    private static readonly IBrush RulerTickBrush = new SolidColorBrush(Color.Parse("#373739"));
+    private static readonly IBrush RulerTickActiveBrush = new SolidColorBrush(Color.Parse("#E2E3E5"));
+    private static readonly IBrush RulerTickSelectedBrush = new SolidColorBrush(Color.Parse("#737375"));
+    private static readonly IBrush RulerTickCurrentBrush = new SolidColorBrush(Color.Parse("#8E8F91"));
+    private static readonly IBrush RulerSelectionMarkerBrush = new SolidColorBrush(Color.Parse("#5E5E61"));
+    private static readonly IBrush RulerSelectionMarkerHoverBrush = new SolidColorBrush(Color.Parse("#B6B7B9"));
     private readonly Dictionary<Control, CancellationTokenSource> _sectionAnimations = new();
     private CancellationTokenSource? _sidebarAnimationCts;
     private double _sidebarAnimationTarget;
@@ -671,6 +695,7 @@ public partial class MainWindow : Window
             _transcriptPinnedToBottom = true;
         }
 
+        ScheduleRulerRebuild();
         UpdateJumpButton();
         UpdateTopShadow();
         ScrollTranscript(force: eventArgs.Action is NotifyCollectionChangedAction.Add
@@ -690,9 +715,10 @@ public partial class MainWindow : Window
     }
 
     private bool _transcriptScrollPending;
+    private bool _rulerBuildPending;
 
-    // History load and fast turns add many items at once; one queued scroll
-    // per batch keeps the dispatcher queue from snowballing.
+    // History load and fast turns add many items at once; one queued scroll and
+    // one ruler rebuild per batch keep the dispatcher queue from snowballing.
     private void ScrollTranscript(bool force = false)
     {
         if (_transcriptScrollPending)
@@ -711,6 +737,21 @@ public partial class MainWindow : Window
         }, DispatcherPriority.Background);
     }
 
+    private void ScheduleRulerRebuild()
+    {
+        if (_rulerBuildPending)
+        {
+            return;
+        }
+
+        _rulerBuildPending = true;
+        Dispatcher.UIThread.Post(() =>
+        {
+            _rulerBuildPending = false;
+            BuildRulerTicks();
+        }, DispatcherPriority.Background);
+    }
+
     private void OnTranscriptScrollChanged(object? sender, ScrollChangedEventArgs eventArgs)
     {
         if (TranscriptScroller.Viewport.Height <= 0)
@@ -722,6 +763,15 @@ public partial class MainWindow : Window
             - TranscriptScroller.Viewport.Height
             - TranscriptScroller.Offset.Y;
         _transcriptPinnedToBottom = distanceFromBottom <= 32;
+
+        if (Math.Abs(TranscriptScroller.Extent.Height - _lastRulerExtent) > 0.5)
+        {
+            ScheduleRulerRebuild();
+        }
+        else
+        {
+            UpdateCurrentRulerTick();
+        }
 
         UpdateJumpButton(distanceFromBottom);
         UpdateTopShadow();
@@ -749,9 +799,6 @@ public partial class MainWindow : Window
             TranscriptScroller.Classes.Add("scrollbar-hidden");
         }
     }
-
-    private void OnJumpToBottomClicked(object? sender, RoutedEventArgs eventArgs) =>
-        TranscriptScroller.ScrollToEnd();
 
     private void UpdateJumpButton(double? distanceFromBottom = null)
     {
