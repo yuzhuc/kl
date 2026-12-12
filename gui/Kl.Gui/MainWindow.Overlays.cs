@@ -40,7 +40,7 @@ public partial class MainWindow : Window
     private StackPanel? PaletteResultsPanel;
     private TextBox RenameBox = null!;
     private TextBox ProjectNameBox = null!;
-    private TextBox AutomationNameBox = null!;
+    private TextBox AutomationPromptBox = null!;
     private Border ToastHost = null!;
     private Shapes.Path ToastIcon = null!;
     private TextBlock ToastText = null!;
@@ -69,7 +69,7 @@ public partial class MainWindow : Window
         PaletteResultsPanel = _mainOverlays.FindControl<StackPanel>("PaletteResultsPanel");
         RenameBox = _mainOverlays.FindControl<TextBox>("RenameBox")!;
         ProjectNameBox = _mainOverlays.FindControl<TextBox>("ProjectNameBox")!;
-        AutomationNameBox = _mainOverlays.FindControl<TextBox>("AutomationNameBox")!;
+        AutomationPromptBox = _mainOverlays.FindControl<TextBox>("AutomationPromptBox")!;
         ToastHost = _mainOverlays.FindControl<Border>("ToastHost")!;
         ToastIcon = _mainOverlays.FindControl<Shapes.Path>("ToastIcon")!;
         ToastText = _mainOverlays.FindControl<TextBlock>("ToastText")!;

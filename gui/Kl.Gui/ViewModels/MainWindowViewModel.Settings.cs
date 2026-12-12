@@ -514,6 +514,11 @@ public sealed partial class MainWindowViewModel : ObservableObject
     public string SkillsStatusText { get; private set; } = Loc.T("打开技能页时读取当前工作区。");
     public bool ShowSkills => Skills.Count > 0;
 
+    public IReadOnlyList<SkillRow> SystemSkills =>
+        Skills.Where(skill => skill.IsSystem).ToList();
+
+    public bool ShowSystemSkills => SystemSkills.Count > 0;
+
     public void ShowPluginsList()
     {
         if (!_isSkillsList)

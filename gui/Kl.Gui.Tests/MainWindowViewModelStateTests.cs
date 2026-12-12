@@ -620,10 +620,6 @@ public sealed class MainWindowViewModelStateTests
         vm.SelectSettingsPane(SettingsPane.Worktrees);
         Assert.Equal("Worktrees", vm.SettingsPaneTitle);
 
-        vm.Navigate(AppSection.Projects);
-        Assert.True(vm.IsProjectsPage);
-        Assert.False(vm.IsChatPage);
-        Assert.False(vm.IsSettingsOpen);
 
         vm.Navigate(AppSection.Automation);
         Assert.True(vm.IsAutomationPage);
@@ -1182,6 +1178,21 @@ public sealed class MainWindowViewModelStateTests
         Assert.False(vm.IsSkillsList);
         Assert.True(vm.IsPluginsList);
         Assert.Equal("插件", vm.SectionTitle);
+    }
+
+    [Fact]
+    public void HomeSidebarPersistsAcrossPages()
+    {
+        using var temp = new TempDirectory();
+        var store = temp.CreateStore();
+        TestData.Seed(store, temp.Path);
+        var vm = TestData.CreateViewModel(temp, store, new FakeCoreSessionService());
+
+        foreach (var section in new[] { AppSection.Chat, AppSection.Plugins, AppSection.Automation, AppSection.Library })
+        {
+            vm.Navigate(section);
+            Assert.True(vm.ShowHomeSidebar);
+        }
     }
 
     [Fact]

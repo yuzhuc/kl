@@ -17,7 +17,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 GUI = ROOT / "gui" / "Kl.Gui"
-CATALOG = GUI / "Resources" / "i18n" / "catalog.json"
+I18N = GUI / "Resources" / "i18n"
+ZH = I18N / "zh.json"
+EN = I18N / "en.json"
 CJK = re.compile(r"[\u3400-\u9fff]")
 ALIAS = "using Loc = Kl.Gui.Services.Localization;"
 LOC_CALL = re.compile(r"(?:Localization|Loc)\.(?:T|F)\(\s*$")
@@ -25,6 +27,29 @@ LOC_CALL = re.compile(r"(?:Localization|Loc)\.(?:T|F)\(\s*$")
 
 def catalog_id(text: str) -> str:
     return "S." + hashlib.sha256(text.encode("utf-8")).hexdigest()[:8]
+
+
+def load_catalog() -> dict[str, dict[str, str]]:
+    """Merge zh.json/en.json into {id: {"zh": ..., "en": ...}}."""
+    zh: dict[str, str] = json.loads(ZH.read_text(encoding="utf-8")) if ZH.exists() else {}
+    en: dict[str, str] = json.loads(EN.read_text(encoding="utf-8")) if EN.exists() else {}
+    return {key: {"zh": text, "en": en.get(key, "")} for key, text in zh.items()}
+
+
+def save_catalog(catalog: dict[str, dict[str, str]]) -> None:
+    """Write the catalog back to zh.json/en.json as flat id->text maps."""
+    I18N.mkdir(parents=True, exist_ok=True)
+    ordered = dict(sorted(catalog.items()))
+    ZH.write_text(
+        json.dumps({key: entry["zh"] for key, entry in ordered.items()},
+                   ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8", newline="",
+    )
+    EN.write_text(
+        json.dumps({key: entry.get("en", "") for key, entry in ordered.items()},
+                   ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8", newline="",
+    )
 
 
 def find_literals(source: str) -> list[tuple[int, int, str, bool, bool]]:
@@ -223,7 +248,7 @@ def line_has_keep(source: str, position: int) -> bool:
 
 def main() -> int:
     write = "--check" not in sys.argv
-    catalog = json.loads(CATALOG.read_text(encoding="utf-8"))
+    catalog = load_catalog()
     added = 0
     rewritten = 0
     registered = 0
@@ -305,11 +330,7 @@ def main() -> int:
     if write:
         for path, content in edited.items():
             path.write_text(content, encoding="utf-8", newline="")
-        CATALOG.write_text(
-            json.dumps(dict(sorted(catalog.items())), ensure_ascii=False, indent=2) + "\n",
-            encoding="utf-8",
-            newline="",
-        )
+        save_catalog(catalog)
 
     if skipped:
         print("Skipped (// i18n-keep or switch pattern):")

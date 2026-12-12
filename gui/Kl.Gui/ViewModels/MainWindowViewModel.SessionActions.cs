@@ -26,7 +26,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
         _activeWorkspace.IsSelected = false;
         _activeWorkspace = workspace;
         _activeWorkspace.IsSelected = true;
-        _activeWorkspace.IsExpanded = IsWorkMode;
+        _activeWorkspace.IsExpanded = true;
         _state.ActiveWorkspaceId = workspace.Id;
         OnPropertyChanged(nameof(WorkspaceName));
         OnPropertyChanged(nameof(EmptyStateTitle));
@@ -45,6 +45,12 @@ public sealed partial class MainWindowViewModel : ObservableObject
         }
 
         SaveState();
+    }
+
+    public void ToggleWorkspaceExpanded(WorkspaceItemViewModel workspace)
+    {
+        workspace.IsExpanded = !workspace.IsExpanded;
+        SaveState(silent: true);
     }
 
     /// <summary>Pin a project (Codex "置顶"): pinned projects sort above the rest.</summary>

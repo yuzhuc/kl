@@ -57,15 +57,15 @@ Avalonia 桌面客户端，采用 kl 品牌和 Codex 风格界面。它是 **KL 
 
 ## 多语言
 
-界面文案集中在 `Resources/i18n/catalog.json`（嵌入资源），每条为
-`S.<中文 SHA-256 前 8 位>` → `{ zh, en }`。XAML 用
+界面文案按语言拆在 `Resources/i18n/zh.json` / `en.json`（嵌入资源），每条为
+`S.<中文 SHA-256 前 8 位>` → 文案。XAML 用
 `{DynamicResource S.xxxx}`，C# 用 `Loc.T("中文")` / `Loc.F("模板 {0}", 参数)`；
 `Services/Localization.cs` 在语言切换时把当前语言写入 `Application.Resources`。
 
 - `python scripts/i18n_extract.py`：把 XAML 中文字面量抽到 catalog 并改写为 key（只新增，不覆盖译文）。
 - `python scripts/check_i18n.py`：校验 key 完整、zh/en 非空、占位符一致，并找出未迁移的中文字面量；
   `// i18n-keep` 标记的旧数据迁移值、协议值和发给模型的 prompt 不参与翻译。
-- 新增文案时先在 catalog 补 `en`，否则 checker 会失败。
+- 新增文案时先在 `en.json` 补译文，否则 checker 会失败。
 
 ## 配置与数据
 

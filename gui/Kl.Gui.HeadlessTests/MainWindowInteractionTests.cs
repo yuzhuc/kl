@@ -1,4 +1,4 @@
-
+﻿
 using Avalonia.Controls.Primitives;
 using Avalonia.Automation;
 using Avalonia.Automation.Peers;
@@ -117,6 +117,16 @@ public sealed class MainWindowInteractionTests
         Avalonia.Threading.Dispatcher.UIThread.RunJobs();
         window.UpdateLayout();
 
+        var tile = window.GetVisualDescendants()
+            .OfType<Button>()
+            .First(control => control.DataContext is PluginItemViewModel
+                && control.Classes.Contains("dock-slot")
+                && control.IsEffectivelyVisible);
+        tile.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        window.UpdateLayout();
+
+        Assert.True(vm.ShowPluginDetail);
         var button = window.GetVisualDescendants()
             .OfType<Button>()
             .First(control => control.Content as string == "重新载入" && control.IsEffectivelyVisible);
@@ -129,6 +139,122 @@ public sealed class MainWindowInteractionTests
         Avalonia.Threading.Dispatcher.UIThread.RunJobs();
 
         Assert.Contains("demo", core.ReloadedPlugins);
+        window.Close();
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+    });
+
+    [Fact]
+    public void PluginPillsSwitchTabs() => _avalonia.Run(() =>
+    {
+        using var temp = new TempDirectory();
+        var store = temp.CreateStore();
+        TestData.Seed(store, temp.Path);
+        var core = new FakeCoreSessionService();
+        var vm = TestData.CreateViewModel(temp, store, core);
+        var window = new MainWindow(vm);
+        window.Show();
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+
+        vm.Navigate(AppSection.Plugins);
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        window.UpdateLayout();
+
+        Assert.True(vm.IsPluginsList);
+        var skillsPill = window.GetVisualDescendants()
+            .OfType<Button>()
+            .Single(control => control.Name == "SkillsPillButton");
+        Assert.True(skillsPill.IsEffectivelyVisible);
+        skillsPill.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        Assert.True(vm.IsSkillsList);
+
+        var pluginsPill = window.GetVisualDescendants()
+            .OfType<Button>()
+            .Single(control => control.Name == "PluginsPillButton");
+        pluginsPill.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        Assert.True(vm.IsPluginsList);
+
+        window.Close();
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+    });
+
+
+
+    [Fact]
+    public void PluginEmptyStateUsesCodexType() => _avalonia.Run(() =>
+    {
+        using var temp = new TempDirectory();
+        var store = temp.CreateStore();
+        TestData.Seed(store, temp.Path);
+        var core = new FakeCoreSessionService();
+        var vm = TestData.CreateViewModel(temp, store, core);
+        var window = new MainWindow(vm);
+        window.Show();
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+
+        vm.Navigate(AppSection.Plugins);
+        vm.RefreshPluginsAsync().GetAwaiter().GetResult();
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        window.UpdateLayout();
+
+        Assert.True(vm.ShowNoPlugins);
+        var empty = window.GetVisualDescendants()
+            .OfType<TextBlock>()
+            .Single(control => control.Text == "暂无本地插件" && control.IsEffectivelyVisible);
+        Assert.Equal(14, empty.FontSize);
+
+        window.Close();
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+    });
+
+    [Fact]
+    public void AutomationEmptyTitleUsesCodexType() => _avalonia.Run(() =>
+    {
+        using var temp = new TempDirectory();
+        var store = temp.CreateStore();
+        TestData.Seed(store, temp.Path);
+        var vm = TestData.CreateViewModel(temp, store, new FakeCoreSessionService());
+        var window = new MainWindow(vm);
+        window.Show();
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+
+        vm.Navigate(AppSection.Automation);
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        window.UpdateLayout();
+
+        Assert.True(vm.ShowNoAutomations);
+        var empty = window.GetVisualDescendants()
+            .OfType<TextBlock>()
+            .Single(control => control.Text == vm.AutomationEmptyTitle && control.IsEffectivelyVisible);
+        Assert.Equal(14, empty.FontSize);
+
+        window.Close();
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+    });
+
+    [Fact]
+    public void LibraryEmptyUsesCodexType() => _avalonia.Run(() =>
+    {
+        using var temp = new TempDirectory();
+        var store = temp.CreateStore();
+        TestData.Seed(store, temp.Path);
+        var vm = TestData.CreateViewModel(temp, store, new FakeCoreSessionService());
+        var window = new MainWindow(vm);
+        window.Show();
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+
+        vm.Navigate(AppSection.Library);
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        window.UpdateLayout();
+
+        Assert.False(vm.HasLibraryItems);
+        var empty = window.GetVisualDescendants()
+            .OfType<TextBlock>()
+            .Single(control => control.Text == vm.LibraryEmptyText && control.IsEffectivelyVisible);
+        Assert.Equal(14, empty.FontSize);
+        Assert.Equal(Avalonia.Layout.HorizontalAlignment.Center, empty.HorizontalAlignment);
+
         window.Close();
         Avalonia.Threading.Dispatcher.UIThread.RunJobs();
     });
@@ -641,7 +767,6 @@ public sealed class MainWindowInteractionTests
         window.Close();
         Avalonia.Threading.Dispatcher.UIThread.RunJobs();
     });
-
 
     [Fact]
     public void NarrowWindowMatrixKeepsPrimaryControlsInBounds() => _avalonia.Run(() =>
@@ -1360,7 +1485,6 @@ public sealed class MainWindowInteractionTests
         window.Close();
         Avalonia.Threading.Dispatcher.UIThread.RunJobs();
     });
-
 
     [Fact]
     public void SidebarResizeHandleDragsAndPersistsWidth() => _avalonia.Run(() =>
@@ -2241,12 +2365,12 @@ public sealed class MainWindowInteractionTests
         vm.SetPermissionMode("auto");
         Dispatcher.UIThread.RunJobs();
         var calm = Assert.IsType<Avalonia.Media.SolidColorBrush>(label.Foreground);
-        Assert.Equal(Avalonia.Media.Color.Parse("#737375"), calm.Color);
+        Assert.Equal(Avalonia.Media.Color.Parse("#7C7D81"), calm.Color);
  
         vm.SetPermissionMode("full");
         Dispatcher.UIThread.RunJobs();
         var warn = Assert.IsType<Avalonia.Media.SolidColorBrush>(label.Foreground);
-        Assert.Equal(Avalonia.Media.Color.Parse("#E25507"), warn.Color);
+        Assert.Equal(Avalonia.Media.Color.Parse("#7C7D81"), warn.Color);
  
         window.Close();
         Dispatcher.UIThread.RunJobs();

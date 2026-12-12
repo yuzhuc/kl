@@ -212,7 +212,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
             _activeWorkspace = workspace;
             _activeWorkspace.IsSelected = true;
         }
-        _activeWorkspace.IsExpanded = IsWorkMode;
+        workspace.IsExpanded = true;
         _activeSession = session;
         _activeSessionItem = workspace.Sessions.First(item => item.Id == session.Id);
         _activeSessionItem.IsSelected = true;

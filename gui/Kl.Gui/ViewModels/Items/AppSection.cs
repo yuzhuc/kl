@@ -5,8 +5,8 @@ public enum AppSection
 {
     Chat,
     Library,
-    Projects,
     Plugins,
     Automation,
+    Projects,
     Settings
 }

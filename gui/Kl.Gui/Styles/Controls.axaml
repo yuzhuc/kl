@@ -1,4 +1,4 @@
-<Styles xmlns="https://github.com/avaloniaui"
+﻿<Styles xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
 
         <Style Selector="ToolTip">
@@ -290,6 +290,67 @@
         <Style Selector="Grid.session-row-container:pointerover Button.row-action">
             <Setter Property="Opacity" Value="1" />
         </Style>
+        <Style Selector="Grid.session-row-container.active Button.row-action">
+            <Setter Property="Opacity" Value="1" />
+        </Style>
+        <Style Selector="Grid.project-row-container StackPanel.project-actions">
+            <Setter Property="Opacity" Value="0.55" />
+            <Setter Property="Transitions" Value="{x:Null}" />
+        </Style>
+        <Style Selector="Grid.project-row-container:pointerover StackPanel.project-actions">
+            <Setter Property="Opacity" Value="1" />
+        </Style>
+        <Style Selector="Grid.project-row-container Button.row-action">
+            <Setter Property="Opacity" Value="1" />
+        </Style>
+        <Style Selector="Path.project-chevron">
+            <Setter Property="Opacity" Value="0" />
+            <Setter Property="Transitions" Value="{x:Null}" />
+        </Style>
+        <Style Selector="Grid.project-row-container:pointerover Path.project-chevron">
+            <Setter Property="Opacity" Value="1" />
+        </Style>
+        <Style Selector="Grid.lib-row-container CheckBox.lib-check">
+            <Setter Property="Opacity" Value="0" />
+            <Setter Property="Transitions" Value="{x:Null}" />
+        </Style>
+        <Style Selector="Grid.lib-row-container:pointerover CheckBox.lib-check">
+            <Setter Property="Opacity" Value="1" />
+        </Style>
+        <Style Selector="CheckBox.lib-check:checked">
+            <Setter Property="Opacity" Value="1" />
+        </Style>
+        <Style Selector="Grid.lib-row-container:pointerover Button.row-action">
+            <Setter Property="Opacity" Value="1" />
+        </Style>
+        <Style Selector="Button.lib-viewbtn">
+            <Setter Property="Opacity" Value="0.45" />
+            <Setter Property="Transitions" Value="{x:Null}" />
+        </Style>
+        <Style Selector="Button.lib-viewbtn.active">
+            <Setter Property="Opacity" Value="1" />
+            <Setter Property="Background" Value="{DynamicResource ActiveFill}" />
+        </Style>
+        <Style Selector="Border.market-row">
+            <Setter Property="Background" Value="{DynamicResource MenuFillZero}" />
+            <Setter Property="CornerRadius" Value="12" />
+            <Setter Property="Padding" Value="12,10" />
+            <Setter Property="Cursor" Value="Hand" />
+        </Style>
+        <Style Selector="Border.market-row:pointerover">
+            <Setter Property="Background" Value="{DynamicResource SurfaceHover}" />
+        </Style>
+        <Style Selector="Border.template-card">
+            <Setter Property="Background" Value="{DynamicResource MenuFillZero}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource Line}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="16" />
+            <Setter Property="Padding" Value="20,16" />
+            <Setter Property="Cursor" Value="Hand" />
+        </Style>
+        <Style Selector="Border.template-card:pointerover">
+            <Setter Property="Background" Value="{DynamicResource SurfaceHover}" />
+        </Style>
         <Style Selector="Button.row-action:pointerover">
             <Setter Property="Background" Value="Transparent" />
         </Style>
@@ -400,7 +461,8 @@
             <Setter Property="Transitions" Value="{x:Null}" />
         </Style>
         <Style Selector="Button.row TextBlock">
-            <Setter Property="Foreground" Value="{DynamicResource SidebarText}" />
+            <Setter Property="Foreground" Value="{DynamicResource SidebarRowText}" />
+            <Setter Property="FontWeight" Value="SemiBold" />
         </Style>
         <Style Selector="Button.row Path">
             <Setter Property="Stroke" Value="{DynamicResource SidebarText}" />
@@ -433,7 +495,8 @@
             <Setter Property="Transitions" Value="{x:Null}" />
         </Style>
         <Style Selector="Button.session-row TextBlock">
-            <Setter Property="Foreground" Value="{DynamicResource SidebarText}" />
+            <Setter Property="Foreground" Value="{DynamicResource SidebarRowText}" />
+            <Setter Property="FontWeight" Value="SemiBold" />
             <Setter Property="Transitions" Value="{x:Null}" />
         </Style>
         <Style Selector="Button.session-row:pointerover">
@@ -443,7 +506,7 @@
             <Setter Property="Background" Value="{DynamicResource SidebarActiveFill}" />
         </Style>
         <Style Selector="Button.session-row.active TextBlock">
-            <Setter Property="Foreground" Value="{DynamicResource SidebarText}" />
+            <Setter Property="Foreground" Value="{DynamicResource SidebarTextHover}" />
         </Style>
 
         <!-- Recent section chevron: rotates while the section collapses -->
@@ -610,6 +673,54 @@
             <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
         </Style>
 
+        <!-- Browse pages pill tabs: 36px pill, 12px medium. -->
+        <Style Selector="Button.browse-pill">
+            <Setter Property="Height" Value="36" />
+            <Setter Property="Padding" Value="16,0" />
+            <Setter Property="CornerRadius" Value="18" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Background" Value="{DynamicResource HoverFillZero}" />
+            <Setter Property="Foreground" Value="{DynamicResource TextSecondary}" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontWeight" Value="Medium" />
+        </Style>
+        <Style Selector="Button.browse-pill:pointerover">
+            <Setter Property="Background" Value="{DynamicResource HoverFill}" />
+        </Style>
+        <Style Selector="Button.browse-pill.active">
+            <Setter Property="Background" Value="{DynamicResource ActiveFill}" />
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
+        </Style>
+
+        <!-- Plugins page icon dock: 44px slots with 36px tiles; hover lifts the tile. -->
+        <Style Selector="Button.dock-slot">
+            <Setter Property="Width" Value="44" />
+            <Setter Property="Height" Value="44" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Background" Value="{DynamicResource HoverFillZero}" />
+            <Setter Property="CornerRadius" Value="10" />
+        </Style>
+        <Style Selector="Button.dock-slot Border.dock-tile">
+            <Setter Property="RenderTransform" Value="translateY(0px)" />
+        </Style>
+        <Style Selector="Button.dock-slot:pointerover Border.dock-tile">
+            <Setter Property="RenderTransform" Value="translateY(-4px)" />
+        </Style>
+
+        <!-- Skills tab cards: rounded-2xl bordered cards with a 40px icon. -->
+        <Style Selector="Border.skill-card">
+            <Setter Property="Background" Value="{DynamicResource CardFill}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource SettingsCardBorder}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="16" />
+            <Setter Property="Padding" Value="8" />
+            <Setter Property="Cursor" Value="Hand" />
+        </Style>
+        <Style Selector="Border.skill-card:pointerover">
+            <Setter Property="Background" Value="{DynamicResource ElevatedHover}" />
+        </Style>
+
         <Style Selector="Button.terminal-open-card">
             <Setter Property="Width" Value="109" />
             <Setter Property="Height" Value="88" />
@@ -666,6 +777,7 @@
         <Style Selector="Button.save-light:pressed">
             <Setter Property="Background" Value="{DynamicResource PrimaryButtonPressedFill}" />
         </Style>
+        <Style Selector="Button.save-light Path">             <Setter Property="Stroke" Value="{DynamicResource PrimaryButtonText}" />         </Style>
 
         <!-- context menus (Codex-like) -->
         <Style Selector="ContextMenu">
@@ -1759,7 +1871,7 @@
             <Setter Property="Foreground" Value="{DynamicResource PermissionCalmText}" />
         </Style>
         <Style Selector="Button.permission-chip TextBlock.perm-label.warn">
-            <Setter Property="Foreground" Value="{DynamicResource WarningAccent}" />
+            <Setter Property="Foreground" Value="{DynamicResource PermissionCalmText}" />
         </Style>
         <Style Selector="Button.permission-row">
             <Setter Property="Padding" Value="4,3" />

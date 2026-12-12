@@ -44,3 +44,13 @@ pnpm-debug.log*
 
 # Local GUI reference material
 /.gui-ref/
+
+# GUI parity working files (screenshots, one-off scripts, probe logs)
+/pix-*.png
+/*.log
+/*.ps1
+/winlist.csv
+/cardhit*.txt
+/tmp-npm/
+/.codex-src/
+

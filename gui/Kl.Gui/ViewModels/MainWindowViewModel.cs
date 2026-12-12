@@ -1,4 +1,4 @@
-using System.Collections.ObjectModel;
+﻿using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Globalization;
 using System.Runtime.CompilerServices;
@@ -60,9 +60,9 @@ public sealed partial class MainWindowViewModel : ObservableObject
     private bool _isChatPage = true;
     private bool _isLibraryPage;
     private bool _isCodeReviewDraftActive;
-    private bool _isProjectsPage;
     private bool _isPluginsPage;
     private bool _isAutomationPage;
+    private bool _isProjectsPage;
     private bool _isSettingsPage;
     private bool _isRenameDialogOpen;
     private bool _isDeleteDialogOpen;
@@ -78,8 +78,15 @@ public sealed partial class MainWindowViewModel : ObservableObject
     private AutomationItemViewModel? _automationDialogTarget;
     private AutomationItemViewModel? _automationDeleteTarget;
     private AutomationIntervalOption? _selectedAutomationInterval;
-    private string _automationName = string.Empty;
     private string _automationPrompt = string.Empty;
+    private string _automationName = string.Empty;
+    private string _automationRepeat = "daily";
+    private string _automationTimeOfDay = "09:00";
+    private string _automationNotify = "important";
+    private bool _automationRunLocal = true;
+    private bool _automationNewChat;
+    private string _automationModel = string.Empty;
+    private bool _isAutomationAdvancedOpen;
     private string _automationDialogStatus = string.Empty;
     private string _automationDeletePrompt = string.Empty;
     private bool _isAutomationDialogOpen;
@@ -118,6 +125,13 @@ public sealed partial class MainWindowViewModel : ObservableObject
         LoadRemoteCoreSettings();
         RefreshPinnedRailItems();
         BuildWorkspaceItems();
+        Workspaces.CollectionChanged += (_, _) =>
+        {
+            if (IsProjectsPage)
+            {
+                RebuildProjectRows();
+            }
+        };
         _activeWorkspace = Workspaces.First(workspace => workspace.Id == _state.ActiveWorkspaceId);
         _activeWorkspace.IsSelected = true;
         StartDraftSession();
@@ -241,6 +255,10 @@ public sealed partial class MainWindowViewModel : ObservableObject
                 _isSettingsPage = value;
                 OnPropertyChanged(nameof(IsSettingsPage));
                 OnPropertyChanged(nameof(ShowChatPanelToggle));
+                OnPropertyChanged(nameof(ShowHomeSidebar));
+                        OnPropertyChanged(nameof(ShowPluginsSidebar));
+                        OnPropertyChanged(nameof(ShowAutomationSidebar));
+                        OnPropertyChanged(nameof(HasSecondSidebar));
             }
         }
     }
@@ -345,7 +363,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
     /// <summary>Any modal dialog owns the keyboard; the terminal must not eat its keys.</summary>
     public bool IsModalDialogOpen => IsRenameDialogOpen || IsDeleteDialogOpen || IsCloseConfirmOpen
-        || IsCreateProjectDialogOpen || IsAutomationDialogOpen || IsAutomationDeleteDialogOpen
+        || IsCreateProjectDialogOpen || IsAutomationDialogOpen || IsAutomationDeleteDialogOpen || IsLibraryNoteDialogOpen
         || IsWorktreeDeleteConfirmOpen;
 
     private bool _isCloseConfirmOpen;
@@ -622,9 +640,9 @@ public sealed partial class MainWindowViewModel : ObservableObject
         {
             AppSection.Chat => _isChatPage,
             AppSection.Library => _isLibraryPage,
-            AppSection.Projects => _isProjectsPage,
             AppSection.Plugins => _isPluginsPage,
             AppSection.Automation => _isAutomationPage,
+            AppSection.Projects => _isProjectsPage,
             _ => false
         };
         if (sameSection)
@@ -635,19 +653,24 @@ public sealed partial class MainWindowViewModel : ObservableObject
         _isChatPage = section == AppSection.Chat;
         _isLibraryPage = section == AppSection.Library;
         _isCodeReviewDraftActive = false;
-        _isProjectsPage = section == AppSection.Projects;
         _isPluginsPage = section == AppSection.Plugins;
         _isAutomationPage = section == AppSection.Automation;
+        _isProjectsPage = section == AppSection.Projects;
         _isSettingsPage = false;
         IsSettingsOpen = false;
         OnPropertyChanged(nameof(IsChatPage));
         OnPropertyChanged(nameof(ShowChatPanelToggle));
+        OnPropertyChanged(nameof(ShowHomeSidebar));
+        OnPropertyChanged(nameof(ShowPluginsSidebar));
+        OnPropertyChanged(nameof(ShowAutomationSidebar));
+        OnPropertyChanged(nameof(HasSecondSidebar));
+        OnPropertyChanged(nameof(ShowSidebarToggle));
         OnPropertyChanged(nameof(IsLibraryPage));
-        OnPropertyChanged(nameof(IsProjectsPage));
         OnPropertyChanged(nameof(IsPluginsPage));
         OnPropertyChanged(nameof(IsPluginsList));
         OnPropertyChanged(nameof(IsSkillsList));
         OnPropertyChanged(nameof(IsAutomationPage));
+        OnPropertyChanged(nameof(IsProjectsPage));
         OnPropertyChanged(nameof(IsSettingsPage));
         OnPropertyChanged(nameof(ShowConversationHeader));
         OnPropertyChanged(nameof(HeaderTitle));
@@ -655,6 +678,8 @@ public sealed partial class MainWindowViewModel : ObservableObject
         UpdatePinnedRailActiveState();
         if (section == AppSection.Plugins)
         {
+            ClosePluginDetail();
+            CloseSkillDetail();
             if (_isSkillsList)
             {
                 _isSkillsList = false;
@@ -672,6 +697,19 @@ public sealed partial class MainWindowViewModel : ObservableObject
                 automation.NotifyStateChanged();
             }
             ApplyAutomationFilter();
+            if (SelectedAutomation is null || !Automations.Contains(SelectedAutomation))
+            {
+                SelectFirstAutomation();
+            }
+        }
+        if (section == AppSection.Projects)
+        {
+            RebuildProjectRows();
+        }
+        if (section == AppSection.Library)
+        {
+            CloseLibraryViewer();
+            RebuildVisibleLibraryItems();
         }
     }
 
@@ -691,7 +729,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
         {
             desired.Add(new PinnedRailItemViewModel(isProject: true, label: Loc.T("项目"))
             {
-                IsActive = IsProjectsPage
+                IsActive = false
             });
         }
 
@@ -724,7 +762,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
     {
         foreach (var item in PinnedRailItems)
         {
-            item.IsActive = item.IsProject ? IsProjectsPage : _isCodeReviewDraftActive;
+            item.IsActive = item.IsProject ? _isProjectsPage : _isCodeReviewDraftActive;
         }
     }
 

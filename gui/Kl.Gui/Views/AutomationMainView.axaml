@@ -4,135 +4,130 @@
              x:Class="Kl.Gui.Views.AutomationMainView"
              x:DataType="vm:MainWindowViewModel">
                     <!-- ===================== Automation page ===================== -->
-                    <ScrollViewer IsVisible="{Binding IsAutomationPage}" VerticalScrollBarVisibility="Auto">
-                        <Grid MaxWidth="960" HorizontalAlignment="Stretch" Margin="40,28,40,40"
-                              RowDefinitions="Auto,Auto,Auto,Auto,Auto">
-                            <Grid Grid.Row="0" ColumnDefinitions="*,Auto">
-                                <StackPanel Spacing="6">
-                                    <TextBlock Classes="page-title" Text="{DynamicResource S.3088cc46}" />
-                                    <TextBlock Classes="page-subtitle"
-                                               Text="{DynamicResource S.cc26991c}" />
-                                </StackPanel>
-                                <Button Grid.Column="1" Classes="primary" Click="OnNewAutomationClicked"
-                                        Content="{DynamicResource S.50ef2f4c}" VerticalAlignment="Center" />
-                            </Grid>
-
-                            <Grid Grid.Row="1" ColumnDefinitions="Auto,*,Auto" Margin="0,18,0,16">
-                                <StackPanel Orientation="Horizontal" Spacing="6">
-                                    <Button Classes="filter" Classes.active="{Binding IsAutomationFilterAll}"
-                                            Click="OnAutomationFilterAllClicked" Content="{DynamicResource S.5c55a679}" />
-                                    <Button Classes="filter" Classes.active="{Binding IsAutomationFilterActive}"
-                                            Click="OnAutomationFilterActiveClicked" Content="{DynamicResource S.8a4ef3e4}" />
-                                    <Button Classes="filter" Classes.active="{Binding IsAutomationFilterEnded}"
-                                            Click="OnAutomationFilterEndedClicked" Content="{DynamicResource S.d79b1d0e}" />
-                                </StackPanel>
-                                <Border Grid.Column="2" Classes="search-field" Width="320">
-                                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="7">
-                                        <Path Width="13" Height="13" Data="{StaticResource SearchIcon}"
-                                              Stretch="Uniform" Stroke="{DynamicResource TextTertiary}"
-                                              StrokeThickness="1.35" StrokeLineCap="Round" StrokeJoin="Round"
-                                              Fill="Transparent" VerticalAlignment="Center" />
-                                        <TextBox x:Name="AutomationSearchBox" Grid.Column="1" Classes="search"
-                                                 Text="{Binding AutomationSearch, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                                 PlaceholderText="{DynamicResource S.99360e74}" VerticalAlignment="Center" />
-                                    </Grid>
-                                </Border>
-                            </Grid>
-
-                            <Border Grid.Row="3" IsVisible="{Binding ShowNoAutomations}" Padding="0,50,0,0">
-                                <StackPanel Spacing="12" HorizontalAlignment="Center">
-                                    <Path Width="36" Height="36" Data="{StaticResource ClockIcon}"
+                    <Grid IsVisible="{Binding IsAutomationPage}">
+                        <ScrollViewer VerticalScrollBarVisibility="Auto"
+                                      HorizontalScrollBarVisibility="Disabled">
+                            <StackPanel Margin="40,72,40,40">
+                                <StackPanel Spacing="10" IsVisible="{Binding !ShowAutomationDetail}"
+                                            HorizontalAlignment="Center" MaxWidth="880">
+                                    <Path Width="40" Height="40"
+                                          Data="M6 3h12a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z M4 10h16 M9 13.2l2.2 2.2 4.6-4.8 M9 1.8V5 M15 1.8V5"
                                           Stretch="Uniform" Stroke="{DynamicResource TextTertiary}"
-                                          StrokeThickness="1.1" StrokeLineCap="Round" StrokeJoin="Round"
+                                          StrokeThickness="1.2" StrokeLineCap="Round" StrokeJoin="Round"
                                           Fill="Transparent" HorizontalAlignment="Center" />
-                                    <StackPanel Spacing="4" HorizontalAlignment="Center">
-                                        <TextBlock Text="{Binding AutomationEmptyTitle}" FontSize="15"
-                                                   Foreground="{DynamicResource TextSecondary}"
-                                                   HorizontalAlignment="Center" />
-                                        <TextBlock Text="{Binding AutomationEmptyDescription}" FontSize="12.5"
-                                                   Foreground="{DynamicResource TextCaption}"
-                                                   HorizontalAlignment="Center" />
-                                    </StackPanel>
-                                    <Button Classes="secondary" Click="OnNewAutomationClicked"
-                                            Content="{DynamicResource S.23a91d61}" HorizontalAlignment="Center" />
-                                </StackPanel>
-                            </Border>
-
-                            <ItemsControl Grid.Row="4" ItemsSource="{Binding Automations}"
-                                          IsVisible="{Binding HasAutomations}">
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate x:DataType="vm:AutomationItemViewModel">
-                                        <Border IsVisible="{Binding IsVisible}"
-                                                Background="{DynamicResource CardFill}" CornerRadius="12"
-                                                Padding="16,12" Margin="0,0,0,10">
-                                            <StackPanel Spacing="10">
-                                                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
-                                                    <Path Width="18" Height="18" Data="{StaticResource ClockIcon}"
-                                                          Stretch="Uniform" Stroke="{DynamicResource TextTertiary}"
-                                                          StrokeThickness="1.15" StrokeLineCap="Round"
-                                                          StrokeJoin="Round" Fill="Transparent"
-                                                          VerticalAlignment="Center" />
-                                                    <StackPanel Grid.Column="1" Spacing="3">
-                                                        <TextBlock Text="{Binding Name}" FontSize="14"
-                                                                   FontWeight="Medium"
-                                                                   Foreground="{DynamicResource TextPrimary}" />
-                                                        <TextBlock Text="{Binding Prompt}" FontSize="12"
-                                                                   Foreground="{DynamicResource TextTertiary}"
-                                                                   TextWrapping="Wrap" MaxHeight="40" />
+                                    <TextBlock Text="安排任务" FontSize="17" FontWeight="SemiBold"
+                                               Foreground="{DynamicResource TextPrimary}"
+                                               HorizontalAlignment="Center" />
+                                    <TextBlock Text="KL 可以帮你处理持续性任务，让你不必亲自动手。" FontSize="13"
+                                               Foreground="{DynamicResource TextSecondary}"
+                                               HorizontalAlignment="Center" Margin="0,0,0,28" />
+                                    <ItemsControl ItemsSource="{x:Static vm:MainWindowViewModel.AutomationTemplates}">
+                                        <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate>
+                                                <UniformGrid Columns="2" />
+                                            </ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate x:DataType="vm:AutomationTemplate">
+                                                <Border Classes="template-card" Margin="0,0,12,12"
+                                                        PointerPressed="OnTemplateClicked">
+                                                    <StackPanel Orientation="Horizontal" Spacing="12">
+                                                        <TextBlock Text="{Binding Emoji}" FontSize="20"
+                                                                   VerticalAlignment="Top" Margin="0,2,0,0" />
+                                                        <StackPanel Spacing="4" VerticalAlignment="Center">
+                                                            <TextBlock Text="{Binding Title}" FontSize="15"
+                                                                       FontWeight="SemiBold"
+                                                                       Foreground="{DynamicResource TextPrimary}" />
+                                                            <TextBlock Text="{Binding Description}" FontSize="13"
+                                                                       Foreground="{DynamicResource TextSecondary}"
+                                                                       TextWrapping="Wrap" />
+                                                        </StackPanel>
                                                     </StackPanel>
-                                                    <Border Grid.Column="2" Background="{DynamicResource ActiveFill}"
-                                                            CornerRadius="999" Padding="9,3"
-                                                            VerticalAlignment="Top">
-                                                        <TextBlock Text="{Binding StateLabel}" FontSize="10"
-                                                                   Foreground="{DynamicResource TextSecondary}" />
-                                                    </Border>
-                                                </Grid>
-
-                                                <Grid ColumnDefinitions="Auto,Auto,Auto,*" ColumnSpacing="16"
-                                                      Margin="30,0,0,0">
-                                                    <TextBlock Text="{Binding IntervalLabel}" FontSize="10"
-                                                               Foreground="{DynamicResource TextCaption}" />
-                                                    <TextBlock Grid.Column="1" Text="{Binding NextRunLabel}"
-                                                               FontSize="10"
-                                                               Foreground="{DynamicResource TextCaption}" />
-                                                    <TextBlock Grid.Column="2" Text="{Binding LastRunLabel}"
-                                                               FontSize="10"
-                                                               Foreground="{DynamicResource TextCaption}" />
-                                                    <TextBlock Grid.Column="3" Text="{Binding StatusLabel}"
-                                                               FontSize="10"
-                                                               Foreground="{DynamicResource TextCaption}" />
-                                                </Grid>
-
-                                                <Border IsVisible="{Binding HasLastResult}"
-                                                        Background="{DynamicResource ToolCardFill}"
-                                                        CornerRadius="8" Padding="12,9" Margin="30,0,0,0">
-                                                    <ScrollViewer MaxHeight="96"
-                                                                  VerticalScrollBarVisibility="Auto">
-                                                        <SelectableTextBlock Text="{Binding LastResult}"
-                                                                             FontSize="11" LineHeight="18"
-                                                                             Foreground="{DynamicResource TextTertiary}"
-                                                                             TextWrapping="Wrap" />
-                                                    </ScrollViewer>
                                                 </Border>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
 
-                                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right"
-                                                            Spacing="8">
-                                                    <Button Classes="secondary" Click="OnRunAutomationClicked"
-                                                            IsEnabled="{Binding CanRun}"
-                                                            Content="{Binding RunButtonLabel}" />
-                                                    <Button Classes="secondary" Click="OnToggleAutomationClicked"
-                                                            IsEnabled="{Binding CanEdit}"
-                                                            Content="{Binding ToggleLabel}" />
-                                                    <Button Classes="secondary" Click="OnEditAutomationClicked"
-                                                            IsEnabled="{Binding CanEdit}" Content="{DynamicResource S.05183656}" />
-                                                    <Button Classes="secondary" Click="OnDeleteAutomationClicked"
-                                                            IsEnabled="{Binding CanEdit}" Content="{DynamicResource S.2f9daa82}" />
-                                                </StackPanel>
-                                            </StackPanel>
-                                        </Border>
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
-                        </Grid>
-                    </ScrollViewer>
-</UserControl>
+                                <StackPanel IsVisible="{Binding ShowAutomationDetail}"
+                                            MaxWidth="880" HorizontalAlignment="Stretch">
+                                <StackPanel Spacing="0" DataContext="{Binding SelectedAutomation}">
+                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                                        <StackPanel Spacing="6" VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding Name}" FontSize="20" FontWeight="SemiBold"
+                                                       Foreground="{DynamicResource TextPrimary}"
+                                                       TextTrimming="CharacterEllipsis" />
+                                            <Border Background="{DynamicResource ActiveFill}"
+                                                    CornerRadius="999" Padding="9,3"
+                                                    HorizontalAlignment="Left">
+                                                <TextBlock Text="{Binding StateLabel}" FontSize="10"
+                                                           Foreground="{DynamicResource TextSecondary}" />
+                                            </Border>
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8"
+                                                    VerticalAlignment="Center">
+                                            <Button Classes="save-light" CornerRadius="999"
+                                                    Click="OnRunAutomationClicked"
+                                                    IsEnabled="{Binding CanRun}"
+                                                    Content="{Binding RunButtonLabel}" />
+                                            <Button Classes="subtle" Click="OnToggleAutomationClicked"
+                                                    IsEnabled="{Binding CanEdit}"
+                                                    Content="{Binding ToggleLabel}" />
+                                            <Button Classes="subtle" Click="OnEditAutomationClicked"
+                                                    IsEnabled="{Binding CanEdit}" Content="编辑" />
+                                            <Button Classes="subtle" Click="OnDeleteAutomationClicked"
+                                                    IsEnabled="{Binding CanEdit}" Content="删除" />
+                                        </StackPanel>
+                                    </Grid>
+
+                                    <TextBlock Text="{Binding Prompt}" FontSize="14"
+                                               Foreground="{DynamicResource TextPrimary}"
+                                               TextWrapping="Wrap" Margin="0,20,0,0" />
+
+                                    <Border Background="{DynamicResource SurfaceRaised}"
+                                            BorderBrush="{DynamicResource SurfaceRaisedBorder}" BorderThickness="1"
+                                            CornerRadius="12" Padding="16,12" Margin="0,20,0,0">
+                                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="24" RowSpacing="10"
+                                              RowDefinitions="Auto,Auto,Auto,Auto,Auto">
+                                            <TextBlock Grid.Row="0" Text="重复" FontSize="13"
+                                                       Foreground="{DynamicResource TextTertiary}" />
+                                            <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding RepeatLabel}"
+                                                       FontSize="13" Foreground="{DynamicResource TextPrimary}" />
+                                            <TextBlock Grid.Row="1" Text="时间" FontSize="13"
+                                                       Foreground="{DynamicResource TextTertiary}" />
+                                            <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding TimeLabel}"
+                                                       FontSize="13" Foreground="{DynamicResource TextPrimary}" />
+                                            <TextBlock Grid.Row="2" Text="通知" FontSize="13"
+                                                       Foreground="{DynamicResource TextTertiary}" />
+                                            <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding NotifyLabel}"
+                                                       FontSize="13" Foreground="{DynamicResource TextPrimary}" />
+                                            <TextBlock Grid.Row="3" Text="模型" FontSize="13"
+                                                       Foreground="{DynamicResource TextTertiary}" />
+                                            <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding ModelLabel}"
+                                                       FontSize="13" Foreground="{DynamicResource TextPrimary}" />
+                                            <TextBlock Grid.Row="4" Text="上次运行" FontSize="13"
+                                                       Foreground="{DynamicResource TextTertiary}" />
+                                            <TextBlock Grid.Row="4" Grid.Column="1" Text="{Binding LastRunLabel}"
+                                                       FontSize="13" Foreground="{DynamicResource TextPrimary}" />
+                                        </Grid>
+                                    </Border>
+
+                                    <TextBlock Text="{Binding NextRunLabel}" FontSize="12.5"
+                                               Foreground="{DynamicResource TextSecondary}" Margin="2,12,0,0" />
+
+                                    <Border IsVisible="{Binding HasLastResult}"
+                                            Background="{DynamicResource ToolCardFill}"
+                                            CornerRadius="8" Padding="12,9" Margin="0,12,0,0">
+                                        <ScrollViewer MaxHeight="160" VerticalScrollBarVisibility="Auto">
+                                            <SelectableTextBlock Text="{Binding LastResult}"
+                                                                 FontSize="11" LineHeight="18"
+                                                                 Foreground="{DynamicResource TextTertiary}"
+                                                                 TextWrapping="Wrap" />
+                                        </ScrollViewer>
+                                    </Border>
+                                </StackPanel>
+                                </StackPanel>
+                            </StackPanel>
+                        </ScrollViewer>
+                    </Grid>
+</UserControl>

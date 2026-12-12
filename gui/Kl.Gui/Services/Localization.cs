@@ -13,8 +13,8 @@ public sealed record LocalizationEntry(
     [property: JsonPropertyName("en")] string En);
 
 /// <summary>
-/// Loads the embedded zh/en catalog and publishes the active language as
-/// application resources so XAML can use {DynamicResource S.xxxxxxxx}.
+/// Loads the embedded zh.json/en.json catalogs and publishes the active
+/// language as application resources so XAML can use {DynamicResource S.xxxxxxxx}.
 /// </summary>
 public static class Localization
 {
@@ -108,32 +108,36 @@ public static class Localization
 
     private static void LoadCatalog()
     {
-        var assembly = typeof(Localization).Assembly;
-        var name = assembly.GetManifestResourceNames()
-            .FirstOrDefault(resource => resource.EndsWith("i18n.catalog.json", StringComparison.Ordinal));
-        if (name is null)
+        var zh = LoadStrings("i18n.zh.json");
+        var en = LoadStrings("i18n.en.json");
+        foreach (var (id, text) in zh)
         {
-            return;
-        }
-
-        using var stream = assembly.GetManifestResourceStream(name);
-        if (stream is null)
-        {
-            return;
-        }
-
-        var entries = JsonSerializer.Deserialize<Dictionary<string, LocalizationEntry>>(stream);
-        if (entries is null)
-        {
-            return;
-        }
-        foreach (var (id, entry) in entries)
-        {
+            var entry = new LocalizationEntry(text, en.GetValueOrDefault(id, string.Empty));
             ById[id] = entry;
             if (!string.IsNullOrEmpty(entry.Zh))
             {
                 ByChinese[entry.Zh] = entry;
             }
         }
+    }
+
+    private static Dictionary<string, string> LoadStrings(string suffix)
+    {
+        var empty = new Dictionary<string, string>(StringComparer.Ordinal);
+        var assembly = typeof(Localization).Assembly;
+        var name = assembly.GetManifestResourceNames()
+            .FirstOrDefault(resource => resource.EndsWith(suffix, StringComparison.Ordinal));
+        if (name is null)
+        {
+            return empty;
+        }
+
+        using var stream = assembly.GetManifestResourceStream(name);
+        if (stream is null)
+        {
+            return empty;
+        }
+
+        return JsonSerializer.Deserialize<Dictionary<string, string>>(stream) ?? empty;
     }
 }

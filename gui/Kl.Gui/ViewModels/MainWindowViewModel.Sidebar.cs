@@ -20,13 +20,18 @@ public sealed partial class MainWindowViewModel : ObservableObject
     public bool HasConversation => !IsEmpty;
     public bool IsChatPage => _isChatPage;
     public bool IsLibraryPage => _isLibraryPage;
-    public bool IsProjectsPage => _isProjectsPage;
     public bool IsPluginsPage => _isPluginsPage;
     public bool IsAutomationPage => _isAutomationPage;
+    public bool IsProjectsPage => _isProjectsPage;
     public bool IsSettingsPage => _isSettingsPage;
     public bool IsAddProjectPinned => _state.IsAddProjectPinned;
     public bool IsCodeReviewPinned => _state.IsCodeReviewPinned;
     public bool ShowConversationHeader => IsChatPage && HasConversation;
+    public bool ShowHomeSidebar => IsChatPage;
+    public bool ShowPluginsSidebar => IsPluginsPage;
+    public bool ShowAutomationSidebar => IsAutomationPage;
+    public bool HasSecondSidebar => IsChatPage || IsPluginsPage || IsAutomationPage;
+    public bool ShowSidebarToggle => HasSecondSidebar && !IsChatPage;
 
     public bool IsSidebarVisible
     {

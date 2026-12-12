@@ -5,6 +5,12 @@ namespace Kl.Gui.ViewModels;
 
 public sealed record AutomationIntervalOption(int Minutes, string Label);
 
+/// <summary>One Codex scheduled-task template card (emoji + title + prompt).</summary>
+public sealed record AutomationTemplate(string Emoji, string Title, string Description);
+
+/// <summary>One model row in the schedule dialog's model menu.</summary>
+public sealed record AutomationModelMenuItem(string Choice, string Label, bool IsChecked);
+
 public sealed class AutomationItemViewModel : ObservableObject
 {
     private bool _isRunning;
@@ -27,6 +33,55 @@ public sealed class AutomationItemViewModel : ObservableObject
     {
         get => _isVisible;
         set => SetProperty(ref _isVisible, value);
+    }
+
+    private bool _isSelected;
+
+    public bool IsSelected
+    {
+        get => _isSelected;
+        set => SetProperty(ref _isSelected, value);
+    }
+
+    public bool WeekdaysOnly => State.WeekdaysOnly;
+    public string TimeOfDay => State.TimeOfDay;
+    public string Notify => State.Notify;
+    public bool RunOnThisComputer => State.RunOnThisComputer;
+    public bool NewChatEachRun => State.NewChatEachRun;
+    public string Model => State.Model;
+
+    /// <summary>Codex repeat label derived from the stored interval.</summary>
+    public string RepeatLabel => (IntervalMinutes, State.WeekdaysOnly) switch
+    {
+        (1440, false) => Loc.T("每天"),
+        (1440, true) => Loc.T("工作日"),
+        (10080, _) => Loc.T("每周"),
+        _ => Loc.T("自定义"),
+    };
+
+    public string TimeLabel => Loc.F("{0} {1}", (TimeZoneLabel()), (TimeOfDay));
+
+    public string NotifyLabel => Notify switch
+    {
+        "all" => Loc.T("全部动态"),
+        "muted" => Loc.T("静音"),
+        _ => Loc.T("重要更新"),
+    };
+
+    public string ModelLabel => Model.Length > 0 ? Model : Loc.T("默认模型");
+
+    private static string TimeZoneLabel()
+    {
+        try
+        {
+            return TimeZoneInfo.Local.GetUtcOffset(DateTimeOffset.Now) == TimeSpan.FromHours(8)
+                ? Loc.T("中国时间")
+                : Loc.T("本地时间");
+        }
+        catch (TimeZoneNotFoundException)
+        {
+            return Loc.T("本地时间");
+        }
     }
 
     public bool Matches(string query)
@@ -81,6 +136,16 @@ public sealed class AutomationItemViewModel : ObservableObject
 
     public void NotifyStateChanged()
     {
+        OnPropertyChanged(nameof(WeekdaysOnly));
+        OnPropertyChanged(nameof(TimeOfDay));
+        OnPropertyChanged(nameof(Notify));
+        OnPropertyChanged(nameof(RunOnThisComputer));
+        OnPropertyChanged(nameof(NewChatEachRun));
+        OnPropertyChanged(nameof(Model));
+        OnPropertyChanged(nameof(RepeatLabel));
+        OnPropertyChanged(nameof(TimeLabel));
+        OnPropertyChanged(nameof(NotifyLabel));
+        OnPropertyChanged(nameof(ModelLabel));
         OnPropertyChanged(nameof(Name));
         OnPropertyChanged(nameof(Prompt));
         OnPropertyChanged(nameof(IsEnabled));

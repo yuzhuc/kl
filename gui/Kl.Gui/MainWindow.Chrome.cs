@@ -132,8 +132,8 @@ public partial class MainWindow : Window
         var size = (double)_viewModel.ContentFontSize;
         application.Resources["ChatContentFontSize"] = size;
         application.Resources["ChatCodeFontSize"] = (double)_viewModel.CodeFontSize;
-        // Codex keeps the conversation at 14/23; the line-height divisor is fixed.
-        application.Resources["ChatContentLineHeight"] = size + 9;
+        // Codex keeps the conversation at 14/22.
+        application.Resources["ChatContentLineHeight"] = size + 8;
         application.Resources["ChatSecondaryFontSize"] = size - 1;
         application.Resources["ChatSecondaryLineHeight"] = size + 6;
     }

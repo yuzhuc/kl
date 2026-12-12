@@ -132,7 +132,7 @@ dotnet run --project tui/Kl.Tui -- serve
 After `python scripts/build.py`, the desktop GUI can be started with:
 
 ```powershell
-D:\kl\bin\run-gui.bat
+D:\kl\bin\run-gui.vbs
 ```
 
 Closing the window hides it to the tray; `kl.exe --tray` starts hidden for login

@@ -1,4 +1,4 @@
-<Window xmlns="https://github.com/avaloniaui"
+﻿<Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
@@ -26,6 +26,7 @@
         Closing="OnWindowClosing">
 
     <Window.Resources>
+        <StreamGeometry x:Key="WorkspaceFolderIcon">M20 19A2 2 0 0 0 22 17V8A2 2 0 0 0 20 6H12.1A2 2 0 0 1 10.4 5.1L9.6 4.8A2 2 0 0 0 7.9 4H4A2 2 0 0 0 2 6V17A2 2 0 0 0 4 19Z</StreamGeometry>
         <DataTemplate x:Key="AttachmentChipTemplate" x:DataType="vm:AttachmentItemViewModel">
             <Border Background="{DynamicResource ElevatedHover}" CornerRadius="8" Padding="8,4" Margin="0,0,6,4">
                 <Grid ColumnDefinitions="Auto,Auto,Auto" ColumnSpacing="6">
@@ -45,52 +46,12 @@
             </Border>
         </DataTemplate>
 
-        <DataTemplate x:Key="WorkspaceRowTemplate" x:DataType="vm:WorkspaceItemViewModel">
-            <StackPanel IsVisible="{Binding IsVisible}">
-                <Grid Classes="session-row-container" Margin="8,0,8,1">
-                    <Grid.ContextMenu>
-                        <ContextMenu>
-                            <MenuItem Header="{DynamicResource S.173f88d2}" Click="OnWorkspacePinMenuClicked" />
-                            <MenuItem Header="{DynamicResource S.f37db12d}" Click="OnWorkspaceArchiveMenuClicked" />
-                            <MenuItem Header="{DynamicResource S.84663136}" Click="OnWorkspaceRemoveMenuClicked" />
-                        </ContextMenu>
-                    </Grid.ContextMenu>
-                    <Button Classes="row" Height="30" Padding="10,0" CornerRadius="8"  
-                            Click="OnWorkspaceClicked"
-                            PointerEntered="OnWorkspaceRowPointerEntered"
-                            PointerExited="OnWorkspaceRowPointerExited">
-                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6">
-                            <Path Width="16" Height="16" Data="{StaticResource FolderIcon}" Stretch="Uniform"
-                                  StrokeThickness="1.35"
-                                  StrokeLineCap="Round" StrokeJoin="Round" Fill="Transparent"
-                                  VerticalAlignment="Center" />
-                            <Grid Grid.Column="1" ColumnDefinitions="Auto,*" ColumnSpacing="6"
-                                  VerticalAlignment="Center" Margin="0,0,76,0">
-                                <TextBlock Text="{Binding Name}" FontSize="14"
-                                           TextTrimming="CharacterEllipsis"
-                                           TextWrapping="NoWrap" VerticalAlignment="Center" />
-                            </Grid>
-                        </Grid>
-                    </Button>
-                    <StackPanel Orientation="Horizontal" Spacing="4" HorizontalAlignment="Right"
-                                VerticalAlignment="Center" Margin="0,0,8,0">
-                        <Button Classes="row-action" Click="OnWorkspaceMoreClicked" ToolTip.Tip="{DynamicResource S.38844b13}" ToolTip.Placement="Top" ToolTip.VerticalOffset="-5">
-                            <Path Width="11" Height="11" Data="{StaticResource MoreDotsIcon}" Stretch="Uniform" />
-                        </Button>
-                        <Button Classes="row-action" Click="OnWorkspaceEditClicked" ToolTip.Tip="{DynamicResource S.577feeef}" ToolTip.Placement="Top" ToolTip.VerticalOffset="-5">
-                            <Path Width="12" Height="12" Data="{StaticResource SquarePenIcon}" Stretch="Uniform" />
-                        </Button>
-                    </StackPanel>
-                </Grid>
-            </StackPanel>
-        </DataTemplate>
-
         <DataTemplate x:Key="RecentSessionTemplate" x:DataType="vm:SessionItemViewModel">
-            <Grid Classes="session-row-container" IsVisible="{Binding IsListVisible}" Margin="8,0,8,1">
+            <Grid Classes="session-row-container" Classes.active="{Binding IsSelected}" IsVisible="{Binding IsListVisible}" Margin="8,0,8,1">
                 <Button Classes="session-row" Classes.active="{Binding IsSelected}" Click="OnSessionClicked"
                         PointerEntered="OnSessionRowPointerEntered"
                         PointerExited="OnSessionRowPointerExited">
-                    <TextBlock Text="{Binding Title}" FontSize="14" TextWrapping="NoWrap"
+                    <TextBlock Text="{Binding Title}" FontSize="13" FontWeight="Normal" TextWrapping="NoWrap"
                                TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
                                Margin="0,0,76,0" />
                 </Button>
@@ -115,6 +76,55 @@
                     </ContextMenu>
                 </Grid.ContextMenu>
             </Grid>
+        </DataTemplate>
+
+        <DataTemplate x:Key="WorkspaceRowTemplate" x:DataType="vm:WorkspaceItemViewModel">
+            <StackPanel IsVisible="{Binding IsVisible}">
+                <Grid Classes="session-row-container" Classes.active="{Binding IsSelected}" Margin="8,0,8,1">
+                    <Grid.ContextMenu>
+                        <ContextMenu>
+                            <MenuItem Header="{DynamicResource S.173f88d2}" Click="OnWorkspacePinMenuClicked" />
+                            <MenuItem Header="{DynamicResource S.f37db12d}" Click="OnWorkspaceArchiveMenuClicked" />
+                            <MenuItem Header="{DynamicResource S.84663136}" Click="OnWorkspaceRemoveMenuClicked" />
+                        </ContextMenu>
+                    </Grid.ContextMenu>
+                    <Button Classes="row" Classes.active="{Binding IsSelected}" Height="30" Padding="10,0" CornerRadius="8"
+                            Click="OnWorkspaceSidebarClicked"
+                            PointerEntered="OnWorkspaceRowPointerEntered"
+                            PointerExited="OnWorkspaceRowPointerExited">
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6">
+                            <Path Width="14" Height="14" Data="{StaticResource WorkspaceFolderIcon}" Stretch="Uniform"
+                                  Stroke="{DynamicResource SidebarRowText}"
+                                  StrokeThickness="1.4"
+                                  StrokeLineCap="Round" StrokeJoin="Round" Fill="Transparent"
+                                  VerticalAlignment="Center" />
+                            <Grid Grid.Column="1" ColumnDefinitions="Auto,*" ColumnSpacing="6"
+                                  VerticalAlignment="Center" Margin="0,0,76,0">
+                                <TextBlock Text="{Binding Name}" FontSize="13" FontWeight="Normal"
+                                           TextTrimming="CharacterEllipsis"
+                                           TextWrapping="NoWrap" VerticalAlignment="Center" />
+                            </Grid>
+                        </Grid>
+                    </Button>
+                    <StackPanel Orientation="Horizontal" Spacing="4" HorizontalAlignment="Right"
+                                VerticalAlignment="Center" Margin="0,0,8,0">
+                        <Button Classes="row-action" Click="OnWorkspaceMoreClicked" ToolTip.Tip="{DynamicResource S.38844b13}" ToolTip.Placement="Top" ToolTip.VerticalOffset="-5">
+                            <Path Width="11" Height="11" Data="{StaticResource MoreDotsIcon}" Stretch="Uniform" />
+                        </Button>
+                        <Button Classes="row-action" Click="OnWorkspaceEditClicked" ToolTip.Tip="{DynamicResource S.577feeef}" ToolTip.Placement="Top" ToolTip.VerticalOffset="-5">
+                            <Path Width="12" Height="12" Data="{StaticResource SquarePenIcon}" Stretch="Uniform" />
+                        </Button>
+                    </StackPanel>
+                </Grid>
+                <StackPanel IsVisible="{Binding ShowSessions}" Margin="22,0,0,0">
+                    <ItemsControl ItemsSource="{Binding Sessions}"
+                                  ItemTemplate="{StaticResource RecentSessionTemplate}"
+                                  ClipToBounds="True" />
+                    <TextBlock Text="{DynamicResource S.d0e28567}" IsVisible="{Binding HasNoSessions}"
+                               FontSize="12" Foreground="{DynamicResource SidebarRowText}"
+                               Margin="16,4,0,4" />
+                </StackPanel>
+            </StackPanel>
         </DataTemplate>
 
         <DataTemplate x:Key="ArchivedSessionTemplate" x:DataType="vm:SessionItemViewModel">
@@ -260,7 +270,7 @@
         </DataTemplate>
         <DataTemplate x:Key="ChatItemTemplate" x:DataType="vm:ChatItemViewModel">
             <Grid>
-                <!-- user bubble -->
+                <!-- user message -->
                 <StackPanel IsVisible="{Binding IsUser}" Margin="0,0,0,25" Spacing="18">
                     <TextBlock Text="{Binding TurnLabel}" IsVisible="{Binding HasTurnLabel}"
                                FontSize="12" Foreground="{DynamicResource TimestampFill}" HorizontalAlignment="Center"
@@ -587,19 +597,6 @@
                                 </Canvas>
                             </Viewbox>
                         </Button>
-                        <Button x:Name="ProjectsRailButton" Classes="rail" Classes.active="{Binding IsProjectsPage}"
-                                HorizontalAlignment="Center" Click="OnNavProjectsClicked" Tag="项目"
-                                ToolTip.Tip="{DynamicResource S.79f326be}" ToolTip.Placement="Right" ToolTip.HorizontalOffset="12" ToolTip.VerticalOffset="-2"
-                                ToolTip.ShowDelay="450">
-                            <Viewbox Width="20" Height="20">
-                                <Canvas Width="24" Height="24">
-                                    <Path Classes="rail-line" Data="{StaticResource RailProjectsIcon}" Stretch="None"
-                                          StrokeThickness="1.6" />
-                                    <Path Classes="rail-solid" Data="{StaticResource RailProjectsIcon}" Stretch="None" />
-                                    <Ellipse Width="3.4" Height="3.4" Canvas.Left="9.3" Canvas.Top="10.3" />
-                                </Canvas>
-                            </Viewbox>
-                        </Button>
                         <Button x:Name="AutomationRailButton" Classes="rail" Classes.active="{Binding IsAutomationPage}"
                                 HorizontalAlignment="Center" Click="OnNavAutomationClicked" Tag="定时任务"
                                 ToolTip.Tip="{DynamicResource S.3c39e9bd}" ToolTip.Placement="Right" ToolTip.HorizontalOffset="12" ToolTip.VerticalOffset="-2"
@@ -683,19 +680,20 @@
 
             <!-- sidebar -->
             <Border x:Name="SidebarPanelBorder" Grid.Column="1" Width="284" ClipToBounds="True"
+                    IsVisible="{Binding HasSecondSidebar}"
                     IsEnabled="{Binding !IsSettingsOpen}"
                     Background="{DynamicResource SidebarFill}"
                     BorderBrush="{DynamicResource SidebarContentDivider}" BorderThickness="0,0,1,0">
                 <Grid>
                     <!-- chat sidebar -->
-                    <Grid IsVisible="{Binding IsChatPage}" RowDefinitions="Auto,Auto,Auto,*">
+                    <Grid IsVisible="{Binding ShowHomeSidebar}" RowDefinitions="Auto,Auto,Auto,*">
                         <Grid Grid.Row="0" Height="29" ColumnDefinitions="*,Auto" Margin="18,12,11,0">
                             <Button x:Name="ProductMenuButton" Classes="product-menu-toggle"
                                     HorizontalAlignment="Left" VerticalAlignment="Center"
                                     Click="OnProductMenuClicked" ToolTip.Tip="{DynamicResource S.8b79f904}">
                                 <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                                    <TextBlock Text="kl" FontSize="17" FontWeight="SemiBold"
-                                               Foreground="{DynamicResource SidebarText}" />
+                                    <TextBlock Text="kl" FontSize="18" FontWeight="SemiBold"
+                                               Foreground="{DynamicResource SidebarTextHover}" />
                                     <Path Width="10" Height="10" Data="{StaticResource ChevronDownIcon}"
                                           Stretch="Uniform" Stroke="{DynamicResource SidebarLabel}"
                                           StrokeThickness="1.4" StrokeLineCap="Round" StrokeJoin="Round"
@@ -738,7 +736,7 @@
                                       StrokeThickness="1.4"
                                       StrokeLineCap="Round" StrokeJoin="Round" Fill="Transparent"
                                       VerticalAlignment="Center" />
-                                <TextBlock Grid.Column="1" Text="{DynamicResource S.a72bea78}" FontSize="14"
+                                <TextBlock Grid.Column="1" Text="{DynamicResource S.a72bea78}" FontSize="13" FontWeight="Normal"
                                            VerticalAlignment="Center" />
                             </Grid>
                         </Button>
@@ -752,7 +750,7 @@
                                     <Grid Classes="session-row-container">
                                         <Button Classes="section-header" Click="OnTogglePinnedSectionClicked">
                                             <StackPanel Orientation="Horizontal" Spacing="4">
-                                                <TextBlock Text="{DynamicResource S.173f88d2}" FontSize="14" LineHeight="21"
+                                                <TextBlock Text="{DynamicResource S.173f88d2}" FontSize="13" LineHeight="21"
                                                            Foreground="{DynamicResource SidebarLabel}"
                                                            VerticalAlignment="Center" />
                                                 <Path Classes="section-chevron" Width="10" Height="10"
@@ -780,7 +778,7 @@
                                     <Button Classes="section-header"
                                             Click="OnToggleProjectSectionClicked">
                                         <StackPanel Orientation="Horizontal" Spacing="4">
-                                            <TextBlock Text="{DynamicResource S.79f326be}" FontSize="14" LineHeight="21"
+                                            <TextBlock Text="{DynamicResource S.79f326be}" FontSize="13" LineHeight="21"
                                                        Foreground="{DynamicResource SidebarLabel}" VerticalAlignment="Center" />
                                             <Path Classes="section-chevron" Width="10" Height="10"
                                                   Data="{StaticResource ChevronDownIcon}" Stretch="Uniform"
@@ -808,9 +806,9 @@
                                     <Button Classes="section-header"
                                             Click="OnToggleRecentClicked">
                                         <StackPanel Orientation="Horizontal" Spacing="4">
-                                            <TextBlock Text="{DynamicResource S.997a5e6e}" FontSize="14" LineHeight="21"
+                                            <TextBlock Text="{DynamicResource S.997a5e6e}" FontSize="13" LineHeight="21"
                                                        Foreground="{DynamicResource SidebarLabel}" VerticalAlignment="Center" />
-                                            <Path Classes="section-chevron" Width="10" Height="10"
+                                            <Path Classes="section-chevron always" Width="10" Height="10"
                                                   Data="{StaticResource ChevronDownIcon}" Stretch="Uniform"
                                                   Classes.collapsed="{Binding !IsRecentExpanded}"
                                                   VerticalAlignment="Center" />
@@ -893,11 +891,160 @@
                         </ScrollViewer>
                     </Grid>
 
-                    <ContentControl x:Name="PluginsSidebarHost" />
+                    <!-- plugins sidebar -->
+                    <Grid IsVisible="{Binding ShowPluginsSidebar}" RowDefinitions="Auto,Auto,Auto,Auto,*">
+                        <Grid Grid.Row="0" Height="29" ColumnDefinitions="*,Auto" Margin="18,12,11,0">
+                            <TextBlock Text="自定义" FontSize="18" FontWeight="SemiBold"
+                                       Foreground="{DynamicResource SidebarTextHover}" VerticalAlignment="Center" />
+                            <Button Grid.Column="1" Classes="icon sidebar-icon" Click="OnPluginsSidebarSearchClicked"
+                                    ToolTip.Tip="搜索已安装">
+                                <Path Width="12" Height="12" Data="{StaticResource SearchIcon}" Stretch="Uniform" />
+                            </Button>
+                        </Grid>
 
-                    <ContentControl x:Name="AutomationSidebarHost" />
-                    <ContentControl x:Name="ProjectsSidebarHost" />
-                    <ContentControl x:Name="LibrarySidebarHost" />
+                        <Border Grid.Row="1" IsVisible="{Binding IsPluginsSidebarSearchVisible}"
+                                Background="{DynamicResource SurfaceMenu}" CornerRadius="17"
+                                Height="34" Margin="6,8,6,0" Padding="12,0">
+                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="7">
+                                <Path Width="13" Height="13" Data="{StaticResource SearchIcon}" Stretch="Uniform"
+                                      Stroke="{DynamicResource TextTertiary}" StrokeThickness="1.35"
+                                      StrokeLineCap="Round" StrokeJoin="Round" Fill="Transparent"
+                                      VerticalAlignment="Center" />
+                                <TextBox x:Name="PluginsSidebarSearchBox" Grid.Column="1" Classes="search"
+                                         Text="{Binding PluginsSidebarSearch, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                         PlaceholderText="搜索已安装" VerticalAlignment="Center" />
+                            </Grid>
+                        </Border>
+
+                        <StackPanel Grid.Row="2" Margin="8,11,15,4" Spacing="1">
+                            <Button Classes="row" Classes.active="{Binding IsPluginsList}" Height="34"
+                                    Padding="10,0" CornerRadius="8" Click="OnPluginsTabClicked">
+                                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
+                                    <Path Width="14" Height="14" Data="{StaticResource PluginIcon}" Stretch="Uniform" StrokeThickness="1.4" StrokeLineCap="Round" StrokeJoin="Round" Fill="Transparent"
+                                          VerticalAlignment="Center" />
+                                    <TextBlock Grid.Column="1" Text="插件" FontSize="14"
+                                               VerticalAlignment="Center" />
+                                </Grid>
+                            </Button>
+                            <Button Classes="row" Classes.active="{Binding IsSkillsList}" Height="34"
+                                    Padding="10,0" CornerRadius="8" Click="OnSkillsTabClicked">
+                                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
+                                    <Path Width="14" Height="14" Data="{StaticResource SparkIcon}" Stretch="Uniform" StrokeThickness="1.4" StrokeLineCap="Round" StrokeJoin="Round" Fill="Transparent"
+                                          VerticalAlignment="Center" />
+                                    <TextBlock Grid.Column="1" Text="技能" FontSize="14"
+                                               VerticalAlignment="Center" />
+                                </Grid>
+                            </Button>
+                        </StackPanel>
+
+                        <TextBlock Grid.Row="3" Text="已安装" FontSize="12"
+                                   Foreground="{DynamicResource SidebarLabel}" Margin="16,10,16,6" />
+
+                        <ScrollViewer Grid.Row="4" VerticalScrollBarVisibility="Auto"
+                                      HorizontalScrollBarVisibility="Disabled">
+                            <ItemsControl ItemsSource="{Binding SidebarInstalledPlugins}" Margin="8,0,15,12">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:PluginItemViewModel">
+                                        <Button Classes="row" Classes.active="{Binding IsSelected}" Height="32"
+                                                Padding="8,0" CornerRadius="8" Margin="0,0,0,1"
+                                                Click="OnSidebarPluginClicked">
+                                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
+                                                <Border Width="22" Height="22" CornerRadius="6"
+                                                        Background="{DynamicResource SurfaceRaised}"
+                                                        BorderBrush="{DynamicResource SurfaceRaisedBorder}" BorderThickness="1"
+                                                        VerticalAlignment="Center">
+                                                    <TextBlock Text="{Binding TileGlyph}" FontSize="11" FontWeight="SemiBold"
+                                                               Foreground="{DynamicResource TextSecondary}"
+                                                               HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                </Border>
+                                                <TextBlock Grid.Column="1" Text="{Binding Name}" FontSize="13"
+                                                           TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                            </Grid>
+                                        </Button>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+                    </Grid>
+
+                    <!-- automation sidebar -->
+                    <Grid IsVisible="{Binding ShowAutomationSidebar}" RowDefinitions="Auto,Auto,Auto,*">
+                        <Grid Grid.Row="0" Height="29" ColumnDefinitions="*,Auto" Margin="18,12,11,0">
+                            <TextBlock Text="定时任务" FontSize="18" FontWeight="SemiBold"
+                                       Foreground="{DynamicResource SidebarTextHover}" VerticalAlignment="Center" />
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6"
+                                        VerticalAlignment="Center">
+                                <Button Classes="icon sidebar-icon" Click="OnAutomationFilterClicked"
+                                        ToolTip.Tip="筛选">
+                                    <Button.ContextMenu>
+                                        <ContextMenu>
+                                            <MenuItem Header="全部" ToggleType="Radio"
+                                                      IsChecked="{Binding IsAutomationFilterAll}"
+                                                      Click="OnAutomationFilterAllClicked" />
+                                            <MenuItem Header="进行中" ToggleType="Radio"
+                                                      IsChecked="{Binding IsAutomationFilterActive}"
+                                                      Click="OnAutomationFilterActiveClicked" />
+                                            <MenuItem Header="已结束" ToggleType="Radio"
+                                                      IsChecked="{Binding IsAutomationFilterEnded}"
+                                                      Click="OnAutomationFilterEndedClicked" />
+                                        </ContextMenu>
+                                    </Button.ContextMenu>
+                                    <Path Width="13" Height="13" Data="M3 5h18l-7 8.2V19l-4 2v-7.8z" Stretch="Uniform"
+                                          Stroke="{DynamicResource SidebarIconIdle}" StrokeThickness="1.4"
+                                          StrokeLineCap="Round" StrokeJoin="Round" Fill="Transparent" />
+                                </Button>
+                                <Button Classes="icon sidebar-icon" Click="OnAutomationSidebarSearchClicked"
+                                        ToolTip.Tip="搜索任务">
+                                    <Path Width="12" Height="12" Data="{StaticResource SearchIcon}" Stretch="Uniform" />
+                                </Button>
+                            </StackPanel>
+                        </Grid>
+
+                        <Border Grid.Row="1" IsVisible="{Binding IsAutomationSidebarSearchVisible}"
+                                Background="{DynamicResource SurfaceMenu}" CornerRadius="17"
+                                Height="34" Margin="6,8,6,0" Padding="12,0">
+                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="7">
+                                <Path Width="13" Height="13" Data="{StaticResource SearchIcon}" Stretch="Uniform"
+                                      Stroke="{DynamicResource TextTertiary}" StrokeThickness="1.35"
+                                      StrokeLineCap="Round" StrokeJoin="Round" Fill="Transparent"
+                                      VerticalAlignment="Center" />
+                                <TextBox x:Name="AutomationSidebarSearchBox" Grid.Column="1" Classes="search"
+                                         Text="{Binding AutomationSearch, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                         PlaceholderText="搜索任务" VerticalAlignment="Center" />
+                            </Grid>
+                        </Border>
+
+                        <Button Grid.Row="2" Classes="row" Height="32" Padding="10,0" CornerRadius="8"
+                                Margin="8,11,15,4" Click="OnNewAutomationClicked">
+                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                                <Path Width="12" Height="12" Data="{StaticResource PlusIcon}" Stretch="Uniform" StrokeThickness="1.5" StrokeLineCap="Round" StrokeJoin="Round" Fill="Transparent"
+                                      VerticalAlignment="Center" />
+                                <TextBlock Grid.Column="1" Text="新建任务" FontSize="13"
+                                           VerticalAlignment="Center" />
+                            </Grid>
+                        </Button>
+
+                        <ScrollViewer Grid.Row="3" VerticalScrollBarVisibility="Auto"
+                                      HorizontalScrollBarVisibility="Disabled">
+                            <StackPanel Margin="8,0,15,12">
+                                <ItemsControl ItemsSource="{Binding Automations}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:AutomationItemViewModel">
+                                            <Button Classes="row" Classes.active="{Binding IsSelected}" Height="32"
+                                                    Padding="10,0" CornerRadius="8" Margin="0,0,0,1"
+                                                    IsVisible="{Binding IsVisible}"
+                                                    Click="OnAutomationSidebarItemClicked">
+                                                <TextBlock Text="{Binding Name}" FontSize="13"
+                                                           TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                            </Button>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <TextBlock Text="暂无任何定时任务" IsVisible="{Binding ShowNoAutomations}" FontSize="12"
+                                           Foreground="{DynamicResource SidebarLabel}" Margin="8,6,0,0" />
+                            </StackPanel>
+                        </ScrollViewer>
+                    </Grid>
 
                 </Grid>
             </Border>
@@ -906,7 +1053,8 @@
                  sidebar back out past 3/4 of its minimum width -->
             <Border x:Name="SidebarResizeHandle" Grid.Column="2" HorizontalAlignment="Left" Width="8" Margin="-1,0,0,0" Background="Transparent"
                     Classes="sidebar-resize" ZIndex="80"
-                    IsVisible="{Binding !IsSettingsOpen}"
+                    IsVisible="{Binding HasSecondSidebar}"
+                    IsEnabled="{Binding !IsSettingsOpen}"
                     PointerPressed="OnSidebarResizePressed"
                     PointerMoved="OnSidebarResizeMoved"
                     PointerReleased="OnSidebarResizeReleased"
@@ -919,7 +1067,7 @@
                   IsEnabled="{Binding !IsSettingsOpen}"
                   Background="{DynamicResource ContentFill}" RowDefinitions="Auto,*">
                 <Grid Grid.Row="0" Height="48" ColumnDefinitions="*,Auto" Margin="0,0,12,0"
-                      IsVisible="{Binding !IsChatPage}">
+                      IsVisible="{Binding ShowSidebarToggle}">
                     <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
                         <Button Classes="icon" Click="OnToggleSidebarClicked" ToolTip.Tip="{DynamicResource S.83d7141f}">
                             <Path Width="15" Height="15" Data="{StaticResource PanelIcon}" Stretch="Uniform" />
@@ -929,64 +1077,342 @@
 
                 <Grid Grid.Row="1">
                     <!-- ===================== Library page ===================== -->
-                    <Grid IsVisible="{Binding IsLibraryPage}" RowDefinitions="Auto,*">
-                        <Border Grid.Row="0" Height="50" BorderBrush="{DynamicResource Line}"
-                                BorderThickness="0,0,0,1" Padding="16,0">
-                            <TextBlock Text="{DynamicResource S.433bdcb2}" FontSize="14" FontWeight="SemiBold"
-                                       Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center" />
-                        </Border>
-                        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto"
-                                      HorizontalScrollBarVisibility="Disabled">
-                            <StackPanel MaxWidth="736" HorizontalAlignment="Stretch"
-                                        Margin="20,18,20,26" Spacing="14">
-                                <Border Classes="card">
-                                    <StackPanel Spacing="10">
-                                        <TextBlock Text="{DynamicResource S.838bacee}" FontSize="13" FontWeight="Medium"
-                                                   Foreground="{DynamicResource TextPrimary}" />
-                                        <TextBox Classes="field"
-                                                 Text="{Binding LibraryDraftTitle, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                                 PlaceholderText="{DynamicResource S.34638cbe}" />
-                                        <TextBox Classes="field" MinHeight="120" MaxHeight="260"
-                                                 AcceptsReturn="True" TextWrapping="Wrap"
-                                                 VerticalContentAlignment="Top"
-                                                 Text="{Binding LibraryDraftContent, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                                 PlaceholderText="{DynamicResource S.e63278cf}" />
-                                        <Button Classes="primary" Click="OnSaveLibraryItemClicked"
-                                                Content="{DynamicResource S.f807f24b}" HorizontalAlignment="Left" />
-                                    </StackPanel>
+                    <Grid IsVisible="{Binding IsLibraryPage}" RowDefinitions="Auto,Auto,*,Auto">
+                        <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="48,24,28,0">
+                            <TextBlock Classes="page-title" Text="资料库" VerticalAlignment="Center" />
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                <Button Classes="icon" Click="OnLibraryFilterClicked" ToolTip.Tip="筛选">
+                                    <Button.ContextMenu>
+                                        <ContextMenu>
+                                            <MenuItem Header="全部" ToggleType="Radio" Tag="all" IsChecked="{Binding LibraryFilterIsAll}" Click="OnLibraryFilterPicked" />
+                                            <MenuItem Header="笔记" ToggleType="Radio" Tag="notes" IsChecked="{Binding LibraryFilterIsNotes}" Click="OnLibraryFilterPicked" />
+                                            <MenuItem Header="图像" ToggleType="Radio" Tag="images" IsChecked="{Binding LibraryFilterIsImages}" Click="OnLibraryFilterPicked" />
+                                        </ContextMenu>
+                                    </Button.ContextMenu>
+                                    <Path Width="14" Height="14" Data="{StaticResource SlidersIcon}" Stretch="Uniform" Stroke="{DynamicResource TextTertiary}" StrokeThickness="1.35" StrokeLineCap="Round" StrokeJoin="Round" Fill="Transparent" VerticalAlignment="Center" />
+                                </Button>
+                                <Button Classes="icon lib-viewbtn" Classes.active="{Binding IsLibraryGridView}" Click="OnLibraryGridClicked" ToolTip.Tip="网格视图">
+                                    <Path Width="14" Height="14" Data="{StaticResource GridIcon}" Stretch="Uniform" Stroke="{DynamicResource TextTertiary}" StrokeThickness="1.35" StrokeLineCap="Round" StrokeJoin="Round" Fill="Transparent" VerticalAlignment="Center" />
+                                </Button>
+                                <Button Classes="icon lib-viewbtn" Classes.active="{Binding IsLibraryListView}" Click="OnLibraryListClicked" ToolTip.Tip="列表视图">
+                                    <Path Width="14" Height="14" Data="{StaticResource ListIcon}" Stretch="Uniform" Stroke="{DynamicResource TextTertiary}" StrokeThickness="1.35" StrokeLineCap="Round" StrokeJoin="Round" Fill="Transparent" VerticalAlignment="Center" />
+                                </Button>
+                                <Border Classes="search-field" Width="260">
+                                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="7">
+                                        <Path Width="13" Height="13" Data="{StaticResource SearchIcon}" Stretch="Uniform" Stroke="{DynamicResource TextTertiary}" StrokeThickness="1.35" StrokeLineCap="Round" StrokeJoin="Round" Fill="Transparent" VerticalAlignment="Center" />
+                                        <TextBox Grid.Column="1" Classes="search" Text="{Binding LibrarySearch, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="搜索资料库" VerticalAlignment="Center" />
+                                    </Grid>
                                 </Border>
+                                <Button Classes="save-light" CornerRadius="999" Click="OnLibraryNewClicked">
+                                    <Button.ContextMenu>
+                                        <ContextMenu>
+                                            <MenuItem Header="新建笔记" Tag="note" Click="OnLibraryNewPicked" />
+                                            <MenuItem Header="导入文件" Tag="import" Click="OnLibraryNewPicked" />
+                                        </ContextMenu>
+                                    </Button.ContextMenu>
+                                    <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                        <TextBlock Text="新建" VerticalAlignment="Center" />
+                                        <Path Width="10" Height="10" Data="{StaticResource ChevronDownIcon}" Stretch="Uniform" StrokeThickness="1.4" StrokeLineCap="Round" StrokeJoin="Round" Fill="Transparent" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </Button>
+                                <Button Classes="icon" Click="OnLibrarySortClicked" ToolTip.Tip="排序">
+                                    <Button.ContextMenu>
+                                        <ContextMenu>
+                                            <MenuItem Header="最近活动时间" ToggleType="Radio" Tag="activity" IsChecked="{Binding LibrarySortIsActivity}" Click="OnLibrarySortPicked" />
+                                            <MenuItem Header="名称" ToggleType="Radio" Tag="name" IsChecked="{Binding LibrarySortIsName}" Click="OnLibrarySortPicked" />
+                                            <MenuItem Header="创建时间" ToggleType="Radio" Tag="created" IsChecked="{Binding LibrarySortIsCreated}" Click="OnLibrarySortPicked" />
+                                        </ContextMenu>
+                                    </Button.ContextMenu>
+                                    <Path Width="14" Height="14" Data="{StaticResource SortIcon}" Stretch="Uniform" Stroke="{DynamicResource TextTertiary}" StrokeThickness="1.35" StrokeLineCap="Round" StrokeJoin="Round" Fill="Transparent" VerticalAlignment="Center" />
+                                </Button>
+                            </StackPanel>
+                        </Grid>
+                        <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="4" Margin="48,18,0,0" IsVisible="{Binding ShowLibraryList}">
+                            <Button Classes="browse-pill" Classes.active="{Binding IsLibraryTabRecommended}" Content="推荐" Tag="Recommended" Click="OnLibraryTabClicked" />
+                            <Button Classes="browse-pill" Classes.active="{Binding IsLibraryTabFavorites}" Content="收藏" Tag="Favorites" Click="OnLibraryTabClicked" />
+                            <Button Classes="browse-pill" Classes.active="{Binding IsLibraryTabFolders}" Content="文件夹" Tag="Folders" Click="OnLibraryTabClicked" />
+                            <Button Classes="browse-pill" Classes.active="{Binding IsLibraryTabImages}" Content="图像" Tag="Images" Click="OnLibraryTabClicked" />
+                            <Button Classes="browse-pill" Classes.active="{Binding IsLibraryTabAll}" Content="全部" Tag="All" Click="OnLibraryTabClicked" />
+                        </StackPanel>
+                        <Grid Grid.Row="2" IsVisible="{Binding ShowLibraryList}" RowDefinitions="Auto,*">
+                            <Grid ColumnDefinitions="*,Auto" Margin="60,20,40,0" IsVisible="{Binding IsLibraryListView}">
+                                <TextBlock Text="名称" FontSize="12.5" Foreground="{DynamicResource TextTertiary}" VerticalAlignment="Center" />
+                                <TextBlock Grid.Column="1" Text="最近活动时间" FontSize="12.5" Foreground="{DynamicResource TextTertiary}" VerticalAlignment="Center" />
+                            </Grid>
+                            <Grid Grid.Row="1">
+                                <ScrollViewer IsVisible="{Binding IsLibraryListView}" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                    <ItemsControl ItemsSource="{Binding VisibleLibraryItems}" Margin="40,6,20,24">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate x:DataType="vm:LibraryItemViewModel">
+                                                <Grid Classes="lib-row-container" Margin="0,0,0,1">
+                                                    <Button Classes="row" Height="56" Padding="12,0,8,0" CornerRadius="8" Click="OnLibraryRowClicked">
+                                                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+                                                            <Border Width="40" Height="40" CornerRadius="8" Background="{DynamicResource SurfaceRaised}" VerticalAlignment="Center">
+                                                                <Grid>
+                                                                    <Path Width="20" Height="20" Data="{StaticResource ImageIcon}" Stretch="Uniform" Stroke="{DynamicResource TextTertiary}" StrokeThickness="1.3" StrokeLineCap="Round" StrokeJoin="Round" Fill="Transparent" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding IsImage}" />
+                                                                    <Path Width="18" Height="18" Data="{StaticResource ComposeIcon}" Stretch="Uniform" Stroke="{DynamicResource TextTertiary}" StrokeThickness="1.3" StrokeLineCap="Round" StrokeJoin="Round" Fill="Transparent" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding !IsImage}" />
+                                                                </Grid>
+                                                            </Border>
+                                                            <TextBlock Grid.Column="1" Text="{Binding Title}" FontSize="13.5" Foreground="{DynamicResource TextPrimary}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                                            <TextBlock Grid.Column="2" Text="{Binding ActivityLabel}" FontSize="12" Foreground="{DynamicResource TextTertiary}" VerticalAlignment="Center" Margin="0,0,36,0" />
+                                                        </Grid>
+                                                    </Button>
+                                                    <CheckBox Classes="lib-check" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="22,0,0,0" IsChecked="{Binding IsSelected, Mode=TwoWay}" Click="OnLibrarySelectionClicked" />
+                                                    <Button Classes="row-action" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,8,0" Click="OnLibraryRowMenuOpenClicked">
+                                                        <Button.ContextMenu>
+                                                            <ContextMenu>
+                                                                <MenuItem Header="收藏" Tag="star" Click="OnLibraryRowMenuClicked" IsVisible="{Binding !IsStarred}" />
+                                                                <MenuItem Header="取消收藏" Tag="star" Click="OnLibraryRowMenuClicked" IsVisible="{Binding IsStarred}" />
+                                                                <MenuItem Header="复制内容" Tag="copy" Click="OnLibraryRowMenuClicked" />
+                                                                <MenuItem Header="删除" Tag="delete" Click="OnLibraryRowMenuClicked" />
+                                                            </ContextMenu>
+                                                        </Button.ContextMenu>
+                                                        <Path Width="11" Height="11" Data="{StaticResource MoreDotsIcon}" Stretch="Uniform" Stroke="{DynamicResource TextTertiary}" StrokeThickness="1.3" StrokeLineCap="Round" StrokeJoin="Round" Fill="Transparent" />
+                                                    </Button>
+                                                </Grid>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </ScrollViewer>
+                                <ScrollViewer IsVisible="{Binding IsLibraryGridView}" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                    <ItemsControl ItemsSource="{Binding VisibleLibraryItems}" Margin="40,6,20,24">
+                                        <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate>
+                                                <WrapPanel Orientation="Horizontal" />
+                                            </ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate x:DataType="vm:LibraryItemViewModel">
+                                                <Button Classes="row" Width="180" Padding="12" CornerRadius="12" Margin="0,0,12,12" Click="OnLibraryRowClicked">
+                                                    <StackPanel Spacing="8">
+                                                        <Border Height="96" CornerRadius="8" Background="{DynamicResource SurfaceRaised}">
+                                                            <Grid>
+                                                                <Path Width="28" Height="28" Data="{StaticResource ImageIcon}" Stretch="Uniform" Stroke="{DynamicResource TextTertiary}" StrokeThickness="1.3" StrokeLineCap="Round" StrokeJoin="Round" Fill="Transparent" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding IsImage}" />
+                                                                <Path Width="26" Height="26" Data="{StaticResource ComposeIcon}" Stretch="Uniform" Stroke="{DynamicResource TextTertiary}" StrokeThickness="1.3" StrokeLineCap="Round" StrokeJoin="Round" Fill="Transparent" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding !IsImage}" />
+                                                            </Grid>
+                                                        </Border>
+                                                        <TextBlock Text="{Binding Title}" FontSize="13" Foreground="{DynamicResource TextPrimary}" MaxLines="2" TextTrimming="CharacterEllipsis" TextWrapping="Wrap" />
+                                                        <TextBlock Text="{Binding ActivityLabel}" FontSize="11.5" Foreground="{DynamicResource TextTertiary}" />
+                                                    </StackPanel>
+                                                </Button>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </ScrollViewer>
+                                <TextBlock IsVisible="{Binding ShowLibraryEmpty}" Text="{Binding LibraryTabEmptyText}" FontSize="14" Foreground="{DynamicResource TextSecondary}" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,60,0,0" TextWrapping="Wrap" />
+                            </Grid>
+                        </Grid>
+                        <Grid Grid.Row="2" IsVisible="{Binding IsLibraryViewerOpen}">
+                            <Grid RowDefinitions="Auto,*,Auto" Margin="48,8,28,24">
+                                <Grid ColumnDefinitions="*,Auto">
+                                    <TextBlock Text="{Binding SelectedLibraryItem.Title}" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                                        <Button Classes="icon" Width="28" Height="28" Click="OnLibraryViewerDownloadClicked" ToolTip.Tip="下载">
+                                            <Path Width="14" Height="14" Data="{StaticResource DownloadIcon}" Stretch="Uniform" Stroke="{DynamicResource TextTertiary}" StrokeThickness="1.35" StrokeLineCap="Round" StrokeJoin="Round" Fill="Transparent" />
+                                        </Button>
+                                        <Button Classes="icon" Width="28" Height="28" Click="OnLibraryViewerShareClicked" ToolTip.Tip="分享">
+                                            <Path Width="14" Height="14" Data="{StaticResource ShareIcon}" Stretch="Uniform" Stroke="{DynamicResource TextTertiary}" StrokeThickness="1.35" StrokeLineCap="Round" StrokeJoin="Round" Fill="Transparent" />
+                                        </Button>
+                                        <Button Classes="icon" Width="28" Height="28" Click="OnLibraryRowMenuOpenClicked">
+                                            <Button.ContextMenu>
+                                                <ContextMenu>
+                                                    <MenuItem Header="收藏" Tag="star" Click="OnLibraryViewerMenuClicked" IsVisible="{Binding !SelectedLibraryItem.IsStarred}" />
+                                                    <MenuItem Header="取消收藏" Tag="star" Click="OnLibraryViewerMenuClicked" IsVisible="{Binding SelectedLibraryItem.IsStarred}" />
+                                                    <MenuItem Header="删除" Tag="delete" Click="OnLibraryViewerMenuClicked" />
+                                                </ContextMenu>
+                                            </Button.ContextMenu>
+                                            <Path Width="14" Height="14" Data="{StaticResource MoreDotsIcon}" Stretch="Uniform" Stroke="{DynamicResource TextTertiary}" StrokeThickness="1.35" StrokeLineCap="Round" StrokeJoin="Round" Fill="Transparent" />
+                                        </Button>
+                                        <Button Classes="icon" Width="28" Height="28" Click="OnLibraryViewerCloseClicked">
+                                            <Path Width="12" Height="12" Data="{StaticResource CloseIcon}" Stretch="Uniform" Stroke="{DynamicResource TextTertiary}" StrokeThickness="1.35" StrokeLineCap="Round" StrokeJoin="Round" Fill="Transparent" />
+                                        </Button>
+                                    </StackPanel>
+                                </Grid>
+                                <ScrollViewer Grid.Row="1" Margin="0,16,0,0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                    <Grid>
+                                        <SelectableTextBlock Text="{Binding SelectedLibraryItem.Content}" FontSize="14" LineHeight="22" Foreground="{DynamicResource TextPrimary}" TextWrapping="Wrap" IsVisible="{Binding !SelectedLibraryItem.IsImage}" />
+                                        <StackPanel IsVisible="{Binding SelectedLibraryItem.IsImage}" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,40,0,0" Spacing="12">
+                                            <Path Width="48" Height="48" Data="{StaticResource ImageIcon}" Stretch="Uniform" Stroke="{DynamicResource TextTertiary}" StrokeThickness="1.2" StrokeLineCap="Round" StrokeJoin="Round" Fill="Transparent" HorizontalAlignment="Center" />
+                                            <TextBlock Text="{Binding SelectedLibraryItem.ActivityLabel}" FontSize="12" Foreground="{DynamicResource TextTertiary}" HorizontalAlignment="Center" />
+                                        </StackPanel>
+                                    </Grid>
+                                </ScrollViewer>
+                                <Border Grid.Row="2" Margin="0,16,0,0" Background="{DynamicResource ComposerFill}" CornerRadius="16" Padding="14,8">
+                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                        <TextBox Classes="search" Text="{Binding LibraryViewerQuestion, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="询问此文件" VerticalAlignment="Center" KeyDown="OnLibraryViewerQuestionKeyDown" />
+                                        <Button Grid.Column="1" Classes="icon" Width="28" Height="28" Click="OnLibraryViewerAskClicked" ToolTip.Tip="发送">
+                                            <Path Width="14" Height="14" Data="{StaticResource SendIcon}" Stretch="Uniform" Stroke="{DynamicResource TextTertiary}" StrokeThickness="1.35" StrokeLineCap="Round" StrokeJoin="Round" Fill="Transparent" />
+                                        </Button>
+                                    </Grid>
+                                </Border>
+                            </Grid>
+                        </Grid>
+                        <Border Grid.Row="3" IsVisible="{Binding ShowLibraryBatchBar}" HorizontalAlignment="Center" Margin="0,10,0,14" Background="{DynamicResource SurfaceMenu}" CornerRadius="999" Padding="16,8">
+                            <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+                                <TextBlock Text="{Binding SelectedLibraryText}" FontSize="12.5" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center" />
+                                <Button Classes="subtle" Content="删除" Click="OnLibraryBatchDeleteClicked" />
+                            </StackPanel>
+                        </Border>
+                        <Grid Grid.Row="0" Grid.RowSpan="4" IsVisible="{Binding IsLibraryNoteDialogOpen}" Background="#99000000" ZIndex="60">
+                            <Border Width="480" Background="{DynamicResource CardFill}" BorderBrush="{DynamicResource LineStrong}" BorderThickness="1" CornerRadius="16" Padding="24,20" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                <StackPanel Spacing="14">
+                                    <TextBlock Text="新建笔记" FontSize="17" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}" />
+                                    <TextBox Classes="field" Text="{Binding LibraryDraftTitle, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="标题" />
+                                    <TextBox Classes="field" MinHeight="140" MaxHeight="240" AcceptsReturn="True" TextWrapping="Wrap" VerticalContentAlignment="Top" Text="{Binding LibraryDraftContent, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="写点什么…" />
+                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+                                        <Button Classes="subtle" Content="取消" Click="OnLibraryNoteCancelClicked" />
+                                        <Button Classes="save-light" CornerRadius="999" Content="保存" Click="OnLibraryNoteSaveClicked" />
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
+                        </Grid>
+                    </Grid>
 
-                                <ItemsControl ItemsSource="{Binding LibraryItems}">
+                    <!-- ===================== Projects page ===================== -->
+                    <Grid x:Name="ProjectsPage" IsVisible="{Binding IsProjectsPage}" RowDefinitions="Auto,Auto,*">
+                        <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="48,24,28,0">
+                            <TextBlock Classes="page-title" Text="项目" VerticalAlignment="Center" />
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8"
+                                        VerticalAlignment="Center">
+                                <Border Classes="search-field" Width="260">
+                                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="7">
+                                        <Path Width="13" Height="13" Data="{StaticResource SearchIcon}"
+                                              Stretch="Uniform" Stroke="{DynamicResource TextTertiary}"
+                                              StrokeThickness="1.35" StrokeLineCap="Round"
+                                              StrokeJoin="Round" Fill="Transparent"
+                                              VerticalAlignment="Center" />
+                                        <TextBox x:Name="ProjectSearchBox" Grid.Column="1" Classes="search"
+                                                 Text="{Binding ProjectSearch, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                 PlaceholderText="搜索项目" VerticalAlignment="Center" />
+                                    </Grid>
+                                </Border>
+                                <Button Classes="save-light" CornerRadius="999" Click="OnAddWorkspaceClicked">
+                                    <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                        <Path Width="12" Height="12" Data="{StaticResource PlusIcon}" Stretch="Uniform" StrokeThickness="1.5" StrokeLineCap="Round" StrokeJoin="Round" Fill="Transparent"
+                                              VerticalAlignment="Center" />
+                                        <TextBlock Text="创建" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </Button>
+                            </StackPanel>
+                        </Grid>
+
+                        <Grid Grid.Row="1" ColumnDefinitions="*,Auto" Margin="60,20,40,0">
+                            <TextBlock Text="名称" FontSize="12.5" Foreground="{DynamicResource TextTertiary}"
+                                       VerticalAlignment="Center" />
+                            <Button Grid.Column="1" Classes="subtle" Padding="6,2" Click="OnProjectSortClicked">
+                                <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                                    <TextBlock Text="更新时间" FontSize="12.5" VerticalAlignment="Center" />
+                                    <Path Width="10" Height="10" Data="{StaticResource ChevronDownIcon}"
+                                          Stretch="Uniform" Stroke="{DynamicResource TextTertiary}"
+                                          StrokeThickness="1.4" StrokeLineCap="Round" StrokeJoin="Round"
+                                          Fill="Transparent" VerticalAlignment="Center"
+                                          IsVisible="{Binding IsProjectSortDescending}" />
+                                    <Path Width="10" Height="10" Data="{StaticResource ChevronUpIcon}"
+                                          Stretch="Uniform" Stroke="{DynamicResource TextTertiary}"
+                                          StrokeThickness="1.4" StrokeLineCap="Round" StrokeJoin="Round"
+                                          Fill="Transparent" VerticalAlignment="Center"
+                                          IsVisible="{Binding IsProjectSortAscending}" />
+                                </StackPanel>
+                            </Button>
+                        </Grid>
+
+                        <ScrollViewer Grid.Row="2" Margin="0,6,0,0"
+                                      VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                            <StackPanel Margin="40,0,20,32">
+                                <ItemsControl ItemsSource="{Binding ProjectRows}">
                                     <ItemsControl.ItemTemplate>
-                                        <DataTemplate x:DataType="vm:LibraryItemViewModel">
-                                            <Border Classes="card" Margin="0,0,0,8">
-                                                <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto"
-                                                      RowSpacing="6" ColumnSpacing="12">
-                                                    <TextBlock Text="{Binding Title}" FontSize="13"
-                                                               FontWeight="Medium"
-                                                               Foreground="{DynamicResource TextPrimary}"
-                                                               TextTrimming="CharacterEllipsis" />
-                                                    <TextBlock Grid.Row="1" Text="{Binding Preview}" FontSize="11.5"
-                                                               Foreground="{DynamicResource TextTertiary}"
-                                                               TextWrapping="Wrap" MaxLines="3"
-                                                               TextTrimming="CharacterEllipsis" LineHeight="18" />
-                                                    <StackPanel Grid.Column="1" Grid.RowSpan="2"
-                                                                Orientation="Horizontal" Spacing="4"
-                                                                VerticalAlignment="Center">
-                                                        <Button Classes="subtle" Click="OnInsertLibraryItemClicked"
-                                                                Content="{DynamicResource S.4268493c}" />
-                                                        <Button Classes="subtle" Click="OnDeleteLibraryItemClicked"
-                                                                Content="{DynamicResource S.2f9daa82}" />
+                                        <DataTemplate x:DataType="vm:WorkspaceItemViewModel">
+                                            <StackPanel>
+                                                <Grid Classes="project-row-container" Margin="0,0,0,1">
+                                                    <Button Classes="row" Height="52" Padding="20,0,12,0"
+                                                            CornerRadius="8" Click="OnProjectRowClicked">
+                                                        <Grid ColumnDefinitions="Auto,Auto,Auto,*,Auto" ColumnSpacing="10">
+                                                            <Path Width="15" Height="15" Data="{StaticResource WorkspaceFolderIcon}"
+                                                                  Stretch="Uniform" Stroke="{DynamicResource TextTertiary}"
+                                                                  StrokeThickness="1.4" StrokeLineCap="Round"
+                                                                  StrokeJoin="Round" Fill="Transparent"
+                                                                  VerticalAlignment="Center" />
+                                                            <TextBlock Grid.Column="1" Text="{Binding Name}" FontSize="14"
+                                                                       Foreground="{DynamicResource TextPrimary}"
+                                                                       TextTrimming="CharacterEllipsis"
+                                                                       VerticalAlignment="Center" />
+                                                            <Path Grid.Column="2" Classes="project-chevron" Width="11" Height="11"
+                                                                  Data="{StaticResource ChevronRightIcon}" Stretch="Uniform"
+                                                                  Stroke="{DynamicResource TextTertiary}" StrokeThickness="1.4"
+                                                                  StrokeLineCap="Round" StrokeJoin="Round" Fill="Transparent"
+                                                                  VerticalAlignment="Center"
+                                                                  IsVisible="{Binding IsProjectsCollapsed}" />
+                                                            <Path Grid.Column="2" Width="11" Height="11"
+                                                                  Data="{StaticResource ChevronDownIcon}" Stretch="Uniform"
+                                                                  Stroke="{DynamicResource TextTertiary}" StrokeThickness="1.4"
+                                                                  StrokeLineCap="Round" StrokeJoin="Round" Fill="Transparent"
+                                                                  VerticalAlignment="Center"
+                                                                  IsVisible="{Binding IsProjectsExpanded}" />
+                                                            <TextBlock Grid.Column="4" Text="{Binding ProjectsUpdatedLabel}"
+                                                                       FontSize="12.5" Foreground="{DynamicResource TextSecondary}"
+                                                                       VerticalAlignment="Center" Margin="0,0,108,0" />
+                                                        </Grid>
+                                                    </Button>
+                                                    <StackPanel Classes="project-actions" Orientation="Horizontal" Spacing="2"
+                                                                HorizontalAlignment="Right" VerticalAlignment="Center"
+                                                                Margin="0,0,12,0">
+                                                        <Button Classes="row-action" Click="OnWorkspaceMoreClicked"
+                                                                ToolTip.Tip="更多操作">
+                                                            <Path Width="12" Height="12" Data="{StaticResource MoreDotsIcon}"
+                                                                  Stretch="Uniform" />
+                                                        </Button>
+                                                        <Button Classes="row-action" Classes.pinned="{Binding IsPinned}"
+                                                                Click="OnProjectPinClicked" ToolTip.Tip="置顶">
+                                                            <Path Width="12" Height="12" Data="{StaticResource PinIcon}"
+                                                                  Stretch="Uniform" />
+                                                        </Button>
+                                                        <Button Classes="row-action" Click="OnWorkspaceEditClicked"
+                                                                ToolTip.Tip="重命名">
+                                                            <Path Width="12" Height="12" Data="{StaticResource SquarePenIcon}"
+                                                                  Stretch="Uniform" />
+                                                        </Button>
                                                     </StackPanel>
                                                 </Grid>
-                                            </Border>
+
+                                                <ItemsControl IsVisible="{Binding IsProjectsExpanded}"
+                                                              ItemsSource="{Binding ProjectsVisibleSessions}"
+                                                              Margin="45,0,0,0">
+                                                    <ItemsControl.ItemTemplate>
+                                                        <DataTemplate x:DataType="vm:SessionItemViewModel">
+                                                            <Button Classes="row" Height="36" Padding="12,0"
+                                                                    CornerRadius="8" Margin="0,0,0,1"
+                                                                    Click="OnSessionClicked">
+                                                                <Grid ColumnDefinitions="*,Auto">
+                                                                    <TextBlock Text="{Binding Title}" FontSize="13"
+                                                                               Foreground="{DynamicResource TextPrimary}"
+                                                                               TextTrimming="CharacterEllipsis"
+                                                                               VerticalAlignment="Center" Margin="0,0,16,0" />
+                                                                    <TextBlock Grid.Column="1" Text="{Binding ProjectsTimeLabel}"
+                                                                               FontSize="12.5" Foreground="{DynamicResource TextSecondary}"
+                                                                               VerticalAlignment="Center" Margin="0,0,20,0" />
+                                                                </Grid>
+                                                            </Button>
+                                                        </DataTemplate>
+                                                    </ItemsControl.ItemTemplate>
+                                                </ItemsControl>
+                                                <Button Classes="link" Content="展开显示" FontSize="13"
+                                                        Foreground="{DynamicResource TextTertiary}"
+                                                        IsVisible="{Binding HasMoreProjectsSessions}"
+                                                        HorizontalAlignment="Left" Margin="57,6,0,10"
+                                                        Click="OnProjectShowAllClicked" />
+
+                                                <Border Height="1" Background="{DynamicResource Line}"
+                                                        Margin="12,4,12,4" />
+                                            </StackPanel>
                                         </DataTemplate>
                                     </ItemsControl.ItemTemplate>
                                 </ItemsControl>
-
-                                <TextBlock Text="{Binding LibraryEmptyText}" IsVisible="{Binding !HasLibraryItems}"
-                                           FontSize="12" Foreground="{DynamicResource TextTertiary}"
-                                           Margin="4,0,0,0" TextWrapping="Wrap" />
+                                <TextBlock Text="暂无项目" IsVisible="{Binding ShowNoProjects}" FontSize="14"
+                                           Foreground="{DynamicResource TextSecondary}"
+                                           HorizontalAlignment="Center" Margin="0,80,0,0" />
+                                <TextBlock Text="没有匹配的项目" IsVisible="{Binding ShowNoProjectMatches}" FontSize="14"
+                                           Foreground="{DynamicResource TextSecondary}"
+                                           HorizontalAlignment="Center" Margin="0,80,0,0" />
                             </StackPanel>
                         </ScrollViewer>
                     </Grid>
@@ -1084,24 +1510,24 @@
                                     <Path Width="48" Height="48" Stretch="None"
                                           HorizontalAlignment="Left" VerticalAlignment="Top"
                                           Data="{StaticResource CodexCloudIcon}"
-                                          Stroke="{DynamicResource IndicatorMuted}" StrokeThickness="1.5"
+                                          Stroke="{DynamicResource HomeLogoStroke}" StrokeThickness="1.5"
                                           StrokeLineCap="Round" StrokeJoin="Round" Fill="Transparent" />
                                     <Path Width="48" Height="48" Stretch="None"
                                           HorizontalAlignment="Left" VerticalAlignment="Top"
                                           Data="{StaticResource CodexPromptIcon}"
-                                          Stroke="{DynamicResource IndicatorMuted}" StrokeThickness="2.2"
+                                          Stroke="{DynamicResource HomeLogoStroke}" StrokeThickness="2.2"
                                           StrokeLineCap="Round" StrokeJoin="Round" Fill="Transparent" />
                                 </Grid>
                                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Center"
                                             Margin="0,24,0,0" IsVisible="{Binding IsChatMode}">
-                                    <TextBlock Text="{DynamicResource S.c7fd0d60}" FontSize="28" FontWeight="Medium"
+                                    <TextBlock Text="{DynamicResource S.c7fd0d60}" FontSize="32" FontWeight="SemiBold"
                                                Foreground="{DynamicResource TextPrimary}" />
                                 </StackPanel>
                                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Center"
                                             Margin="0,24,0,0" IsVisible="{Binding IsWorkMode}">
-                                    <TextBlock Text="{DynamicResource S.2449402c}" FontSize="28" FontWeight="Medium"
+                                    <TextBlock Text="{DynamicResource S.2449402c}" FontSize="32" FontWeight="SemiBold"
                                                Foreground="{DynamicResource TextPrimary}" />
-                                    <TextBlock Text="{Binding WorkspaceName}" FontSize="28" FontWeight="Medium"
+                                    <TextBlock Text="{Binding WorkspaceName}" FontSize="32" FontWeight="SemiBold"
                                                Foreground="{DynamicResource TextPrimary}" Cursor="Hand"
                                                ToolTip.Tip="{DynamicResource S.fa3b3294}" PointerPressed="OnHomeWorkspaceClicked">
                                         <TextBlock.TextDecorations>
@@ -1111,7 +1537,7 @@
                                             </media:TextDecorationCollection>
                                         </TextBlock.TextDecorations>
                                     </TextBlock>
-                                    <TextBlock Text="{DynamicResource S.2a8e6698}" FontSize="28" FontWeight="Medium"
+                                    <TextBlock Text="{DynamicResource S.2a8e6698}" FontSize="32" FontWeight="SemiBold"
                                                Foreground="{DynamicResource TextPrimary}" />
                                 </StackPanel>
                                 <ItemsControl ItemsSource="{Binding HomeSuggestions}"
@@ -1260,12 +1686,12 @@
 
                             <Grid Grid.Row="4" Grid.Column="0" MaxWidth="{Binding ComposerMaxWidth}" HorizontalAlignment="Stretch"
                               Margin="{Binding ComposerMargin}" RowDefinitions="Auto,Auto,Auto,Auto,Auto" RowSpacing="0">
-                            <TextBlock Grid.Row="0" Text="{DynamicResource S.c7fd0d60}" FontSize="28" FontWeight="Medium"
+                            <TextBlock Grid.Row="0" Text="{DynamicResource S.c7fd0d60}" FontSize="32" FontWeight="SemiBold"
                                        Foreground="{DynamicResource TextPrimary}"
                                        HorizontalAlignment="Center" Margin="0,0,0,21"
                                        IsVisible="{Binding ShowChatComposerChips}" />
-                          <Border Grid.Row="0" IsVisible="{Binding ShowWorkspaceStrip}" Height="40"
-                                    Margin="10,0,10,0" HorizontalAlignment="Stretch" Background="{DynamicResource MenuSurfaceAlt}" CornerRadius="12" Padding="18,0">
+                          <Border Grid.Row="0" IsVisible="{Binding ShowWorkspaceStrip}" Height="48"
+                                    Margin="14,0,14,-8" HorizontalAlignment="Stretch" Background="{DynamicResource MenuSurfaceAlt}" CornerRadius="12" Padding="18,0,18,8">
                                 <Button Background="Transparent" BorderThickness="0" Padding="0"
                                         Click="OnWorkspacePickerClicked" ToolTip.Tip="{Binding WorkspacePath}"
                                         HorizontalAlignment="Left" VerticalAlignment="Center">
@@ -1985,226 +2411,599 @@
                         </Button>
 
                         <Border x:Name="TranscriptFocusRing" Grid.Row="1" Grid.RowSpan="4" Grid.Column="0"
-                                BorderBrush="{DynamicResource FocusRingBrush}" BorderThickness="2"
+                                BorderBrush="{DynamicResource FocusRingBrush}" BorderThickness="1"
                                 IsVisible="False" IsHitTestVisible="False" />
 
                     </Grid>
 
                     <!-- ===================== Plugins page ===================== -->
-                    <ScrollViewer IsVisible="{Binding IsPluginsList}" VerticalScrollBarVisibility="Auto">
-                        <Grid MaxWidth="960" HorizontalAlignment="Stretch" Margin="40,28,40,40"
-                              RowDefinitions="Auto,Auto,Auto,Auto">
-                            <Grid Grid.Row="0" ColumnDefinitions="*,Auto">
-                                <StackPanel Spacing="6">
-                                    <TextBlock Classes="page-title" Text="{DynamicResource S.e806fbbe}" />
-                                    <TextBlock Classes="page-subtitle"
-                                               Text="{DynamicResource S.238a880d}" />
+                    <Grid IsVisible="{Binding IsPluginsPage}" RowDefinitions="Auto,*">
+                        <!-- sticky header -->
+                        <Grid Grid.Row="0" Margin="40,28,40,0" RowDefinitions="Auto,Auto">
+                            <Grid Grid.Row="0" ColumnDefinitions="*,Auto"
+                                  IsVisible="{Binding !ShowPluginDetail}">
+                                <StackPanel Spacing="6" IsVisible="{Binding IsPluginsList}">
+                                    <TextBlock Classes="page-title" Text="插件" />
+                                    <TextBlock Classes="page-subtitle" Text="连接插件，让 Codex 在你的各类工具中协同工作" />
+                                </StackPanel>
+                                <StackPanel Spacing="6" IsVisible="{Binding IsSkillsList}">
+                                    <TextBlock Classes="page-title" Text="技能" />
+                                    <TextBlock Classes="page-subtitle" Text="通过任务专用技能扩展 Codex" />
                                 </StackPanel>
                                 <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8"
                                             VerticalAlignment="Center">
-                                    <Border Classes="search-field" Width="260">
+                                    <Border Classes="search-field" Width="260"
+                                            IsVisible="{Binding IsPluginsList}">
                                         <Grid ColumnDefinitions="Auto,*" ColumnSpacing="7">
                                             <Path Width="13" Height="13" Data="{StaticResource SearchIcon}"
                                                   Stretch="Uniform" Stroke="{DynamicResource TextTertiary}"
                                                   StrokeThickness="1.35" StrokeLineCap="Round"
                                                   StrokeJoin="Round" Fill="Transparent"
                                                   VerticalAlignment="Center" />
-                                            <TextBox Grid.Column="1" Classes="search"
+                                            <TextBox x:Name="PluginSearchBox" Grid.Column="1" Classes="search"
                                                      Text="{Binding PluginSearch, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                                     PlaceholderText="{DynamicResource S.44891fe3}" VerticalAlignment="Center" />
+                                                     PlaceholderText="搜索插件" VerticalAlignment="Center" />
+                                        </Grid>
+                                    </Border>
+                                    <Border Classes="search-field" Width="260"
+                                            IsVisible="{Binding IsSkillsList}">
+                                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="7">
+                                            <Path Width="13" Height="13" Data="{StaticResource SearchIcon}"
+                                                  Stretch="Uniform" Stroke="{DynamicResource TextTertiary}"
+                                                  StrokeThickness="1.35" StrokeLineCap="Round"
+                                                  StrokeJoin="Round" Fill="Transparent"
+                                                  VerticalAlignment="Center" />
+                                            <TextBox x:Name="SkillSearchBox" Grid.Column="1" Classes="search"
+                                                     Text="{Binding SkillsSearch, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                     PlaceholderText="搜索技能" VerticalAlignment="Center" />
                                         </Grid>
                                     </Border>
                                     <Button Classes="icon" Width="32" Height="32"
-                                            Click="OnRefreshPluginsClicked" ToolTip.Tip="{DynamicResource S.5ae1766d}">
+                                            Click="OnRefreshPluginsClicked" ToolTip.Tip="刷新"
+                                            IsVisible="{Binding IsPluginsList}">
                                         <Path Width="15" Height="15" Data="{StaticResource RefreshIcon}"
                                               Stretch="Uniform" />
                                     </Button>
-                                    <Button Classes="primary" Click="OnImportPluginClicked" Content="{DynamicResource S.576d81bb}" />
-                                    <Button Classes="subtle" Click="OnOpenPluginDirectoryClicked" Content="{DynamicResource S.7d0d5850}" />
+                                    <Button Classes="icon" Width="32" Height="32"
+                                            Click="OnRefreshSkillsClicked" ToolTip.Tip="刷新"
+                                            IsVisible="{Binding IsSkillsList}">
+                                        <Path Width="15" Height="15" Data="{StaticResource RefreshIcon}"
+                                              Stretch="Uniform" />
+                                    </Button>
+                                    <Button Classes="icon" Width="32" Height="32"
+                                            Click="OnPluginGearClicked" ToolTip.Tip="插件设置">
+                                        <Path Width="15" Height="15" Data="{StaticResource SettingsIcon}"
+                                              Stretch="Uniform" />
+                                    </Button>
+                                    <Button Classes="save-light" CornerRadius="999"
+                                            Click="OnAddPluginClicked" ToolTip.Tip="添加">
+                                        <Button.ContextMenu>
+                                            <ContextMenu>
+                                                <MenuItem Header="创建插件" Tag="create" Click="OnAddPluginMenuClicked" />
+                                                <MenuItem Header="添加插件市场" Tag="market" Click="OnAddPluginMenuClicked" />
+                                                <MenuItem Header="上传插件压缩包" Tag="upload" Click="OnAddPluginMenuClicked" />
+                                                <MenuItem Header="添加自定义 MCP 服务器" Tag="mcp" Click="OnAddPluginMenuClicked" />
+                                            </ContextMenu>
+                                        </Button.ContextMenu>
+                                        <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                            <TextBlock Text="添加" VerticalAlignment="Center" />
+                                            <Path Width="10" Height="10" Data="{StaticResource ChevronDownIcon}"
+                                                  Stretch="Uniform" VerticalAlignment="Center" StrokeThickness="1.4" StrokeLineCap="Round" StrokeJoin="Round" Fill="Transparent"
+                                                  IsVisible="{Binding IsPluginsList}" />
+                                        </StackPanel>
+                                    </Button>
                                 </StackPanel>
                             </Grid>
 
-                            <SelectableTextBlock Grid.Row="1" Text="{Binding PluginDirectoryPath}" FontSize="11"
-                                                 Foreground="{DynamicResource TextCaption}"
-                                                 TextTrimming="CharacterEllipsis" Margin="0,14,0,18" />
-
-                            <StackPanel Grid.Row="2" Spacing="3" Margin="0,0,0,12">
-                                <TextBlock Text="{DynamicResource S.3b0d2993}" FontSize="14" FontWeight="Medium"
-                                           Foreground="{DynamicResource TextPrimary}" />
-                                <TextBlock Text="{Binding PluginStatus}" FontSize="11.5"
-                                           Foreground="{DynamicResource TextCaption}" TextWrapping="Wrap" />
+                            <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="8"
+                                        IsVisible="{Binding ShowPluginDetail}" Margin="0,4,0,4">
+                                <Button Classes="link" Content="插件" FontSize="14"
+                                        Foreground="{DynamicResource TextTertiary}"
+                                        Click="OnPluginDetailBackClicked" />
+                                <TextBlock Text="›" FontSize="14" Foreground="{DynamicResource TextTertiary}"
+                                           VerticalAlignment="Center" />
+                                <TextBlock Text="{Binding SelectedPlugin.Name}" FontSize="14"
+                                           Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center"
+                                           TextTrimming="CharacterEllipsis" />
                             </StackPanel>
 
-                            <StackPanel Grid.Row="3" Spacing="0">
-                                <Border IsVisible="{Binding ShowNoPlugins}" Padding="0,60,0,0">
-                                    <StackPanel Spacing="10" HorizontalAlignment="Center">
-                                        <Path Width="36" Height="36" Data="{StaticResource PluginIcon}"
-                                              Stretch="Uniform" Stroke="{DynamicResource TextTertiary}"
-                                              StrokeThickness="1.1" StrokeLineCap="Round" StrokeJoin="Round"
-                                              Fill="Transparent" HorizontalAlignment="Center" />
-                                        <TextBlock Text="{DynamicResource S.41dc94e2}" FontSize="15"
-                                                   Foreground="{DynamicResource TextSecondary}"
-                                                   HorizontalAlignment="Center" />
-                                        <TextBlock Text="{DynamicResource S.56875e68}" FontSize="12.5"
-                                                   Foreground="{DynamicResource TextCaption}"
-                                                   HorizontalAlignment="Center" />
-                                        <Button Classes="secondary" Click="OnOpenPluginDirectoryClicked"
-                                                Content="{DynamicResource S.37a51ab0}" HorizontalAlignment="Center" />
-                                    </StackPanel>
-                                </Border>
+                            <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="4" Margin="0,18,0,0"
+                                        IsVisible="{Binding IsPluginsList}">
+                                <Button x:Name="PublicPluginsPillButton" Classes="browse-pill"
+                                        Classes.active="{Binding IsPublicPlugins}"
+                                        Content="公开" Click="OnPublicPluginsClicked" />
+                                <Button x:Name="PersonalPluginsPillButton" Classes="browse-pill"
+                                        Classes.active="{Binding IsPersonalPlugins}"
+                                        Content="个人" Click="OnPersonalPluginsClicked" />
+                            </StackPanel>
+                        </Grid>
 
-                                <ItemsControl ItemsSource="{Binding Plugins}">
-                                    <ItemsControl.ItemTemplate>
-                                        <DataTemplate x:DataType="vm:PluginItemViewModel">
-                                            <Border Background="{DynamicResource CardFill}" CornerRadius="16"
-                                                    Padding="16,14" Margin="0,0,0,10">
-                                                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
-                                                    <Border Width="32" Height="32" CornerRadius="8"
-                                                            Background="{DynamicResource SurfaceRaised}" VerticalAlignment="Center">
-                                                        <Path Width="16" Height="16" Data="{StaticResource PluginIcon}"
-                                                              Stretch="Uniform" Stroke="{DynamicResource TextSecondary}"
-                                                              StrokeThickness="1.3" StrokeLineCap="Round"
-                                                              StrokeJoin="Round" Fill="Transparent"
-                                                              HorizontalAlignment="Center"
-                                                              VerticalAlignment="Center" />
-                                                    </Border>
-                                                    <StackPanel Grid.Column="1" Spacing="3" VerticalAlignment="Center">
-                                                        <StackPanel Orientation="Horizontal" Spacing="8">
-                                                            <TextBlock Text="{Binding Name}" FontSize="14"
+                        <!-- scrolling content -->
+                        <ScrollViewer Grid.Row="1" Margin="0,24,0,0"
+                                      VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                            <Grid Margin="40,0,40,40" MaxWidth="960" HorizontalAlignment="Stretch">
+                                <StackPanel Spacing="28" IsVisible="{Binding IsPublicPlugins}">
+                                    <ItemsControl ItemsSource="{Binding MarketSections}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate x:DataType="vm:MarketSection">
+                                                <StackPanel Spacing="8" Margin="0,0,0,8">
+                                                    <Button Classes="link" Click="OnMarketSectionClicked"
+                                                            HorizontalAlignment="Left">
+                                                        <StackPanel Orientation="Horizontal" Spacing="4">
+                                                            <TextBlock Text="{Binding Title}" FontSize="15"
                                                                        FontWeight="SemiBold"
                                                                        Foreground="{DynamicResource TextPrimary}" />
-                                                            <TextBlock Text="{Binding Version}" FontSize="11"
-                                                                       Foreground="{DynamicResource TextCaption}"
-                                                                       VerticalAlignment="Center" />
+                                                            <Path Width="11" Height="11" Data="{StaticResource ChevronRightIcon}"
+                                                                  Stretch="Uniform" Stroke="{DynamicResource TextTertiary}"
+                                                                  StrokeThickness="1.4" StrokeLineCap="Round"
+                                                                  StrokeJoin="Round" Fill="Transparent"
+                                                                  VerticalAlignment="Center" />
                                                         </StackPanel>
-                                                        <TextBlock Text="{Binding Description}" FontSize="12.5"
-                                                                   Foreground="{DynamicResource TextSecondary}"
-                                                                   TextWrapping="Wrap" />
-                                                    </StackPanel>
-                                                    <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="10"
+                                                    </Button>
+                                                    <ItemsControl ItemsSource="{Binding Rows}"
+                                                                  IsVisible="{Binding IsExpanded}">
+                                                        <ItemsControl.ItemsPanel>
+                                                            <ItemsPanelTemplate>
+                                                                <UniformGrid Columns="2" />
+                                                            </ItemsPanelTemplate>
+                                                        </ItemsControl.ItemsPanel>
+                                                        <ItemsControl.ItemTemplate>
+                                                            <DataTemplate x:DataType="vm:MarketPluginRow">
+                                                                <Border Classes="market-row" Margin="0,0,16,4"
+                                                                        PointerPressed="OnMarketRowClicked">
+                                                                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+                                                                        <Border Width="40" Height="40" CornerRadius="10"
+                                                                                Background="{Binding TileFill}"
+                                                                                VerticalAlignment="Center">
+                                                                            <TextBlock Text="{Binding Glyph}" FontSize="18"
+                                                                                       FontWeight="SemiBold" Foreground="White"
+                                                                                       HorizontalAlignment="Center"
+                                                                                       VerticalAlignment="Center" />
+                                                                        </Border>
+                                                                        <StackPanel Grid.Column="1" Spacing="2"
+                                                                                    VerticalAlignment="Center">
+                                                                            <TextBlock Text="{Binding Name}" FontSize="14"
+                                                                                       FontWeight="Medium"
+                                                                                       Foreground="{DynamicResource TextPrimary}"
+                                                                                       TextTrimming="CharacterEllipsis" />
+                                                                            <TextBlock Text="{Binding Description}" FontSize="12"
+                                                                                       Foreground="{DynamicResource TextSecondary}"
+                                                                                       TextTrimming="CharacterEllipsis"
+                                                                                       MaxLines="1" />
+                                                                        </StackPanel>
+                                                                        <Button Grid.Column="2" Classes="row-action" Opacity="1"
+                                                                                Width="30" Height="30"
+                                                                                IsVisible="{Binding !IsInstalled}"
+                                                                                Click="OnMarketPluginAddClicked"
+                                                                                ToolTip.Tip="安装">
+                                                                            <Path Width="14" Height="14" Data="{StaticResource PlusIcon}"
+                                                                                  Stretch="Uniform" />
+                                                                        </Button>
+                                                                        <Button Grid.Column="2" Classes="row-action" Opacity="1"
+                                                                                Width="30" Height="30"
+                                                                                IsVisible="{Binding IsInstalled}"
+                                                                                Click="OnMarketPluginMenuClicked"
+                                                                                ToolTip.Tip="更多操作">
+                                                                            <Button.ContextMenu>
+                                                                                <ContextMenu>
+                                                                                    <MenuItem Header="查看详情" Click="OnPluginMenuDetailsClicked" />
+                                                                                    <MenuItem Header="停用" Click="OnPluginMenuToggleClicked"
+                                                                                              IsVisible="{Binding InstalledPlugin.Enabled}" />
+                                                                                    <MenuItem Header="启用" Click="OnPluginMenuToggleClicked"
+                                                                                              IsVisible="{Binding InstalledPlugin.IsDisabled}" />
+                                                                                    <MenuItem Header="重新载入" Click="OnPluginMenuReloadClicked" />
+                                                                                    <MenuItem Header="打开插件目录" Click="OnOpenPluginDirectoryClicked" />
+                                                                                </ContextMenu>
+                                                                            </Button.ContextMenu>
+                                                                            <Path Width="14" Height="14" Data="{StaticResource MoreDotsIcon}"
+                                                                                  Stretch="Uniform" />
+                                                                        </Button>
+                                                                    </Grid>
+                                                                </Border>
+                                                            </DataTemplate>
+                                                        </ItemsControl.ItemTemplate>
+                                                    </ItemsControl>
+                                                </StackPanel>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                    <TextBlock Text="没有匹配的插件" IsVisible="{Binding ShowNoMarketMatches}"
+                                               FontSize="12.5" Foreground="{DynamicResource TextTertiary}"
+                                               Margin="2,16,0,0" />
+                                </StackPanel>
+                                <StackPanel Spacing="8" IsVisible="{Binding IsPersonalPlugins}">
+                                    <TextBlock Text="本地插件" FontSize="15" FontWeight="SemiBold"
+                                               Foreground="{DynamicResource TextPrimary}" Margin="0,0,0,8" />
+                                    <ItemsControl ItemsSource="{Binding Plugins}">
+                                        <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate>
+                                                <UniformGrid Columns="2" />
+                                            </ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate x:DataType="vm:PluginItemViewModel">
+                                                <Border Classes="market-row" Margin="0,0,16,4"
+                                                        PointerPressed="OnPersonalRowClicked">
+                                                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+                                                        <Border Width="40" Height="40" CornerRadius="10"
+                                                                Background="{DynamicResource SurfaceRaised}"
+                                                                BorderBrush="{DynamicResource SurfaceRaisedBorder}" BorderThickness="1"
                                                                 VerticalAlignment="Center">
-                                                        <TextBlock Text="{Binding StatusText}" FontSize="12"
-                                                                   Foreground="{DynamicResource TextSecondary}"
-                                                                   VerticalAlignment="Center" />
-                                                        <Button Classes="subtle" Content="{DynamicResource S.35588dcb}"
-                                                                Click="OnReloadPluginClicked"
-                                                                IsEnabled="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).CanWriteCore}" />
-                                                        <ToggleSwitch Classes="setting"
-                                                                      IsChecked="{Binding Enabled, Mode=OneWay}"
-                                                                      IsEnabled="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).CanWriteCore}"
-                                                                      IsCheckedChanged="OnPluginToggled"
-                                                                      ToolTip.Tip="{Binding StatusText}" />
-                                                    </StackPanel>
-                                                </Grid>
-                                            </Border>
-                                        </DataTemplate>
-                                    </ItemsControl.ItemTemplate>
-                                </ItemsControl>
-                                <TextBlock Text="{DynamicResource S.4daf11f4}" IsVisible="{Binding ShowNoPluginMatches}"
-                                           FontSize="12.5" Foreground="{DynamicResource TextTertiary}"
-                                           Margin="2,10,0,0" />
-                            </StackPanel>
-                        </Grid>
-                    </ScrollViewer>
-
-                    <!-- ===================== Skills page ===================== -->
-                    <ScrollViewer IsVisible="{Binding IsSkillsList}" VerticalScrollBarVisibility="Auto">
-                        <Grid MaxWidth="960" HorizontalAlignment="Stretch" Margin="40,28,40,40"
-                              RowDefinitions="Auto,Auto,Auto">
-                            <Grid Grid.Row="0" ColumnDefinitions="*,Auto">
-                                <StackPanel Spacing="6">
-                                    <TextBlock Classes="page-title" Text="{DynamicResource S.99aea2f9}" />
-                                    <TextBlock Classes="page-subtitle"
-                                               Text="{DynamicResource S.c7c3af94}" />
+                                                            <TextBlock Text="{Binding TileGlyph}" FontSize="18"
+                                                                       FontWeight="SemiBold"
+                                                                       Foreground="{DynamicResource TextSecondary}"
+                                                                       HorizontalAlignment="Center"
+                                                                       VerticalAlignment="Center" />
+                                                        </Border>
+                                                        <StackPanel Grid.Column="1" Spacing="2"
+                                                                    VerticalAlignment="Center">
+                                                            <TextBlock Text="{Binding Name}" FontSize="14"
+                                                                       FontWeight="Medium"
+                                                                       Foreground="{DynamicResource TextPrimary}"
+                                                                       TextTrimming="CharacterEllipsis" />
+                                                            <TextBlock Text="{Binding Description}" FontSize="12"
+                                                                       Foreground="{DynamicResource TextSecondary}"
+                                                                       TextTrimming="CharacterEllipsis"
+                                                                       MaxLines="1" />
+                                                        </StackPanel>
+                                                        <Button Grid.Column="2" Classes="row-action" Opacity="1"
+                                                                Width="30" Height="30"
+                                                                Click="OnMarketPluginMenuClicked"
+                                                                ToolTip.Tip="更多操作">
+                                                            <Button.ContextMenu>
+                                                                <ContextMenu>
+                                                                    <MenuItem Header="查看详情" Click="OnPluginMenuDetailsClicked" />
+                                                                    <MenuItem Header="停用" Click="OnPluginMenuToggleClicked"
+                                                                              IsVisible="{Binding Enabled}" />
+                                                                    <MenuItem Header="启用" Click="OnPluginMenuToggleClicked"
+                                                                              IsVisible="{Binding IsDisabled}" />
+                                                                    <MenuItem Header="重新载入" Click="OnPluginMenuReloadClicked" />
+                                                                    <MenuItem Header="打开插件目录" Click="OnOpenPluginDirectoryClicked" />
+                                                                </ContextMenu>
+                                                            </Button.ContextMenu>
+                                                            <Path Width="14" Height="14" Data="{StaticResource MoreDotsIcon}"
+                                                                  Stretch="Uniform" />
+                                                        </Button>
+                                                    </Grid>
+                                                </Border>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                    <TextBlock Text="暂无本地插件" IsVisible="{Binding ShowNoPlugins}"
+                                               FontSize="12.5" Foreground="{DynamicResource TextTertiary}"
+                                               Margin="2,16,0,0" />
+                                    <TextBlock Text="没有匹配的插件" IsVisible="{Binding ShowNoPluginMatches}"
+                                               FontSize="12.5" Foreground="{DynamicResource TextTertiary}"
+                                               Margin="2,16,0,0" />
                                 </StackPanel>
-                                <Button Grid.Column="1" Classes="icon" Width="32" Height="32"
-                                        Click="OnRefreshSkillsClicked" ToolTip.Tip="{DynamicResource S.b2e995d1}"
-                                        VerticalAlignment="Center">
-                                    <Path Width="15" Height="15" Data="{StaticResource RefreshIcon}"
-                                          Stretch="Uniform" />
-                                </Button>
-                            </Grid>
 
-                            <StackPanel Grid.Row="1" Spacing="3" Margin="0,16,0,12">
-                                <TextBlock Text="{DynamicResource S.cc4f9580}" FontSize="14" FontWeight="Medium"
-                                           Foreground="{DynamicResource TextPrimary}" />
-                                <TextBlock Text="{Binding SkillsStatusText}" FontSize="11.5"
-                                           Foreground="{DynamicResource TextCaption}" TextWrapping="Wrap" />
-                            </StackPanel>
-
-                            <Border Grid.Row="2" IsVisible="{Binding ShowSkillDetail}" VerticalAlignment="Top"
-                                    Background="{DynamicResource CardFill}" CornerRadius="16" Padding="18,16">
-                                <StackPanel Spacing="12">
-                                    <Grid ColumnDefinitions="*,Auto">
-                                        <TextBlock Text="{Binding SelectedSkillName}" FontSize="16" FontWeight="SemiBold"
-                                                   Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center" />
-                                        <Button Grid.Column="1" Classes="secondary" Content="{DynamicResource S.572cf45b}"
-                                                Click="OnCloseSkillDetailClicked" />
-                                    </Grid>
-                                    <Border Classes="settings-divider" />
-                                    <ScrollViewer MaxHeight="460" VerticalScrollBarVisibility="Auto">
-                                        <controls:MarkdownTextBlock Text="{Binding SelectedSkillContent}" />
-                                    </ScrollViewer>
-                                </StackPanel>
-                            </Border>
-
-                            <StackPanel Grid.Row="2" Spacing="0" IsVisible="{Binding !ShowSkillDetail}">
-                                <Border IsVisible="{Binding !ShowSkills}" Padding="0,60,0,0">
-                                    <StackPanel Spacing="10" HorizontalAlignment="Center">
-                                        <Path Width="36" Height="36" Data="{StaticResource SparkIcon}"
-                                              Stretch="Uniform" Stroke="{DynamicResource TextTertiary}"
-                                              StrokeThickness="1.1" StrokeLineCap="Round"
-                                              StrokeJoin="Round" Fill="Transparent"
-                                              HorizontalAlignment="Center" />
-                                        <TextBlock Text="{DynamicResource S.a6735826}" FontSize="15"
-                                                   Foreground="{DynamicResource TextSecondary}"
-                                                   HorizontalAlignment="Center" />
-                                        <TextBlock Text="{DynamicResource S.6740f329}"
-                                                   FontSize="12.5"
-                                                   Foreground="{DynamicResource TextCaption}"
-                                                   HorizontalAlignment="Center" />
-                                    </StackPanel>
-                                </Border>
-
-                                <ItemsControl ItemsSource="{Binding Skills}">
-                                    <ItemsControl.ItemTemplate>
-                                        <DataTemplate x:DataType="vm:SkillRow">
-                                            <Border Background="{DynamicResource CardFill}" CornerRadius="16"
-                                                    Padding="16,14" Margin="0,0,0,10" Cursor="Hand"
-                                                    PointerPressed="OnSkillRowClicked">
-                                                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
-                                                    <Border Width="32" Height="32" CornerRadius="8"
-                                                            Background="{DynamicResource SurfaceRaised}" VerticalAlignment="Center">
-                                                        <Path Width="16" Height="16"
-                                                              Data="{StaticResource SparkIcon}"
-                                                              Stretch="Uniform"
-                                                              Stroke="{DynamicResource TextSecondary}"
-                                                              StrokeThickness="1.2" StrokeLineCap="Round"
-                                                              StrokeJoin="Round" Fill="Transparent"
-                                                              HorizontalAlignment="Center"
-                                                              VerticalAlignment="Center" />
+                                <StackPanel Spacing="8" IsVisible="{Binding IsSkillsList}">
+                                    <TextBlock Text="已安装" FontSize="15" FontWeight="SemiBold"
+                                               Foreground="{DynamicResource TextPrimary}" Margin="0,0,0,8" />
+                                    <ItemsControl ItemsSource="{Binding VisibleSkills}">
+                                        <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate>
+                                                <UniformGrid Columns="2" />
+                                            </ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate x:DataType="vm:SkillRow">
+                                                <Border Classes="market-row" Margin="0,0,16,4"
+                                                        PointerPressed="OnSkillRowClicked">
+                                                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+                                                        <Border Width="40" Height="40" CornerRadius="10"
+                                                                Background="{DynamicResource SurfaceRaised}"
+                                                                BorderBrush="{DynamicResource SurfaceRaisedBorder}" BorderThickness="1"
+                                                                VerticalAlignment="Center">
+                                                            <Path Width="18" Height="18" Data="{StaticResource SparkIcon}"
+                                                                  Stretch="Uniform" Stroke="{DynamicResource TextSecondary}"
+                                                                  StrokeThickness="1.2" StrokeLineCap="Round"
+                                                                  StrokeJoin="Round" Fill="Transparent"
+                                                                  HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                        </Border>
+                                                        <StackPanel Grid.Column="1" Spacing="2"
+                                                                    VerticalAlignment="Center">
+                                                            <TextBlock Text="{Binding Name}" FontSize="14"
+                                                                       FontWeight="Medium"
+                                                                       Foreground="{DynamicResource TextPrimary}"
+                                                                       TextTrimming="CharacterEllipsis" />
+                                                            <TextBlock Text="{Binding Description}" FontSize="12"
+                                                                       Foreground="{DynamicResource TextSecondary}"
+                                                                       TextTrimming="CharacterEllipsis"
+                                                                       MaxLines="1" />
+                                                        </StackPanel>
+                                                        <Path Grid.Column="2" Width="16" Height="16"
+                                                              Data="{StaticResource CheckIcon}" Stretch="Uniform"
+                                                              Stroke="{DynamicResource TextTertiary}" StrokeThickness="1.6"
+                                                              StrokeLineCap="Round" StrokeJoin="Round" Fill="Transparent"
+                                                              VerticalAlignment="Center" Margin="0,0,8,0" />
+                                                    </Grid>
+                                                </Border>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                    <TextBlock Text="没有匹配的技能" IsVisible="{Binding ShowNoSkillMatches}"
+                                               FontSize="12.5" Foreground="{DynamicResource TextTertiary}"
+                                               Margin="2,8,0,0" />
+                                    <TextBlock Text="{Binding SkillsStatusText}" IsVisible="{Binding !ShowSkills}"
+                                               FontSize="14" Foreground="{DynamicResource TextSecondary}"
+                                               HorizontalAlignment="Center" Margin="0,40,0,0" TextWrapping="Wrap" />
+                                    <StackPanel Spacing="8" Margin="0,16,0,0"
+                                                IsVisible="{Binding ShowSystemSkills}">
+                                        <Button Classes="browse-pill" Content="系统"
+                                                HorizontalAlignment="Left"
+                                                Click="OnToggleSystemSkillsClicked" />
+                                        <ItemsControl ItemsSource="{Binding SystemSkills}"
+                                                      IsVisible="{Binding IsSystemSkillsExpanded}">
+                                            <ItemsControl.ItemsPanel>
+                                                <ItemsPanelTemplate>
+                                                    <UniformGrid Columns="2" />
+                                                </ItemsPanelTemplate>
+                                            </ItemsControl.ItemsPanel>
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate x:DataType="vm:SkillRow">
+                                                    <Border Classes="market-row" Margin="0,0,16,4"
+                                                            PointerPressed="OnSkillRowClicked">
+                                                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+                                                            <Border Width="40" Height="40" CornerRadius="10"
+                                                                    Background="{DynamicResource SurfaceRaised}"
+                                                                    BorderBrush="{DynamicResource SurfaceRaisedBorder}" BorderThickness="1"
+                                                                    VerticalAlignment="Center">
+                                                                <Path Width="18" Height="18" Data="{StaticResource SparkIcon}"
+                                                                      Stretch="Uniform" Stroke="{DynamicResource TextSecondary}"
+                                                                      StrokeThickness="1.2" StrokeLineCap="Round"
+                                                                      StrokeJoin="Round" Fill="Transparent"
+                                                                      HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                            </Border>
+                                                            <StackPanel Grid.Column="1" Spacing="2"
+                                                                        VerticalAlignment="Center">
+                                                                <TextBlock Text="{Binding Name}" FontSize="14"
+                                                                           FontWeight="Medium"
+                                                                           Foreground="{DynamicResource TextPrimary}"
+                                                                           TextTrimming="CharacterEllipsis" />
+                                                                <TextBlock Text="{Binding Description}" FontSize="12"
+                                                                           Foreground="{DynamicResource TextSecondary}"
+                                                                           TextTrimming="CharacterEllipsis"
+                                                                           MaxLines="1" />
+                                                            </StackPanel>
+                                                            <Path Grid.Column="2" Width="16" Height="16"
+                                                                  Data="{StaticResource CheckIcon}" Stretch="Uniform"
+                                                                  Stroke="{DynamicResource TextTertiary}" StrokeThickness="1.6"
+                                                                  StrokeLineCap="Round" StrokeJoin="Round" Fill="Transparent"
+                                                                  VerticalAlignment="Center" Margin="0,0,8,0" />
+                                                        </Grid>
                                                     </Border>
-                                                    <StackPanel Grid.Column="1" Spacing="3"
-                                                                VerticalAlignment="Center">
-                                                        <TextBlock Text="{Binding Name}" FontSize="14"
-                                                                   FontWeight="SemiBold"
-                                                                   Foreground="{DynamicResource TextPrimary}" />
-                                                        <TextBlock Text="{Binding Description}"
-                                                                   FontSize="12.5"
-                                                                   Foreground="{DynamicResource TextSecondary}"
-                                                                   TextWrapping="Wrap" />
-                                                    </StackPanel>
-                                                </Grid>
-                                            </Border>
-                                        </DataTemplate>
-                                    </ItemsControl.ItemTemplate>
-                                </ItemsControl>
-                            </StackPanel>
-                        </Grid>
-                    </ScrollViewer>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </StackPanel>
+                                </StackPanel>
+                                <StackPanel IsVisible="{Binding ShowPluginDetail}">
+                                <StackPanel Spacing="0" DataContext="{Binding SelectedPlugin}">
+                                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="14">
+                                        <Border Width="56" Height="56" CornerRadius="14"
+                                                Background="{DynamicResource SurfaceRaised}"
+                                                BorderBrush="{DynamicResource SurfaceRaisedBorder}" BorderThickness="1"
+                                                VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding TileGlyph}" FontSize="24" FontWeight="SemiBold"
+                                                       Foreground="{DynamicResource TextSecondary}"
+                                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                        </Border>
+                                        <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center">
+                                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                                <TextBlock Text="{Binding Name}" FontSize="20" FontWeight="SemiBold"
+                                                           Foreground="{DynamicResource TextPrimary}"
+                                                           TextTrimming="CharacterEllipsis"
+                                                           VerticalAlignment="Center" />
+                                                <Path Width="13" Height="13" Data="{StaticResource ArrowUpRightIcon}"
+                                                      Stretch="Uniform" Stroke="{DynamicResource TextTertiary}"
+                                                      StrokeThickness="1.4" StrokeLineCap="Round"
+                                                      StrokeJoin="Round" Fill="Transparent"
+                                                      VerticalAlignment="Center" />
+                                            </StackPanel>
+                                            <TextBlock Text="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).SelectedPluginByline}"
+                                                       FontSize="13" Foreground="{DynamicResource TextSecondary}"
+                                                       TextTrimming="CharacterEllipsis" MaxLines="1" />
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8"
+                                                    VerticalAlignment="Center">
+                                            <Button Classes="icon" Width="32" Height="32"
+                                                    Click="OnPluginDetailMoreClicked" ToolTip.Tip="更多操作">
+                                                <Button.ContextMenu>
+                                                    <ContextMenu>
+                                                        <MenuItem Header="停用" Click="OnPluginDetailToggleClicked"
+                                                                  IsVisible="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).SelectedPlugin.Enabled}" />
+                                                        <MenuItem Header="启用" Click="OnPluginDetailToggleClicked"
+                                                                  IsVisible="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).SelectedPlugin.IsDisabled}" />
+                                                        <MenuItem Header="重新载入" Click="OnPluginDetailReloadClicked" />
+                                                        <MenuItem Header="打开插件目录" Click="OnOpenPluginDirectoryClicked" />
+                                                    </ContextMenu>
+                                                </Button.ContextMenu>
+                                                <Path Width="15" Height="15" Data="{StaticResource MoreDotsIcon}"
+                                                      Stretch="Uniform" />
+                                            </Button>
+                                            <Button Classes="secondary" Click="OnPluginSettingsClicked">
+                                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                                    <Path Width="13" Height="13" Data="{StaticResource SettingsIcon}"
+                                                          Stretch="Uniform" VerticalAlignment="Center" Stroke="{DynamicResource TextPrimary}" StrokeThickness="1.4" StrokeLineCap="Round" StrokeJoin="Round" Fill="Transparent" />
+                                                    <TextBlock Text="设置" VerticalAlignment="Center" />
+                                                </StackPanel>
+                                            </Button>
+                                            <Button Classes="save-light" CornerRadius="999"
+                                                    Click="OnTryPluginClicked" Content="立即试用" />
+                                        </StackPanel>
+                                    </Grid>
 
-                    <ContentControl x:Name="ProjectsMainHost" />
-                    <ContentControl x:Name="AutomationMainHost" />
+                                    <Border MinHeight="200" CornerRadius="16" Margin="0,20,0,0" Padding="24"
+                                            ClipToBounds="True">
+                                        <Border.Background>
+                                            <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                                <GradientStop Offset="0" Color="#1E3A8A" />
+                                                <GradientStop Offset="0.55" Color="#3B2F7A" />
+                                                <GradientStop Offset="1" Color="#5B2D8E" />
+                                            </LinearGradientBrush>
+                                        </Border.Background>
+                                        <ItemsControl ItemsSource="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).HeroSkills}"
+                                                      VerticalAlignment="Center" HorizontalAlignment="Center">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate x:DataType="vm:SkillRow">
+                                                    <Border Background="#CC000000" CornerRadius="999"
+                                                            Padding="14,8" Margin="0,0,0,10"
+                                                            PointerPressed="OnPluginHeroSkillClicked">
+                                                        <StackPanel Orientation="Horizontal" Spacing="8">
+                                                            <TextBlock Text="{Binding Name}" FontSize="13"
+                                                                       FontWeight="SemiBold"
+                                                                       Foreground="{DynamicResource TextPrimary}"
+                                                                       VerticalAlignment="Center" />
+                                                            <TextBlock Text="{Binding Description}" FontSize="13"
+                                                                       Foreground="{DynamicResource TextSecondary}"
+                                                                       TextTrimming="CharacterEllipsis" MaxLines="1"
+                                                                       MaxWidth="420" VerticalAlignment="Center" />
+                                                            <Path Width="12" Height="12" Data="{StaticResource ArrowRightIcon}"
+                                                                  Stretch="Uniform" Stroke="{DynamicResource TextSecondary}"
+                                                                  StrokeThickness="1.4" StrokeLineCap="Round"
+                                                                  StrokeJoin="Round" Fill="Transparent"
+                                                                  VerticalAlignment="Center" />
+                                                        </StackPanel>
+                                                    </Border>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </Border>
+
+                                    <TextBlock Text="{Binding Description}" FontSize="14"
+                                               Foreground="{DynamicResource TextPrimary}"
+                                               TextWrapping="Wrap" Margin="0,20,0,0" />
+
+                                    <StackPanel Margin="0,24,0,0" Spacing="4"
+                                                IsVisible="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).HasPluginSkills}">
+                                        <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,0,0,8">
+                                            <TextBlock Text="技能" FontSize="16" FontWeight="SemiBold"
+                                                       Foreground="{DynamicResource TextPrimary}" />
+                                            <TextBlock Text="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).SelectedPluginSkillCount}"
+                                                       FontSize="14" Foreground="{DynamicResource TextTertiary}"
+                                                       VerticalAlignment="Center" />
+                                        </StackPanel>
+                                        <ItemsControl ItemsSource="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).SelectedPluginSkills}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate x:DataType="vm:SkillRow">
+                                                    <Border Classes="market-row" Margin="0,0,0,4"
+                                                            PointerPressed="OnSkillRowClicked">
+                                                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                                                            <Border Width="36" Height="36" CornerRadius="9"
+                                                                    Background="{DynamicResource SurfaceRaised}"
+                                                                    BorderBrush="{DynamicResource SurfaceRaisedBorder}" BorderThickness="1"
+                                                                    VerticalAlignment="Center">
+                                                                <Path Width="16" Height="16" Data="{StaticResource SparkIcon}"
+                                                                      Stretch="Uniform" Stroke="{DynamicResource TextSecondary}"
+                                                                      StrokeThickness="1.2" StrokeLineCap="Round"
+                                                                      StrokeJoin="Round" Fill="Transparent"
+                                                                      HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                            </Border>
+                                                            <StackPanel Grid.Column="1" Spacing="2"
+                                                                        VerticalAlignment="Center">
+                                                                <TextBlock Text="{Binding Name}" FontSize="14"
+                                                                           FontWeight="Medium"
+                                                                           Foreground="{DynamicResource TextPrimary}"
+                                                                           TextTrimming="CharacterEllipsis" />
+                                                                <TextBlock Text="{Binding Description}" FontSize="12"
+                                                                           Foreground="{DynamicResource TextSecondary}"
+                                                                           TextTrimming="CharacterEllipsis"
+                                                                           MaxLines="1" />
+                                                            </StackPanel>
+                                                        </Grid>
+                                                    </Border>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </StackPanel>
+
+                                    <StackPanel Margin="0,24,0,0" Spacing="8"
+                                                IsVisible="{Binding HasHooks}">
+                                        <TextBlock Text="钩子" FontSize="16" FontWeight="SemiBold"
+                                                   Foreground="{DynamicResource TextPrimary}" />
+                                        <Border Background="{DynamicResource SurfaceRaised}"
+                                                BorderBrush="{DynamicResource SurfaceRaisedBorder}" BorderThickness="1"
+                                                CornerRadius="12" Padding="14,12">
+                                            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+                                                <Border Width="36" Height="36" CornerRadius="9"
+                                                        Background="{DynamicResource SurfaceSunken}"
+                                                        VerticalAlignment="Center">
+                                                    <Path Width="16" Height="16" Data="{StaticResource ToolIcon}"
+                                                          Stretch="Uniform" Stroke="{DynamicResource TextSecondary}"
+                                                          StrokeThickness="1.3" StrokeLineCap="Round"
+                                                          StrokeJoin="Round" Fill="Transparent"
+                                                          HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                </Border>
+                                                <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                                                    <TextBlock Text="钩子" FontSize="14" FontWeight="Medium"
+                                                               Foreground="{DynamicResource TextPrimary}" />
+                                                    <TextBlock Text="在任务生命周期内运行确定性脚本" FontSize="12"
+                                                               Foreground="{DynamicResource TextSecondary}" />
+                                                </StackPanel>
+                                                <Button Grid.Column="2" Classes="icon" Width="32" Height="32"
+                                                        Click="OnPluginGearClicked" ToolTip.Tip="插件设置"
+                                                        VerticalAlignment="Center">
+                                                    <Path Width="15" Height="15" Data="{StaticResource SettingsIcon}"
+                                                          Stretch="Uniform" />
+                                                </Button>
+                                            </Grid>
+                                        </Border>
+                                    </StackPanel>
+
+                                    <StackPanel Margin="0,24,0,0" Spacing="10">
+                                        <TextBlock Text="信息" FontSize="16" FontWeight="SemiBold"
+                                                   Foreground="{DynamicResource TextPrimary}" />
+                                        <Grid ColumnDefinitions="120,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto"
+                                              RowSpacing="10">
+                                            <TextBlock Grid.Row="0" Text="功能" FontSize="13"
+                                                       Foreground="{DynamicResource TextTertiary}" />
+                                            <TextBlock Grid.Row="0" Grid.Column="1"
+                                                       Text="{Binding Capabilities}" FontSize="13"
+                                                       Foreground="{DynamicResource TextPrimary}"
+                                                       IsVisible="{Binding HasCapabilities}" />
+                                            <TextBlock Grid.Row="0" Grid.Column="1"
+                                                       Text="{Binding KindLabel}" FontSize="13"
+                                                       Foreground="{DynamicResource TextPrimary}"
+                                                       IsVisible="{Binding !HasCapabilities}" />
+                                            <TextBlock Grid.Row="1" Text="开发者" FontSize="13"
+                                                       Foreground="{DynamicResource TextTertiary}"
+                                                       IsVisible="{Binding HasAuthor}" />
+                                            <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding Author}"
+                                                       FontSize="13" Foreground="{DynamicResource TextPrimary}"
+                                                       IsVisible="{Binding HasAuthor}" />
+                                            <TextBlock Grid.Row="2" Text="类别" FontSize="13"
+                                                       Foreground="{DynamicResource TextTertiary}"
+                                                       IsVisible="{Binding HasCategory}" />
+                                            <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding Category}"
+                                                       FontSize="13" Foreground="{DynamicResource TextPrimary}"
+                                                       IsVisible="{Binding HasCategory}" />
+                                            <TextBlock Grid.Row="3" Text="版本" FontSize="13"
+                                                       Foreground="{DynamicResource TextTertiary}" />
+                                            <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding Version}"
+                                                       FontSize="13" Foreground="{DynamicResource TextPrimary}" />
+                                            <TextBlock Grid.Row="4" Text="网站" FontSize="13"
+                                                       Foreground="{DynamicResource TextTertiary}"
+                                                       IsVisible="{Binding HasWebsite}" />
+                                            <Button Grid.Row="4" Grid.Column="1" Classes="link"
+                                                    HorizontalAlignment="Left"
+                                                    IsVisible="{Binding HasWebsite}"
+                                                    Click="OnPluginWebsiteClicked"
+                                                    ToolTip.Tip="{Binding Website}">
+                                                <Path Width="14" Height="14" Data="{StaticResource GlobeIcon}"
+                                                      Stretch="Uniform" Stroke="{DynamicResource TextSecondary}"
+                                                      StrokeThickness="1.3" StrokeLineCap="Round"
+                                                      StrokeJoin="Round" Fill="Transparent" />
+                                            </Button>
+                                        </Grid>
+                                    </StackPanel>
+                                </StackPanel>
+                                </StackPanel>
+                            </Grid>
+                        </ScrollViewer>
+                    </Grid>
+
+<ContentControl x:Name="AutomationMainHost" />
 
                     <!-- error banner -->
                     <Border IsVisible="{Binding HasError}" VerticalAlignment="Top"
@@ -2224,6 +3023,55 @@
                                 <TextBlock Text="×" FontSize="16" Foreground="{DynamicResource TextTertiary}" />
                             </Button>
                         </Grid>
+                    </Border>
+
+                    <!-- skill detail modal -->
+                    <Border IsVisible="{Binding ShowSkillDetail}" ZIndex="30"
+                            Background="{DynamicResource OverlayBackdropSoft}">
+                        <Border Width="620" MaxHeight="640" VerticalAlignment="Center" HorizontalAlignment="Center"
+                                Background="{DynamicResource CardFill}" CornerRadius="16" Padding="24,20"
+                                BorderBrush="{DynamicResource SettingsCardBorder}" BorderThickness="1">
+                            <Grid RowDefinitions="Auto,Auto,Auto,*,Auto">
+                                <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+                                    <Border Width="40" Height="40" CornerRadius="10"
+                                            Background="{DynamicResource SurfaceRaised}"
+                                            BorderBrush="{DynamicResource SurfaceRaisedBorder}" BorderThickness="1"
+                                            VerticalAlignment="Center">
+                                        <Path Width="18" Height="18" Data="{StaticResource SparkIcon}"
+                                              Stretch="Uniform" Stroke="{DynamicResource TextSecondary}"
+                                              StrokeThickness="1.2" StrokeLineCap="Round"
+                                              StrokeJoin="Round" Fill="Transparent"
+                                              HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    </Border>
+                                    <Button Grid.Column="2" Classes="icon" Width="28" Height="28"
+                                            Click="OnCloseSkillDetailClicked" VerticalAlignment="Top"
+                                            ToolTip.Tip="关闭">
+                                        <Path Width="12" Height="12" Data="{StaticResource CloseIcon}"
+                                              Stretch="Uniform" />
+                                    </Button>
+                                </Grid>
+                                <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="8" Margin="0,14,0,0">
+                                    <TextBlock Text="{Binding SelectedSkillName}" FontSize="18" FontWeight="SemiBold"
+                                               Foreground="{DynamicResource TextPrimary}"
+                                               TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                    <TextBlock Text="Skill" FontSize="14"
+                                               Foreground="{DynamicResource TextTertiary}"
+                                               VerticalAlignment="Center" />
+                                </StackPanel>
+                                <TextBlock Grid.Row="2" Text="{Binding SelectedSkillDescription}" FontSize="13"
+                                           Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap"
+                                           Margin="0,8,0,0" />
+                                <Border Grid.Row="3" Background="{DynamicResource SurfaceSunken}"
+                                        CornerRadius="12" Padding="16,12" Margin="0,14,0,0">
+                                    <ScrollViewer MaxHeight="380" VerticalScrollBarVisibility="Auto">
+                                        <controls:MarkdownTextBlock Text="{Binding SelectedSkillContent}" />
+                                    </ScrollViewer>
+                                </Border>
+                                <Button Grid.Row="4" Classes="save-light" CornerRadius="999"
+                                        Content="立即试用" HorizontalAlignment="Right" Margin="0,16,0,0"
+                                        Click="OnSkillTryClicked" />
+                            </Grid>
+                        </Border>
                     </Border>
                 </Grid>
             </Grid>

@@ -31,7 +31,7 @@ Run by CI in `.github/workflows/ci.yml`.
 
 | Script | Purpose |
 |---|---|
-| `i18n_extract.py` | Extract Chinese XAML literals into `gui/Kl.Gui/Resources/i18n/catalog.json` and rewrite them as `S.<sha8>` keys. |
+| `i18n_extract.py` | Extract Chinese XAML literals into `gui/Kl.Gui/Resources/i18n/zh.json` + `en.json` and rewrite them as `S.<sha8>` keys. |
 | `i18n_cs.py` | One-off C# literal migration helper (`Loc.T`/`Loc.F`); not used by CI or docs, kept for reruns. |
 
 ## Demos, benchmark and fixtures

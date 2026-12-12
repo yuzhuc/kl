@@ -1,4 +1,4 @@
-using Avalonia.Controls;
+﻿using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 
@@ -80,4 +80,12 @@ public partial class MainOverlaysView : UserControl
     private void OnToggleCodeReviewPinnedClicked(object? sender, RoutedEventArgs eventArgs) => Host!.OnToggleCodeReviewPinnedClicked(sender, eventArgs);
     private void OnMorePopupOpened(object? sender, EventArgs eventArgs) => Host!.OnMorePopupOpened(sender, eventArgs);
     private void OnMorePopupClosed(object? sender, EventArgs eventArgs) => Host!.OnMorePopupClosed(sender, eventArgs);
+    private void OnAutomationRepeatClicked(object? sender, RoutedEventArgs eventArgs) => Host!.OnAutomationRepeatClicked(sender, eventArgs);
+    private void OnAutomationRepeatPicked(object? sender, RoutedEventArgs eventArgs) => Host!.OnAutomationRepeatPicked(sender, eventArgs);
+    private void OnAutomationTimeClicked(object? sender, RoutedEventArgs eventArgs) => Host!.OnAutomationTimeClicked(sender, eventArgs);
+    private void OnAutomationTimePicked(object? sender, RoutedEventArgs eventArgs) => Host!.OnAutomationTimePicked(sender, eventArgs);
+    private void OnAutomationAdvancedClicked(object? sender, RoutedEventArgs eventArgs) => Host!.OnAutomationAdvancedClicked(sender, eventArgs);
+    private void OnAutomationNotifyClicked(object? sender, RoutedEventArgs eventArgs) => Host!.OnAutomationNotifyClicked(sender, eventArgs);
+    private void OnAutomationNotifyPicked(object? sender, RoutedEventArgs eventArgs) => Host!.OnAutomationNotifyPicked(sender, eventArgs);
+    private void OnAutomationModelClicked(object? sender, RoutedEventArgs eventArgs) => Host!.OnAutomationModelClicked(sender, eventArgs);
 }

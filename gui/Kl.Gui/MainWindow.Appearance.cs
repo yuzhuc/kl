@@ -97,7 +97,6 @@ public partial class MainWindow : Window
         }
 
         if (eventArgs.PropertyName is nameof(MainWindowViewModel.IsChatPage)
-            or nameof(MainWindowViewModel.IsProjectsPage)
             or nameof(MainWindowViewModel.IsPluginsPage)
             or nameof(MainWindowViewModel.IsAutomationPage))
         {

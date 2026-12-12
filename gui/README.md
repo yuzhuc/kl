@@ -26,7 +26,7 @@ python scripts/smoke_gui.py --rid win-x64 --output bin
 ```
 
 `python scripts/build.py` stages `kl-core.exe` and `kl-sandbox-runner.exe` next
-to each client; start the packaged app with `D:\kl\bin\run-gui.bat`. When
+to each client; start the packaged app with `D:\kl\bin\run-gui.vbs` (no console window; `run-gui.bat` flashes one). When
 running a component build, put `kl-core` in `target/{debug,release}` or set
 `KL_CORE_PATH`.
 

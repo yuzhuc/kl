@@ -1,4 +1,5 @@
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Interactivity;
 
 namespace Kl.Gui.Views;
@@ -13,12 +14,10 @@ public partial class AutomationMainView : UserControl
 
     private MainWindow? Host => TopLevel.GetTopLevel(this) as MainWindow;
 
-    private void OnAutomationFilterActiveClicked(object? sender, RoutedEventArgs eventArgs) => Host!.OnAutomationFilterActiveClicked(sender, eventArgs);
-    private void OnAutomationFilterAllClicked(object? sender, RoutedEventArgs eventArgs) => Host!.OnAutomationFilterAllClicked(sender, eventArgs);
-    private void OnAutomationFilterEndedClicked(object? sender, RoutedEventArgs eventArgs) => Host!.OnAutomationFilterEndedClicked(sender, eventArgs);
     private void OnDeleteAutomationClicked(object? sender, RoutedEventArgs eventArgs) => Host!.OnDeleteAutomationClicked(sender, eventArgs);
     private void OnEditAutomationClicked(object? sender, RoutedEventArgs eventArgs) => Host!.OnEditAutomationClicked(sender, eventArgs);
     private void OnNewAutomationClicked(object? sender, RoutedEventArgs eventArgs) => Host!.OnNewAutomationClicked(sender, eventArgs);
     private void OnRunAutomationClicked(object? sender, RoutedEventArgs eventArgs) => Host!.OnRunAutomationClicked(sender, eventArgs);
     private void OnToggleAutomationClicked(object? sender, RoutedEventArgs eventArgs) => Host!.OnToggleAutomationClicked(sender, eventArgs);
+    private void OnTemplateClicked(object? sender, PointerPressedEventArgs eventArgs) => Host!.OnTemplateClicked(sender, eventArgs);
 }

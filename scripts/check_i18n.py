@@ -4,7 +4,6 @@
 from __future__ import annotations
 
 import hashlib
-import json
 import re
 import sys
 from pathlib import Path
@@ -14,7 +13,6 @@ import i18n_cs
 
 ROOT = Path(__file__).resolve().parents[1]
 GUI = ROOT / "gui" / "Kl.Gui"
-CATALOG = GUI / "Resources" / "i18n" / "catalog.json"
 XAML = [GUI / "MainWindow.axaml", *sorted((GUI / "Views").glob("*.axaml"))]
 CJK = re.compile(r"[㐀-鿿]")
 KEY = re.compile(r"\{DynamicResource (S\.[0-9a-f]{8})\}")
@@ -74,7 +72,7 @@ def check_csharp(catalog: dict[str, dict[str, str]]) -> None:
 
 
 def main() -> int:
-    catalog = json.loads(CATALOG.read_text(encoding="utf-8"))
+    catalog = i18n_cs.load_catalog()
     check_catalog(catalog)
     check_xaml(catalog)
     check_csharp(catalog)

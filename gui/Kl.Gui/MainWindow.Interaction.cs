@@ -1,4 +1,4 @@
-using System.Collections.Specialized;
+﻿using System.Collections.Specialized;
 using Avalonia;
 using System.Diagnostics;
 using System.ComponentModel;
@@ -727,9 +727,6 @@ public partial class MainWindow : Window
     private void OnNavLibraryClicked(object? sender, RoutedEventArgs eventArgs) =>
         ActivateRailSection(AppSection.Library);
 
-    private void OnNavProjectsClicked(object? sender, RoutedEventArgs eventArgs) =>
-        ActivateRailSection(AppSection.Projects);
-
     private void OnNavPluginsClicked(object? sender, RoutedEventArgs eventArgs)
     {
         if (SkipPointerGeneratedRailClick())
@@ -793,9 +790,9 @@ public partial class MainWindow : Window
         {
             AppSection.Chat => _viewModel.IsChatPage,
             AppSection.Library => _viewModel.IsLibraryPage,
-            AppSection.Projects => _viewModel.IsProjectsPage,
             AppSection.Plugins => _viewModel.IsPluginsPage,
             AppSection.Automation => _viewModel.IsAutomationPage,
+            AppSection.Projects => _viewModel.IsProjectsPage,
             _ => false
         };
         if (alreadyHere && !_viewModel.IsSettingsOpen)
@@ -829,7 +826,16 @@ public partial class MainWindow : Window
     internal void OnNewAutomationClicked(object? sender, RoutedEventArgs eventArgs)
     {
         _viewModel.BeginCreateAutomation();
-        Dispatcher.UIThread.Post(() => AutomationNameBox.Focus(), DispatcherPriority.Background);
+        Dispatcher.UIThread.Post(() => AutomationPromptBox.Focus(), DispatcherPriority.Background);
+    }
+
+    internal void OnTemplateClicked(object? sender, PointerPressedEventArgs eventArgs)
+    {
+        if (sender is Control { DataContext: AutomationTemplate template })
+        {
+            _viewModel.BeginCreateAutomation(template);
+            Dispatcher.UIThread.Post(() => AutomationPromptBox.Focus(), DispatcherPriority.Background);
+        }
     }
 
     internal void OnEditAutomationClicked(object? sender, RoutedEventArgs eventArgs)
@@ -837,7 +843,7 @@ public partial class MainWindow : Window
         if (GetAutomation(sender) is { } automation)
         {
             _viewModel.BeginEditAutomation(automation);
-            Dispatcher.UIThread.Post(() => AutomationNameBox.Focus(), DispatcherPriority.Background);
+            Dispatcher.UIThread.Post(() => AutomationPromptBox.Focus(), DispatcherPriority.Background);
         }
     }
 
@@ -867,6 +873,66 @@ public partial class MainWindow : Window
 
     internal void OnSaveAutomationClicked(object? sender, RoutedEventArgs eventArgs) =>
         _viewModel.SaveAutomation();
+
+    internal void OnAutomationRepeatClicked(object? sender, RoutedEventArgs eventArgs) =>
+        OpenButtonMenu(sender);
+
+    internal void OnAutomationRepeatPicked(object? sender, RoutedEventArgs eventArgs)
+    {
+        if ((sender as MenuItem)?.Tag is string tag && tag.Length > 0)
+        {
+            _viewModel.SetAutomationRepeat(tag);
+        }
+    }
+
+    internal void OnAutomationTimeClicked(object? sender, RoutedEventArgs eventArgs) =>
+        OpenButtonMenu(sender);
+
+    internal void OnAutomationTimePicked(object? sender, RoutedEventArgs eventArgs)
+    {
+        if ((sender as MenuItem)?.Tag is string tag && tag.Length > 0)
+        {
+            _viewModel.SetAutomationTimePreset(tag);
+        }
+    }
+
+    internal void OnAutomationAdvancedClicked(object? sender, RoutedEventArgs eventArgs) =>
+        _viewModel.ToggleAutomationAdvanced();
+
+    internal void OnAutomationNotifyClicked(object? sender, RoutedEventArgs eventArgs) =>
+        OpenButtonMenu(sender);
+
+    internal void OnAutomationNotifyPicked(object? sender, RoutedEventArgs eventArgs)
+    {
+        if ((sender as MenuItem)?.Tag is string tag && tag.Length > 0)
+        {
+            _viewModel.SetAutomationNotify(tag);
+        }
+    }
+
+    internal void OnAutomationModelClicked(object? sender, RoutedEventArgs eventArgs)
+    {
+        if (sender is not Control anchor)
+        {
+            return;
+        }
+
+        var flyout = new MenuFlyout();
+        foreach (var option in _viewModel.AutomationModelOptions)
+        {
+            var item = new MenuItem
+            {
+                Header = option.Label,
+                ToggleType = MenuItemToggleType.Radio,
+                IsChecked = option.IsChecked,
+            };
+            var choice = option.Choice;
+            item.Click += (_, _) => _viewModel.SetAutomationModel(choice);
+            flyout.Items.Add(item);
+        }
+
+        flyout.ShowAt(anchor);
+    }
 
     internal void OnConfirmDeleteAutomationClicked(object? sender, RoutedEventArgs eventArgs) =>
         _viewModel.ConfirmDeleteAutomation();

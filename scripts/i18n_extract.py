@@ -9,13 +9,14 @@ from __future__ import annotations
 
 import hashlib
 import html
-import json
 import re
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import i18n_cs
+
 ROOT = Path(__file__).resolve().parents[1]
-CATALOG = ROOT / "gui" / "Kl.Gui" / "Resources" / "i18n" / "catalog.json"
 FILES = [
     ROOT / "gui" / "Kl.Gui" / "MainWindow.axaml",
     *sorted((ROOT / "gui" / "Kl.Gui" / "Views").glob("*.axaml")),
@@ -31,15 +32,9 @@ def catalog_id(text: str) -> str:
     return "S." + hashlib.sha256(text.encode("utf-8")).hexdigest()[:8]
 
 
-def load_catalog() -> dict[str, dict[str, str]]:
-    if CATALOG.exists():
-        return json.loads(CATALOG.read_text(encoding="utf-8"))
-    return {}
-
-
 def main() -> int:
     write = "--check" not in sys.argv
-    catalog = load_catalog()
+    catalog = i18n_cs.load_catalog()
     added = 0
     rewritten = 0
     missing: list[str] = []
@@ -65,12 +60,7 @@ def main() -> int:
                 missing.append(f"{path.relative_to(ROOT)}: {match.group(2)}")
 
     if write:
-        CATALOG.parent.mkdir(parents=True, exist_ok=True)
-        CATALOG.write_text(
-            json.dumps(dict(sorted(catalog.items())), ensure_ascii=False, indent=2) + "\n",
-            encoding="utf-8",
-            newline="",
-        )
+        i18n_cs.save_catalog(catalog)
 
     if not write and missing:
         print("Unmigrated XAML literals:")

@@ -42,42 +42,13 @@ public sealed partial class MainWindowViewModel : ObservableObject
                 option => option.Id == (_reasoningEffortPreview ?? _composerReasoningEffort))
             ?.Label ?? "default";
 
-    /// <summary>Effort text colour: accent blue at the lowest tier, purple at the top.</summary>
-    public IBrush ReasoningEffortBrush
-    {
-        get
-        {
-            var id = _reasoningEffortPreview ?? _composerReasoningEffort;
-            var index = 0;
-            for (var i = 0; i < ComposerReasoningEffortOptions.Count; i++)
-            {
-                if (ComposerReasoningEffortOptions[i].Id == id)
-                {
-                    index = i;
-                    break;
-                }
-            }
-            var count = ComposerReasoningEffortOptions.Count;
-            var fraction = count > 1 ? index / (count - 1.0) : 0;
-            return new SolidColorBrush(LerpColor(
-                Color.Parse(AccentColorHex),
-                ReasoningPurple,
-                Math.Pow(Math.Clamp(fraction, 0, 1), 0.8)));
-        }
-    }
+    /// <summary>Effort text colour: Codex renders it neutral grey at every tier.</summary>
+    public IBrush ReasoningEffortBrush =>
+        new SolidColorBrush(_isLightTheme ? Color.Parse("#7B7D82") : Color.Parse("#7C7D81"));
 
-    /// <summary>Slider fill / effort label purple for the current theme.</summary>
+    /// <summary>Slider fill purple for the current theme.</summary>
     public Color ReasoningPurple =>
         _isLightTheme ? Color.Parse("#7C3AED") : Color.Parse("#9333EA");
-
-    private static Color LerpColor(Color from, Color to, double t) => Color.FromArgb(
-        Lerp(from.A, to.A, t),
-        Lerp(from.R, to.R, t),
-        Lerp(from.G, to.G, t),
-        Lerp(from.B, to.B, t));
-
-    private static byte Lerp(byte from, byte to, double t) =>
-        (byte)Math.Round(from + (to - from) * t);
 
     /// <summary>True while the composer effort flyout is open; the chip shows its action label.</summary>
     public bool IsComposerEffortFlyoutOpen

@@ -1,4 +1,4 @@
-using System.Collections.ObjectModel;
+﻿using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Globalization;
 using System.Text.Json;
@@ -184,6 +184,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
         LibraryDraftTitle = string.Empty;
         LibraryDraftContent = string.Empty;
         OnPropertyChanged(nameof(HasLibraryItems));
+        RebuildVisibleLibraryItems();
         RefreshHomeSuggestions();
         SaveState();
     }
@@ -193,6 +194,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
         _state.LibraryItems.Remove(item.State);
         LibraryItems.Remove(item);
         OnPropertyChanged(nameof(HasLibraryItems));
+        RebuildVisibleLibraryItems();
         RefreshHomeSuggestions();
         SaveState();
     }
@@ -206,78 +208,143 @@ public sealed partial class MainWindowViewModel : ObservableObject
         Navigate(AppSection.Chat);
     }
 
-    public void BeginCreateAutomation()
+    public void BeginCreateAutomation(AutomationTemplate? template = null)
     {
         _automationDialogTarget = null;
-        AutomationName = string.Empty;
-        AutomationPrompt = string.Empty;
-        SelectedAutomationInterval = AutomationIntervals[1];
+        AutomationPrompt = template?.Description ?? string.Empty;
+        AutomationName = template?.Title ?? string.Empty;
+        AutomationRepeat = "daily";
+        AutomationTimeOfDay = "09:00";
+        AutomationNotify = "important";
+        AutomationRunLocal = true;
+        AutomationNewChat = false;
+        AutomationModel = string.Empty;
+        IsAutomationAdvancedOpen = false;
         AutomationDialogStatus = string.Empty;
+        RebuildAutomationModelOptions();
         IsAutomationDialogOpen = true;
         OnPropertyChanged(nameof(AutomationDialogTitle));
+        OnPropertyChanged(nameof(AutomationSaveLabel));
+        OnPropertyChanged(nameof(CanSaveAutomation));
     }
 
     public void BeginEditAutomation(AutomationItemViewModel automation)
     {
         _automationDialogTarget = automation;
-        AutomationName = automation.Name;
         AutomationPrompt = automation.Prompt;
-        SelectedAutomationInterval = AutomationIntervals.FirstOrDefault(
-            option => option.Minutes == automation.IntervalMinutes) ?? AutomationIntervals[1];
+        AutomationName = automation.Name;
+        AutomationRepeat = RepeatKeyFor(automation.State);
+        AutomationTimeOfDay = automation.State.TimeOfDay;
+        AutomationNotify = automation.State.Notify;
+        AutomationRunLocal = automation.State.RunOnThisComputer;
+        AutomationNewChat = automation.State.NewChatEachRun;
+        AutomationModel = automation.State.Model;
+        IsAutomationAdvancedOpen = false;
         AutomationDialogStatus = string.Empty;
+        RebuildAutomationModelOptions();
         IsAutomationDialogOpen = true;
         OnPropertyChanged(nameof(AutomationDialogTitle));
+        OnPropertyChanged(nameof(AutomationSaveLabel));
+        OnPropertyChanged(nameof(CanSaveAutomation));
     }
+
+    private static string RepeatKeyFor(AutomationState state) => (state.IntervalMinutes, state.WeekdaysOnly) switch
+    {
+        (1440, false) => "daily",
+        (1440, true) => "weekdays",
+        (10080, _) => "weekly",
+        (60, _) => "hourly",
+        (20160, _) => "biweekly",
+        (43200, _) => "monthly",
+        _ => "custom",
+    };
+
+    private static (int Minutes, bool Weekdays)? RepeatScheduleFor(string repeat) => repeat switch
+    {
+        "daily" => (1440, false),
+        "weekdays" => (1440, true),
+        "weekly" => (10080, false),
+        "hourly" => (60, false),
+        "biweekly" => (20160, false),
+        "monthly" => (43200, false),
+        _ => null,
+    };
 
     public void SaveAutomation()
     {
-        var name = AutomationName.Trim();
         var prompt = AutomationPrompt.Trim();
-        if (name.Length == 0)
+        if (prompt.Length == 0 || !TimeSpan.TryParse(AutomationTimeOfDay.Trim(), out _))
         {
-            AutomationDialogStatus = Loc.T("任务名称不能为空。");
-            return;
-        }
-        if (prompt.Length == 0)
-        {
-            AutomationDialogStatus = Loc.T("任务指令不能为空。");
-            return;
-        }
-        if (SelectedAutomationInterval is null)
-        {
-            AutomationDialogStatus = Loc.T("请选择运行间隔。");
             return;
         }
 
-        if (name.Length > 80)
+        var name = AutomationName.Trim();
+        if (name.Length == 0)
+        {
+            name = prompt.Split('\n').FirstOrDefault(line => !string.IsNullOrWhiteSpace(line))?.Trim() ?? string.Empty;
+        }
+        if (name.Length == 0)
+        {
+            name = Loc.T("新自动化");
+        }
+        else if (name.Length > 80)
         {
             name = name[..80];
         }
 
         if (_automationDialogTarget is null)
         {
+            var schedule = RepeatScheduleFor(AutomationRepeat) ?? (1440, false);
             var state = new AutomationState
             {
                 Name = name,
                 Prompt = prompt,
-                IntervalMinutes = SelectedAutomationInterval.Minutes,
-                IsEnabled = false,
+                IntervalMinutes = schedule.Minutes,
+                WeekdaysOnly = schedule.Weekdays,
+                TimeOfDay = AutomationTimeOfDay.Trim(),
+                Notify = AutomationNotify,
+                RunOnThisComputer = AutomationRunLocal,
+                NewChatEachRun = AutomationNewChat,
+                Model = AutomationModel,
+                IsEnabled = true,
                 CreatedAt = DateTimeOffset.Now
             };
+            state.NextRunAt = ComputeNextRun(state, DateTimeOffset.Now);
             _state.Automations.Add(state);
-            Automations.Insert(0, new AutomationItemViewModel(state));
+            var item = new AutomationItemViewModel(state);
+            Automations.Insert(0, item);
+            CloseAutomationDialogs();
+            SaveState();
+            NotifyAutomationCollectionChanged();
+            SelectAutomation(item);
         }
         else
         {
-            _automationDialogTarget.State.Name = name;
-            _automationDialogTarget.State.Prompt = prompt;
-            _automationDialogTarget.State.IntervalMinutes = SelectedAutomationInterval.Minutes;
-            _automationDialogTarget.NotifyStateChanged();
-        }
+            var target = _automationDialogTarget.State;
+            var schedule = RepeatScheduleFor(AutomationRepeat);
+            if (schedule is not null)
+            {
+                target.IntervalMinutes = schedule.Value.Minutes;
+                target.WeekdaysOnly = schedule.Value.Weekdays;
+            }
 
-        CloseAutomationDialogs();
-        SaveState();
-        NotifyAutomationCollectionChanged();
+            target.Name = name;
+            target.Prompt = prompt;
+            target.TimeOfDay = AutomationTimeOfDay.Trim();
+            target.Notify = AutomationNotify;
+            target.RunOnThisComputer = AutomationRunLocal;
+            target.NewChatEachRun = AutomationNewChat;
+            target.Model = AutomationModel;
+            if (target.IsEnabled)
+            {
+                target.NextRunAt = ComputeNextRun(target, DateTimeOffset.Now);
+            }
+
+            _automationDialogTarget.NotifyStateChanged();
+            CloseAutomationDialogs();
+            SaveState();
+            NotifyAutomationCollectionChanged();
+        }
     }
 
     public void CloseAutomationDialogs()

@@ -63,6 +63,45 @@ public sealed class SessionItemViewModel : ObservableObject
         }
     }
 
+    /// <summary>Codex-style buckets (刚刚/分钟/小时/天/周/个月) shared by projects/library pages.</summary>
+    public static string RelativeLabelFor(DateTimeOffset value)
+    {
+        var elapsed = DateTimeOffset.Now - value.ToLocalTime();
+        if (elapsed.TotalMinutes < 1)
+        {
+            return Loc.T("刚刚");
+        }
+
+        if (elapsed.TotalHours < 1)
+        {
+            return Loc.F("{0} 分钟前", ((int)elapsed.TotalMinutes));
+        }
+
+        if (elapsed.TotalDays < 1)
+        {
+            return Loc.F("{0} 小时前", ((int)elapsed.TotalHours));
+        }
+
+        if (elapsed.TotalDays < 7)
+        {
+            return Loc.F("{0} 天前", ((int)elapsed.TotalDays));
+        }
+
+        if (elapsed.TotalDays < 30)
+        {
+            var weeks = Math.Max(1, (int)(elapsed.TotalDays / 7));
+            return Loc.F("{0} 周前", (weeks));
+        }
+
+        if (elapsed.TotalDays < 365)
+        {
+            var months = Math.Max(1, (int)(elapsed.TotalDays / 30));
+            return Loc.F("{0} 个月前", (months));
+        }
+
+        return value.ToLocalTime().ToString("yyyy-MM-dd");
+    }
+
     /// <summary>Codex-style relative time used by the session preview card.</summary>
     public string RelativeLabel
     {
@@ -92,6 +131,9 @@ public sealed class SessionItemViewModel : ObservableObject
             return State.UpdatedAt.ToLocalTime().ToString("yyyy-MM-dd");
         }
     }
+
+    /// <summary>Full relative time for the projects page list.</summary>
+    public string ProjectsTimeLabel => RelativeLabelFor(State.UpdatedAt);
 
     public bool IsPinned
     {

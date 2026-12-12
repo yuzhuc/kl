@@ -131,6 +131,8 @@ public sealed class LibraryItemState
     public string Title { get; set; } = string.Empty;
     public string Content { get; set; } = string.Empty;
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.Now;
+    public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.Now;
+    public bool IsStarred { get; set; }
 }
 
 public sealed class WorkspaceState
@@ -191,6 +193,12 @@ public sealed class AutomationState
     public string Name { get; set; } = Loc.T("新自动化");
     public string Prompt { get; set; } = string.Empty;
     public int IntervalMinutes { get; set; } = 60;
+    public bool WeekdaysOnly { get; set; }
+    public string TimeOfDay { get; set; } = "09:00";
+    public string Notify { get; set; } = "important";
+    public bool RunOnThisComputer { get; set; } = true;
+    public bool NewChatEachRun { get; set; }
+    public string Model { get; set; } = string.Empty;
     public bool IsEnabled { get; set; }
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.Now;
     public DateTimeOffset? LastRunAt { get; set; }

@@ -105,6 +105,7 @@ public partial class MainWindow : Window
         new("settings", Loc.T("打开设置"), '/', () => _viewModel.OpenSettings()),
         new("plugins", Loc.T("打开插件页"), '/', () => _viewModel.Navigate(AppSection.Plugins)),
         new("library", Loc.T("打开资料库"), '/', () => _viewModel.Navigate(AppSection.Library)),
+        new("projects", Loc.T("打开项目页"), '/', () => _viewModel.Navigate(AppSection.Projects)),
         new("doctor", Loc.T("运行 KL Core 诊断（设置 → 模型与连接查看）"), '/', () => _ = _viewModel.RunDoctorAsync()),
         new("review", Loc.T("运行代码审查"), '/', () =>
         {
@@ -439,9 +440,9 @@ public partial class MainWindow : Window
                 {
                     0 => AppSection.Chat,
                     1 => AppSection.Library,
-                    2 => AppSection.Projects,
-                    3 => AppSection.Plugins,
-                    _ => AppSection.Automation
+                    2 => AppSection.Plugins,
+                    3 => AppSection.Automation,
+                    _ => AppSection.Projects
                 });
                 return;
             }
@@ -452,6 +453,20 @@ public partial class MainWindow : Window
                 _ = _viewModel.OpenSessionShortcutAsync(slot);
                 return;
             }
+        }
+
+        if (_viewModel.IsPluginsPage && eventArgs.Key == Key.F && (eventArgs.KeyModifiers == KeyModifiers.Control || eventArgs.KeyModifiers == KeyModifiers.Meta))
+        {
+            eventArgs.Handled = true;
+            if (_viewModel.IsSkillsList)
+            {
+                SkillSearchBox.Focus();
+            }
+            else
+            {
+                PluginSearchBox.Focus();
+            }
+            return;
         }
 
         if (eventArgs.Key == Key.Escape && _viewModel.HasPendingApproval)
@@ -491,6 +506,20 @@ public partial class MainWindow : Window
                 RestoreFocusReturn(_settingsFocusReturn);
             }
 
+            return;
+        }
+
+        if (eventArgs.Key == Key.Escape && _viewModel.ShowPluginDetail)
+        {
+            eventArgs.Handled = true;
+            _viewModel.ClosePluginDetail();
+            return;
+        }
+
+        if (eventArgs.Key == Key.Escape && _viewModel.ShowSkillDetail)
+        {
+            eventArgs.Handled = true;
+            _viewModel.CloseSkillDetail();
             return;
         }
 

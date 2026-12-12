@@ -145,6 +145,78 @@ public partial class MainWindow : Window
         _viewModel.ToggleCodeReviewPinned();
     }
 
+    internal static void OpenButtonMenu(object? sender)
+    {
+        if (sender is Button { ContextMenu: { } menu } button)
+        {
+            menu.Open(button);
+        }
+    }
+
+    internal void OnPluginsSidebarSearchClicked(object? sender, RoutedEventArgs eventArgs)
+    {
+        _viewModel.TogglePluginsSidebarSearch();
+        if (_viewModel.IsPluginsSidebarSearchVisible)
+        {
+            Dispatcher.UIThread.Post(() => PluginsSidebarSearchBox.Focus(), DispatcherPriority.Background);
+        }
+    }
+
+    internal void OnSidebarPluginClicked(object? sender, RoutedEventArgs eventArgs)
+    {
+        if (sender is Button { DataContext: PluginItemViewModel plugin })
+        {
+            _viewModel.OpenPluginDetail(plugin);
+        }
+    }
+
+    internal void OnAutomationFilterClicked(object? sender, RoutedEventArgs eventArgs) =>
+        OpenButtonMenu(sender);
+
+    internal void OnAutomationSidebarSearchClicked(object? sender, RoutedEventArgs eventArgs)
+    {
+        _viewModel.ToggleAutomationSidebarSearch();
+        if (_viewModel.IsAutomationSidebarSearchVisible)
+        {
+            Dispatcher.UIThread.Post(() => AutomationSidebarSearchBox.Focus(), DispatcherPriority.Background);
+        }
+    }
+
+    internal void OnAutomationSidebarItemClicked(object? sender, RoutedEventArgs eventArgs)
+    {
+        if (sender is Button { DataContext: AutomationItemViewModel automation })
+        {
+            _viewModel.SelectAutomation(automation);
+        }
+    }
+
+    internal void OnProjectRowClicked(object? sender, RoutedEventArgs eventArgs)
+    {
+        if (sender is Button { DataContext: WorkspaceItemViewModel workspace })
+        {
+            workspace.ToggleProjectsExpanded();
+        }
+    }
+
+    internal void OnProjectShowAllClicked(object? sender, RoutedEventArgs eventArgs)
+    {
+        if (sender is Button { DataContext: WorkspaceItemViewModel workspace })
+        {
+            workspace.ShowAllProjectsSessions = true;
+        }
+    }
+
+    internal void OnProjectSortClicked(object? sender, RoutedEventArgs eventArgs) =>
+        _viewModel.ToggleProjectSort();
+
+    internal void OnProjectPinClicked(object? sender, RoutedEventArgs eventArgs)
+    {
+        if (GetWorkspace(sender) is { } workspace)
+        {
+            _viewModel.ToggleWorkspacePinned(workspace);
+        }
+    }
+
     private void OnPinnedRailItemClicked(object? sender, RoutedEventArgs eventArgs)
     {
         if (sender is not Button { DataContext: PinnedRailItemViewModel item })
@@ -154,6 +226,7 @@ public partial class MainWindow : Window
 
         if (item.IsProject)
         {
+            CloseMoreMenu();
             ActivateRailSection(AppSection.Projects);
             return;
         }
@@ -345,6 +418,30 @@ public partial class MainWindow : Window
             await _viewModel.SelectWorkspaceAsync(workspace);
             FocusComposer();
         }
+    }
+
+    internal async void OnWorkspaceSidebarClicked(object? sender, RoutedEventArgs eventArgs)
+    {
+        if (_pinnedDragSkipClick)
+        {
+            _pinnedDragSkipClick = false;
+            return;
+        }
+
+        if (sender is not Button { DataContext: WorkspaceItemViewModel workspace })
+        {
+            return;
+        }
+
+        if (workspace.IsSelected)
+        {
+            _viewModel.ToggleWorkspaceExpanded(workspace);
+            return;
+        }
+
+        _viewModel.Navigate(AppSection.Chat);
+        await _viewModel.SelectWorkspaceAsync(workspace);
+        FocusComposer();
     }
 
     internal async void OnNewWorkspaceSessionClicked(object? sender, RoutedEventArgs eventArgs)

@@ -1,4 +1,4 @@
-<ResourceDictionary xmlns="https://github.com/avaloniaui"
+﻿<ResourceDictionary xmlns="https://github.com/avaloniaui"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
                     <SolidColorBrush x:Key="BgBase" Color="#F7F7F8" />
                     <SolidColorBrush x:Key="SidebarRailFill" Color="#EFEFF1" />
@@ -6,6 +6,7 @@
                     <SolidColorBrush x:Key="SidebarHoverFill" Color="#E7E7EA" />
                     <SolidColorBrush x:Key="SidebarActiveFill" Color="#E2E2E6" />
                     <SolidColorBrush x:Key="SidebarText" Color="#4A4B50" />
+                    <SolidColorBrush x:Key="SidebarRowText" Color="#525358" />
                     <SolidColorBrush x:Key="SidebarTextHover" Color="#1B1C1E" />
                     <SolidColorBrush x:Key="SidebarLabel" Color="#85878C" />
                     <SolidColorBrush x:Key="SidebarIconButtonHover" Color="#E5E6E9" />
@@ -159,6 +160,7 @@
                     <SolidColorBrush x:Key="SurfaceSunken" Color="#F1F2F4" />
                     <SolidColorBrush x:Key="SurfaceDeep" Color="#EFF0F2" />
                     <SolidColorBrush x:Key="IndicatorMuted" Color="#A0A3A9" />
+                    <SolidColorBrush x:Key="HomeLogoStroke" Color="#A0A3A9" />
                     <SolidColorBrush x:Key="AccentSoft" Color="#3B5BDB" />
                     <SolidColorBrush x:Key="TerminalBackground" Color="#FFFFFF" />
                     <SolidColorBrush x:Key="TerminalForeground" Color="#1B1C1E" />

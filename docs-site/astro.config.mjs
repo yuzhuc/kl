@@ -70,6 +70,14 @@ export default defineConfig({
 	try { localStorage.setItem('kl-locale', new URL(select.value, location.origin).pathname.split('/')[1]); } catch {}
 });`,
 				},
+				{
+					tag: 'script',
+					attrs: {
+						defer: true,
+						src: 'https://anystats.arsfox.com/script.js',
+						'data-website-id': 'e2670b5e-bd02-4459-a5c4-fc4354867170',
+					},
+				},
 			],
 			sidebar: [
 				{

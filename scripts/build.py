@@ -144,6 +144,16 @@ def publish_apps(
             encoding="utf-8",
             newline="\r\n",
         )
+        # Silent launcher: double-clicking the .bat still flashes a console
+        # window, while the .vbs starts kl.exe (WinExe) with no window at all.
+        (output / "run-gui.vbs").write_text(
+            'Dim shell, folder\n'
+            'Set shell = CreateObject("Wscript.Shell")\n'
+            'folder = CreateObject("Scripting.FileSystemObject").GetParentFolderName(WScript.ScriptFullName)\n'
+            'shell.Run """" & folder & "\\gui\\kl.exe""", 0, False\n',
+            encoding="utf-8",
+            newline="\r\n",
+        )
         (output / "run-tui.bat").write_text(
             '@echo off\n"%~dp0tui\\kl.exe" %*\n',
             encoding="utf-8",

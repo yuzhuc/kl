@@ -1,4 +1,4 @@
-﻿using System.Collections.ObjectModel;
+using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Globalization;
 using System.Text.Json;
@@ -44,10 +44,14 @@ public sealed partial class MainWindowViewModel : ObservableObject
             SkillsStatusText = status;
             OnPropertyChanged(nameof(SkillsStatusText));
             OnPropertyChanged(nameof(ShowSkills));
+            OnPropertyChanged(nameof(SystemSkills));
+            OnPropertyChanged(nameof(ShowSystemSkills));
+            ApplySkillFilter();
         });
     }
 
     public string SelectedSkillName { get; private set; } = string.Empty;
+    public string SelectedSkillDescription { get; private set; } = string.Empty;
     public string SelectedSkillContent { get; private set; } = string.Empty;
     public bool ShowSkillDetail { get; private set; }
 
@@ -69,9 +73,12 @@ public sealed partial class MainWindowViewModel : ObservableObject
             _dispatch(() =>
             {
                 SelectedSkillName = name;
+                SelectedSkillDescription = Skills.FirstOrDefault(skill =>
+                    string.Equals(skill.Name, name, StringComparison.OrdinalIgnoreCase))?.Description ?? string.Empty;
                 SelectedSkillContent = content;
                 ShowSkillDetail = true;
                 OnPropertyChanged(nameof(SelectedSkillName));
+                OnPropertyChanged(nameof(SelectedSkillDescription));
                 OnPropertyChanged(nameof(SelectedSkillContent));
                 OnPropertyChanged(nameof(ShowSkillDetail));
             });
@@ -117,7 +124,13 @@ public sealed partial class MainWindowViewModel : ObservableObject
             var description = skill.TryGetProperty("description", out var descriptionValue)
                 ? descriptionValue.GetString() ?? string.Empty
                 : string.Empty;
-            rows.Add(new SkillRow(name, description));
+            var isSystem = (skill.TryGetProperty("system", out var systemValue)
+                    && systemValue.ValueKind == JsonValueKind.True)
+                || (skill.TryGetProperty("builtin", out var builtinValue)
+                    && builtinValue.ValueKind == JsonValueKind.True)
+                || (skill.TryGetProperty("source", out var sourceValue)
+                    && string.Equals(sourceValue.GetString(), "system", StringComparison.OrdinalIgnoreCase));
+            rows.Add(new SkillRow(name, description, isSystem));
         }
 
         return rows;

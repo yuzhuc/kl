@@ -31,6 +31,7 @@ public sealed class WorkspaceItemViewModel : ObservableObject
         {
             RefreshPreview();
             OnPropertyChanged(nameof(HasNoSessions));
+            RefreshProjectsSessions();
         };
     }
 
@@ -161,6 +162,63 @@ public sealed class WorkspaceItemViewModel : ObservableObject
     }
 
     public bool ShowSessions => IsExpanded || IsSearchActive;
+
+    private bool _isProjectsExpanded;
+    private bool _showAllProjectsSessions;
+
+    /// <summary>Accordion state on the projects page (independent from the sidebar).</summary>
+    public bool IsProjectsExpanded
+    {
+        get => _isProjectsExpanded;
+        set
+        {
+            if (SetProperty(ref _isProjectsExpanded, value))
+            {
+                OnPropertyChanged(nameof(IsProjectsCollapsed));
+                if (!value)
+                {
+                    ShowAllProjectsSessions = false;
+                }
+            }
+        }
+    }
+
+    public bool IsProjectsCollapsed => !IsProjectsExpanded;
+
+    public bool ShowAllProjectsSessions
+    {
+        get => _showAllProjectsSessions;
+        set
+        {
+            if (SetProperty(ref _showAllProjectsSessions, value))
+            {
+                OnPropertyChanged(nameof(ProjectsVisibleSessions));
+                OnPropertyChanged(nameof(HasMoreProjectsSessions));
+            }
+        }
+    }
+
+    public void ToggleProjectsExpanded() => IsProjectsExpanded = !IsProjectsExpanded;
+
+    /// <summary>First page of sessions on the projects page; Codex shows ~10 then 展开显示.</summary>
+    public IReadOnlyList<SessionItemViewModel> ProjectsVisibleSessions =>
+        ShowAllProjectsSessions ? Sessions.ToList() : Sessions.Take(8).ToList();
+
+    public bool HasMoreProjectsSessions => !ShowAllProjectsSessions && Sessions.Count > 8;
+
+    public DateTimeOffset ProjectsUpdatedAt => Sessions.Count == 0
+        ? DateTimeOffset.Now
+        : Sessions.Max(session => session.State.UpdatedAt);
+
+    public string ProjectsUpdatedLabel => SessionItemViewModel.RelativeLabelFor(ProjectsUpdatedAt);
+
+    public void RefreshProjectsSessions()
+    {
+        OnPropertyChanged(nameof(ProjectsVisibleSessions));
+        OnPropertyChanged(nameof(HasMoreProjectsSessions));
+        OnPropertyChanged(nameof(ProjectsUpdatedAt));
+        OnPropertyChanged(nameof(ProjectsUpdatedLabel));
+    }
 
     public void ApplySearch(string query, HashSet<SessionItemViewModel>? matches)
     {

@@ -1,4 +1,4 @@
-using System.Collections.ObjectModel;
+﻿using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Globalization;
 using System.Text.Json;
@@ -197,7 +197,20 @@ public sealed partial class MainWindowViewModel : ObservableObject
         }
     }
 
-    public string AutomationDialogTitle => _automationDialogTarget is null ? Loc.T("新建自动化任务") : Loc.T("编辑自动化任务");
+    public string AutomationDialogTitle => _automationDialogTarget is null ? Loc.T("设置定时任务") : Loc.T("编辑定时任务");
+    public string AutomationSaveLabel => _automationDialogTarget is null ? Loc.T("创建") : Loc.T("保存");
+
+    public string AutomationPrompt
+    {
+        get => _automationPrompt;
+        set
+        {
+            if (SetProperty(ref _automationPrompt, value))
+            {
+                OnPropertyChanged(nameof(CanSaveAutomation));
+            }
+        }
+    }
 
     public string AutomationName
     {
@@ -205,11 +218,147 @@ public sealed partial class MainWindowViewModel : ObservableObject
         set => SetProperty(ref _automationName, value);
     }
 
-    public string AutomationPrompt
+    public string AutomationRepeat
     {
-        get => _automationPrompt;
-        set => SetProperty(ref _automationPrompt, value);
+        get => _automationRepeat;
+        private set
+        {
+            if (SetProperty(ref _automationRepeat, value))
+            {
+                OnPropertyChanged(nameof(AutomationRepeatLabel));
+                OnPropertyChanged(nameof(RepeatIsDaily));
+                OnPropertyChanged(nameof(RepeatIsWeekdays));
+                OnPropertyChanged(nameof(RepeatIsWeekly));
+                OnPropertyChanged(nameof(RepeatIsHourly));
+                OnPropertyChanged(nameof(RepeatIsBiweekly));
+                OnPropertyChanged(nameof(RepeatIsMonthly));
+            }
+        }
     }
+
+    public string AutomationRepeatLabel => AutomationRepeat switch
+    {
+        "weekdays" => Loc.T("工作日"),
+        "weekly" => Loc.T("每周"),
+        "hourly" => Loc.T("每小时"),
+        "biweekly" => Loc.T("每两周"),
+        "monthly" => Loc.T("每月"),
+        "custom" => Loc.T("自定义"),
+        _ => Loc.T("每天"),
+    };
+
+    public bool RepeatIsDaily => AutomationRepeat == "daily";
+    public bool RepeatIsWeekdays => AutomationRepeat == "weekdays";
+    public bool RepeatIsWeekly => AutomationRepeat == "weekly";
+    public bool RepeatIsHourly => AutomationRepeat == "hourly";
+    public bool RepeatIsBiweekly => AutomationRepeat == "biweekly";
+    public bool RepeatIsMonthly => AutomationRepeat == "monthly";
+
+    public void SetAutomationRepeat(string repeat) => AutomationRepeat = repeat;
+
+    public string AutomationTimeOfDay
+    {
+        get => _automationTimeOfDay;
+        set
+        {
+            if (SetProperty(ref _automationTimeOfDay, value))
+            {
+                OnPropertyChanged(nameof(AutomationTimeLabel));
+                OnPropertyChanged(nameof(CanSaveAutomation));
+            }
+        }
+    }
+
+    public string AutomationTimeLabel => AutomationTimeOfDay;
+
+    public void SetAutomationTimePreset(string preset) => AutomationTimeOfDay = preset;
+
+    public string AutomationNotify
+    {
+        get => _automationNotify;
+        private set
+        {
+            if (SetProperty(ref _automationNotify, value))
+            {
+                OnPropertyChanged(nameof(AutomationNotifyLabel));
+                OnPropertyChanged(nameof(NotifyIsAll));
+                OnPropertyChanged(nameof(NotifyIsImportant));
+                OnPropertyChanged(nameof(NotifyIsMuted));
+            }
+        }
+    }
+
+    public string AutomationNotifyLabel => AutomationNotify switch
+    {
+        "all" => Loc.T("全部动态"),
+        "muted" => Loc.T("静音"),
+        _ => Loc.T("重要更新"),
+    };
+
+    public bool NotifyIsAll => AutomationNotify == "all";
+    public bool NotifyIsImportant => AutomationNotify == "important";
+    public bool NotifyIsMuted => AutomationNotify == "muted";
+
+    public void SetAutomationNotify(string notify) => AutomationNotify = notify;
+
+    public bool AutomationRunLocal
+    {
+        get => _automationRunLocal;
+        set => SetProperty(ref _automationRunLocal, value);
+    }
+
+    public bool AutomationNewChat
+    {
+        get => _automationNewChat;
+        set => SetProperty(ref _automationNewChat, value);
+    }
+
+    public string AutomationModel
+    {
+        get => _automationModel;
+        private set
+        {
+            if (SetProperty(ref _automationModel, value))
+            {
+                OnPropertyChanged(nameof(AutomationModelLabel));
+                RebuildAutomationModelOptions();
+            }
+        }
+    }
+
+    public string AutomationModelLabel => AutomationModel.Length > 0 ? AutomationModel : Loc.T("默认模型");
+
+    public void SetAutomationModel(string choice) => AutomationModel = choice;
+
+    public ObservableCollection<AutomationModelMenuItem> AutomationModelOptions { get; } = [];
+
+    public void RebuildAutomationModelOptions()
+    {
+        AutomationModelOptions.Clear();
+        AutomationModelOptions.Add(new AutomationModelMenuItem(string.Empty, Loc.T("默认模型"), AutomationModel.Length == 0));
+        foreach (var choice in SettingsModelChoices)
+        {
+            var (provider, model) = ParseModelChoice(choice);
+            if (provider.Length == 0 || model.Length == 0)
+            {
+                continue;
+            }
+
+            AutomationModelOptions.Add(new AutomationModelMenuItem(choice, FormatModelChoice(provider, model),
+                string.Equals(choice, AutomationModel, StringComparison.Ordinal)));
+        }
+    }
+
+    public bool IsAutomationAdvancedOpen
+    {
+        get => _isAutomationAdvancedOpen;
+        set => SetProperty(ref _isAutomationAdvancedOpen, value);
+    }
+
+    public void ToggleAutomationAdvanced() => IsAutomationAdvancedOpen = !IsAutomationAdvancedOpen;
+
+    public bool CanSaveAutomation => AutomationPrompt.Trim().Length > 0
+        && TimeSpan.TryParse(AutomationTimeOfDay.Trim(), out _);
 
     public AutomationIntervalOption? SelectedAutomationInterval
     {
@@ -290,7 +439,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
         }
     }
     public string HeaderTitle => IsChatPage ? SessionTitle : SectionTitle;
-    public string SectionTitle => IsLibraryPage ? Loc.T("资料库") : IsProjectsPage ? Loc.T("项目") : IsPluginsPage ? (IsSkillsList ? Loc.T("技能") : Loc.T("插件")) : IsAutomationPage ? Loc.T("自动化任务") : IsSettingsPage ? Loc.T("设置") : Loc.T("聊天");
+    public string SectionTitle => IsLibraryPage ? Loc.T("资料库") : IsPluginsPage ? (IsSkillsList ? Loc.T("技能") : Loc.T("插件")) : IsAutomationPage ? Loc.T("定时任务") : IsProjectsPage ? Loc.T("项目") : IsSettingsPage ? Loc.T("设置") : Loc.T("聊天");
     public string WorkspaceName => _activeWorkspace.Name;
     public string WorkspacePath => _activeWorkspace.Path;
     public string ModelName => _core.IsSessionOpen

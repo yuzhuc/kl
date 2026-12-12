@@ -600,11 +600,6 @@ public partial class MainWindow : Window
             return;
         }
         _lazyPagesReady = true;
-        PluginsSidebarHost.Content = new Views.PluginsSidebarView();
-        AutomationSidebarHost.Content = new Views.AutomationSidebarView();
-        ProjectsSidebarHost.Content = new Views.ProjectsSidebarView();
-        LibrarySidebarHost.Content = new Views.LibrarySidebarView();
-        ProjectsMainHost.Content = new Views.ProjectsMainView();
         AutomationMainHost.Content = new Views.AutomationMainView();
     }
 
@@ -612,7 +607,6 @@ public partial class MainWindow : Window
     {
         if (e.PropertyName == nameof(MainWindowViewModel.IsPluginsPage)
             || e.PropertyName == nameof(MainWindowViewModel.IsAutomationPage)
-            || e.PropertyName == nameof(MainWindowViewModel.IsProjectsPage)
             || e.PropertyName == nameof(MainWindowViewModel.IsLibraryPage))
         {
             EnsureLazyPages();
@@ -852,13 +846,6 @@ public partial class MainWindow : Window
         ShowToast(Loc.T("已保存"));
     }
 
-    internal void OnLibraryItemClicked(object? sender, RoutedEventArgs eventArgs)
-    {
-        if (sender is Button { DataContext: LibraryItemViewModel item })
-        {
-            _viewModel.InsertLibraryItem(item);
-        }
-    }
 
     private void OnInsertLibraryItemClicked(object? sender, RoutedEventArgs eventArgs)
     {
@@ -1043,6 +1030,228 @@ public partial class MainWindow : Window
         }
     }
 
+    internal void OnPluginGearClicked(object? sender, RoutedEventArgs eventArgs) =>
+        _viewModel.OpenPluginSettings();
+
+    internal void OnAddPluginClicked(object? sender, RoutedEventArgs eventArgs) =>
+        OpenButtonMenu(sender);
+
+    internal async void OnAddPluginMenuClicked(object? sender, RoutedEventArgs eventArgs)
+    {
+        var action = (sender as MenuItem)?.Tag as string;
+        switch (action)
+        {
+            case "upload":
+            {
+                var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+                {
+                    Title = Loc.T("选择插件压缩包"),
+                    AllowMultiple = false,
+                });
+                var path = files.FirstOrDefault()?.TryGetLocalPath();
+                if (!string.IsNullOrWhiteSpace(path))
+                {
+                    await _viewModel.InstallPluginAsync(path);
+                    ShowToast(_viewModel.PluginStatus);
+                }
+
+                break;
+            }
+            case "create":
+                OnOpenPluginDirectoryClicked(sender, eventArgs);
+                ShowToast(Loc.T("在插件目录中创建插件后点击刷新。"));
+                break;
+            case "mcp":
+                _viewModel.OpenSettings(SettingsPane.Plugins);
+                ShowToast(Loc.T("MCP 服务器请在设置中配置。"));
+                break;
+            default:
+                ShowToast(Loc.T("暂不支持添加插件市场。"));
+                break;
+        }
+    }
+
+    internal void OnPublicPluginsClicked(object? sender, RoutedEventArgs eventArgs) =>
+        _viewModel.ShowPublicPlugins();
+
+    internal void OnPersonalPluginsClicked(object? sender, RoutedEventArgs eventArgs) =>
+        _viewModel.ShowPersonalPlugins();
+
+    internal void OnMarketSectionClicked(object? sender, RoutedEventArgs eventArgs)
+    {
+        if (sender is Button { DataContext: MarketSection section })
+        {
+            section.Toggle();
+        }
+    }
+
+    internal void OnToggleSystemSkillsClicked(object? sender, RoutedEventArgs eventArgs) =>
+        _viewModel.ToggleSystemSkills();
+
+    private static bool CameFromButton(object? source)
+    {
+        var current = source as Control;
+        while (current is not null)
+        {
+            if (current is Button)
+            {
+                return true;
+            }
+
+            if (current.Classes.Contains("market-row"))
+            {
+                return false;
+            }
+
+            current = current.Parent as Control;
+        }
+
+        return false;
+    }
+
+    private async void OnMarketRowClicked(object? sender, PointerPressedEventArgs eventArgs)
+    {
+        if (CameFromButton(eventArgs.Source))
+        {
+            return;
+        }
+
+        if (sender is Control { DataContext: MarketPluginRow row })
+        {
+            if (row.InstalledPlugin is { } installed)
+            {
+                _viewModel.OpenPluginDetail(installed);
+                return;
+            }
+
+            await _viewModel.InstallMarketPluginAsync(row);
+            ShowToast(_viewModel.PluginStatus);
+        }
+    }
+
+    private void OnPersonalRowClicked(object? sender, PointerPressedEventArgs eventArgs)
+    {
+        if (CameFromButton(eventArgs.Source))
+        {
+            return;
+        }
+
+        if (sender is Control { DataContext: PluginItemViewModel plugin })
+        {
+            _viewModel.OpenPluginDetail(plugin);
+        }
+    }
+
+    private async void OnMarketPluginAddClicked(object? sender, RoutedEventArgs eventArgs)
+    {
+        eventArgs.Handled = true;
+        if (sender is Button { DataContext: MarketPluginRow row })
+        {
+            await _viewModel.InstallMarketPluginAsync(row);
+            ShowToast(_viewModel.PluginStatus);
+        }
+    }
+
+    internal void OnMarketPluginMenuClicked(object? sender, RoutedEventArgs eventArgs) =>
+        OpenButtonMenu(sender);
+
+    private PluginItemViewModel? GetMenuPlugin(object? sender) =>
+        (sender as Control)?.DataContext switch
+        {
+            MarketPluginRow row => row.InstalledPlugin,
+            PluginItemViewModel plugin => plugin,
+            _ => _viewModel.SelectedPlugin,
+        };
+
+    internal void OnPluginMenuDetailsClicked(object? sender, RoutedEventArgs eventArgs)
+    {
+        if (GetMenuPlugin(sender) is { } plugin)
+        {
+            _viewModel.OpenPluginDetail(plugin);
+        }
+    }
+
+    internal async void OnPluginMenuToggleClicked(object? sender, RoutedEventArgs eventArgs)
+    {
+        if (GetMenuPlugin(sender) is { } plugin)
+        {
+            await _viewModel.SetPluginEnabledAsync(plugin, !plugin.Enabled);
+            ShowToast(_viewModel.PluginStatus);
+        }
+    }
+
+    internal async void OnPluginMenuReloadClicked(object? sender, RoutedEventArgs eventArgs)
+    {
+        if (GetMenuPlugin(sender) is { } plugin)
+        {
+            await _viewModel.ReloadPluginAsync(plugin);
+            ShowToast(_viewModel.PluginStatus);
+        }
+    }
+
+    internal void OnPluginDetailBackClicked(object? sender, RoutedEventArgs eventArgs) =>
+        _viewModel.ClosePluginDetail();
+
+    internal void OnPluginDetailMoreClicked(object? sender, RoutedEventArgs eventArgs) =>
+        OpenButtonMenu(sender);
+
+    internal async void OnPluginDetailToggleClicked(object? sender, RoutedEventArgs eventArgs)
+    {
+        if (_viewModel.SelectedPlugin is { } plugin)
+        {
+            await _viewModel.SetPluginEnabledAsync(plugin, !plugin.Enabled);
+            ShowToast(_viewModel.PluginStatus);
+        }
+    }
+
+    internal async void OnPluginDetailReloadClicked(object? sender, RoutedEventArgs eventArgs)
+    {
+        if (_viewModel.SelectedPlugin is { } plugin)
+        {
+            await _viewModel.ReloadPluginAsync(plugin);
+            ShowToast(_viewModel.PluginStatus);
+        }
+    }
+
+    internal void OnPluginSettingsClicked(object? sender, RoutedEventArgs eventArgs) =>
+        ShowToast(Loc.T("该插件没有可配置项。"));
+
+    internal void OnTryPluginClicked(object? sender, RoutedEventArgs eventArgs) =>
+        _viewModel.TryPlugin();
+
+    internal void OnSkillTryClicked(object? sender, RoutedEventArgs eventArgs) =>
+        _viewModel.TryPlugin(_viewModel.SelectedSkillName);
+
+    private void OnPluginHeroSkillClicked(object? sender, PointerPressedEventArgs eventArgs)
+    {
+        if (sender is Control { DataContext: SkillRow row })
+        {
+            _viewModel.TryPlugin(row.Name);
+        }
+    }
+
+    internal void OnPluginWebsiteClicked(object? sender, RoutedEventArgs eventArgs)
+    {
+        if (_viewModel.SelectedPlugin?.Website is not { Length: > 0 } url)
+        {
+            return;
+        }
+
+        try
+        {
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url)
+            {
+                UseShellExecute = true,
+            });
+        }
+        catch (Exception error) when (error is System.ComponentModel.Win32Exception
+            or InvalidOperationException
+            or System.IO.IOException)
+        {
+            ShowToast(Loc.T("无法打开网站。"), isError: true);
+        }
+    }
+
     private void OnCloseSkillDetailClicked(object? sender, RoutedEventArgs eventArgs) =>
         _viewModel.CloseSkillDetail();
 
@@ -1172,6 +1381,12 @@ public partial class MainWindow : Window
             await _viewModel.SetPluginEnabledAsync(plugin, toggle.IsChecked == true);
         }
     }
+
+    internal void OnOpenPluginSettingsClicked(object? sender, RoutedEventArgs eventArgs) =>
+        _viewModel.OpenSettings(SettingsPane.Plugins);
+
+
+
 
     internal async void OnImportPluginClicked(object? sender, RoutedEventArgs eventArgs)
     {
