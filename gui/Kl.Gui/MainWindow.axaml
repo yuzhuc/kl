@@ -2793,11 +2793,6 @@
                                                            Foreground="{DynamicResource TextPrimary}"
                                                            TextTrimming="CharacterEllipsis"
                                                            VerticalAlignment="Center" />
-                                                <Path Width="13" Height="13" Data="{StaticResource ArrowUpRightIcon}"
-                                                      Stretch="Uniform" Stroke="{DynamicResource TextTertiary}"
-                                                      StrokeThickness="1.4" StrokeLineCap="Round"
-                                                      StrokeJoin="Round" Fill="Transparent"
-                                                      VerticalAlignment="Center" />
                                             </StackPanel>
                                             <TextBlock Text="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).SelectedPluginByline}"
                                                        FontSize="13" Foreground="{DynamicResource TextSecondary}"
