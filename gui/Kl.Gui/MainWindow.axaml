@@ -1145,7 +1145,7 @@
                                         <ItemsControl.ItemTemplate>
                                             <DataTemplate x:DataType="vm:LibraryItemViewModel">
                                                 <Grid Classes="lib-row-container" Margin="0,0,0,1">
-                                                    <Button Classes="row" Height="56" Padding="12,0,8,0" CornerRadius="8" Click="OnLibraryRowClicked">
+                                                    <Button Classes="row" Height="50" Padding="12,0,8,0" CornerRadius="8" Click="OnLibraryRowClicked">
                                                         <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
                                                             <Border Width="40" Height="40" CornerRadius="8" Background="{DynamicResource SurfaceRaised}" VerticalAlignment="Center">
                                                                 <Grid>
