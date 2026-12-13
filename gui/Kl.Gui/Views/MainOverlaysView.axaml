@@ -547,7 +547,7 @@
         <!-- ===================== Automation dialog ===================== -->
         <Grid IsVisible="{Binding IsAutomationDialogOpen}" Background="#99000000"
               ZIndex="60">
-            <Border Width="560" MaxHeight="660" Classes="overlay-card" Classes.open="{Binding IsAutomationDialogOpen}"
+            <Border Width="680" MaxHeight="660" Classes="overlay-card" Classes.open="{Binding IsAutomationDialogOpen}"
                     Background="{DynamicResource CardFill}"
                     BorderBrush="{DynamicResource LineStrong}" BorderThickness="1"
                     CornerRadius="16" Padding="24,20"
@@ -657,16 +657,6 @@
                                     IsVisible="{Binding IsAutomationAdvancedOpen}">
                             <Border Background="{DynamicResource SurfaceRaised}"
                                     BorderBrush="{DynamicResource SurfaceRaisedBorder}" BorderThickness="1"
-                                    CornerRadius="12" Padding="16,10">
-                                <Grid ColumnDefinitions="*,Auto">
-                                    <TextBlock Text="{DynamicResource S.402ba64f}" FontSize="13"
-                                               Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center" />
-                                    <ToggleSwitch Grid.Column="1" Classes="setting"
-                                                  IsChecked="{Binding AutomationRunLocal, Mode=TwoWay}" />
-                                </Grid>
-                            </Border>
-                            <Border Background="{DynamicResource SurfaceRaised}"
-                                    BorderBrush="{DynamicResource SurfaceRaisedBorder}" BorderThickness="1"
                                     CornerRadius="12" Padding="16,4">
                                 <Grid ColumnDefinitions="Auto,*,Auto">
                                     <TextBlock Text="{DynamicResource S.4b6ded8a}" FontSize="13"
@@ -721,6 +711,16 @@
                                                   Fill="Transparent" VerticalAlignment="Center" />
                                         </StackPanel>
                                     </Button>
+                                </Grid>
+                            </Border>
+                            <Border Background="{DynamicResource SurfaceRaised}"
+                                    BorderBrush="{DynamicResource SurfaceRaisedBorder}" BorderThickness="1"
+                                    CornerRadius="12" Padding="16,10">
+                                <Grid ColumnDefinitions="*,Auto">
+                                    <TextBlock Text="{DynamicResource S.402ba64f}" FontSize="13"
+                                               Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center" />
+                                    <ToggleSwitch Grid.Column="1" Classes="setting"
+                                                  IsChecked="{Binding AutomationRunLocal, Mode=TwoWay}" />
                                 </Grid>
                             </Border>
                         </StackPanel>
