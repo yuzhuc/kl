@@ -1079,65 +1079,65 @@
                     <!-- ===================== Library page ===================== -->
                     <Grid IsVisible="{Binding IsLibraryPage}" RowDefinitions="Auto,Auto,*,Auto">
                         <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="48,24,28,0">
-                            <TextBlock Classes="page-title" Text="资料库" VerticalAlignment="Center" />
+                            <TextBlock Classes="page-title" Text="{DynamicResource S.433bdcb2}" VerticalAlignment="Center" />
                             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                                <Button Classes="icon" Click="OnLibraryFilterClicked" ToolTip.Tip="筛选">
+                                <Button Classes="icon" Click="OnLibraryFilterClicked" ToolTip.Tip="{DynamicResource S.b5f15473}">
                                     <Button.ContextMenu>
                                         <ContextMenu>
-                                            <MenuItem Header="全部" ToggleType="Radio" Tag="all" IsChecked="{Binding LibraryFilterIsAll}" Click="OnLibraryFilterPicked" />
-                                            <MenuItem Header="笔记" ToggleType="Radio" Tag="notes" IsChecked="{Binding LibraryFilterIsNotes}" Click="OnLibraryFilterPicked" />
-                                            <MenuItem Header="图像" ToggleType="Radio" Tag="images" IsChecked="{Binding LibraryFilterIsImages}" Click="OnLibraryFilterPicked" />
+                                            <MenuItem Header="{DynamicResource S.5c55a679}" ToggleType="Radio" Tag="all" IsChecked="{Binding LibraryFilterIsAll}" Click="OnLibraryFilterPicked" />
+                                            <MenuItem Header="{DynamicResource S.b778e307}" ToggleType="Radio" Tag="notes" IsChecked="{Binding LibraryFilterIsNotes}" Click="OnLibraryFilterPicked" />
+                                            <MenuItem Header="{DynamicResource S.37e4e42c}" ToggleType="Radio" Tag="images" IsChecked="{Binding LibraryFilterIsImages}" Click="OnLibraryFilterPicked" />
                                         </ContextMenu>
                                     </Button.ContextMenu>
-                                    <Path Width="14" Height="14" Data="{StaticResource SlidersIcon}" Stretch="Uniform" Stroke="{DynamicResource TextTertiary}" StrokeThickness="1.35" StrokeLineCap="Round" StrokeJoin="Round" Fill="Transparent" VerticalAlignment="Center" />
+                                    <Path Width="14" Height="14" Data="M3 5h18l-7 8.2V19l-4 2v-7.8z" Stretch="Uniform" Stroke="{DynamicResource TextTertiary}" StrokeThickness="1.35" StrokeLineCap="Round" StrokeJoin="Round" Fill="Transparent" VerticalAlignment="Center" />
                                 </Button>
-                                <Button Classes="icon lib-viewbtn" Classes.active="{Binding IsLibraryGridView}" Click="OnLibraryGridClicked" ToolTip.Tip="网格视图">
+                                <Button Classes="icon lib-viewbtn" Classes.active="{Binding IsLibraryGridView}" Click="OnLibraryGridClicked" ToolTip.Tip="{DynamicResource S.a35441db}">
                                     <Path Width="14" Height="14" Data="{StaticResource GridIcon}" Stretch="Uniform" Stroke="{DynamicResource TextTertiary}" StrokeThickness="1.35" StrokeLineCap="Round" StrokeJoin="Round" Fill="Transparent" VerticalAlignment="Center" />
                                 </Button>
-                                <Button Classes="icon lib-viewbtn" Classes.active="{Binding IsLibraryListView}" Click="OnLibraryListClicked" ToolTip.Tip="列表视图">
+                                <Button Classes="icon lib-viewbtn" Classes.active="{Binding IsLibraryListView}" Click="OnLibraryListClicked" ToolTip.Tip="{DynamicResource S.d5622043}">
                                     <Path Width="14" Height="14" Data="{StaticResource ListIcon}" Stretch="Uniform" Stroke="{DynamicResource TextTertiary}" StrokeThickness="1.35" StrokeLineCap="Round" StrokeJoin="Round" Fill="Transparent" VerticalAlignment="Center" />
                                 </Button>
                                 <Border Classes="search-field" Width="260">
                                     <Grid ColumnDefinitions="Auto,*" ColumnSpacing="7">
                                         <Path Width="13" Height="13" Data="{StaticResource SearchIcon}" Stretch="Uniform" Stroke="{DynamicResource TextTertiary}" StrokeThickness="1.35" StrokeLineCap="Round" StrokeJoin="Round" Fill="Transparent" VerticalAlignment="Center" />
-                                        <TextBox Grid.Column="1" Classes="search" Text="{Binding LibrarySearch, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="搜索资料库" VerticalAlignment="Center" />
+                                        <TextBox Grid.Column="1" Classes="search" Text="{Binding LibrarySearch, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="{DynamicResource S.3e7dc747}" VerticalAlignment="Center" />
                                     </Grid>
                                 </Border>
                                 <Button Classes="save-light" CornerRadius="999" Click="OnLibraryNewClicked">
                                     <Button.ContextMenu>
                                         <ContextMenu>
-                                            <MenuItem Header="新建笔记" Tag="note" Click="OnLibraryNewPicked" />
-                                            <MenuItem Header="导入文件" Tag="import" Click="OnLibraryNewPicked" />
+                                            <MenuItem Header="{DynamicResource S.d3d2d99f}" Tag="note" Click="OnLibraryNewPicked" />
+                                            <MenuItem Header="{DynamicResource S.fa3ecfb7}" Tag="import" Click="OnLibraryNewPicked" />
                                         </ContextMenu>
                                     </Button.ContextMenu>
                                     <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                                        <TextBlock Text="新建" VerticalAlignment="Center" />
+                                        <TextBlock Text="{DynamicResource S.50ef2f4c}" VerticalAlignment="Center" />
                                         <Path Width="10" Height="10" Data="{StaticResource ChevronDownIcon}" Stretch="Uniform" StrokeThickness="1.4" StrokeLineCap="Round" StrokeJoin="Round" Fill="Transparent" VerticalAlignment="Center" />
                                     </StackPanel>
                                 </Button>
-                                <Button Classes="icon" Click="OnLibrarySortClicked" ToolTip.Tip="排序">
+                                <Button Classes="icon" Click="OnLibrarySortClicked" ToolTip.Tip="{DynamicResource S.a96c9a85}">
                                     <Button.ContextMenu>
                                         <ContextMenu>
-                                            <MenuItem Header="最近活动时间" ToggleType="Radio" Tag="activity" IsChecked="{Binding LibrarySortIsActivity}" Click="OnLibrarySortPicked" />
-                                            <MenuItem Header="名称" ToggleType="Radio" Tag="name" IsChecked="{Binding LibrarySortIsName}" Click="OnLibrarySortPicked" />
-                                            <MenuItem Header="创建时间" ToggleType="Radio" Tag="created" IsChecked="{Binding LibrarySortIsCreated}" Click="OnLibrarySortPicked" />
+                                            <MenuItem Header="{DynamicResource S.a7bfc2ff}" ToggleType="Radio" Tag="activity" IsChecked="{Binding LibrarySortIsActivity}" Click="OnLibrarySortPicked" />
+                                            <MenuItem Header="{DynamicResource S.d44e9b3d}" ToggleType="Radio" Tag="name" IsChecked="{Binding LibrarySortIsName}" Click="OnLibrarySortPicked" />
+                                            <MenuItem Header="{DynamicResource S.07ec86e0}" ToggleType="Radio" Tag="created" IsChecked="{Binding LibrarySortIsCreated}" Click="OnLibrarySortPicked" />
                                         </ContextMenu>
                                     </Button.ContextMenu>
-                                    <Path Width="14" Height="14" Data="{StaticResource SortIcon}" Stretch="Uniform" Stroke="{DynamicResource TextTertiary}" StrokeThickness="1.35" StrokeLineCap="Round" StrokeJoin="Round" Fill="Transparent" VerticalAlignment="Center" />
+                                    <Path Width="14" Height="14" Data="{StaticResource SlidersIcon}" Stretch="Uniform" Stroke="{DynamicResource TextTertiary}" StrokeThickness="1.35" StrokeLineCap="Round" StrokeJoin="Round" Fill="Transparent" VerticalAlignment="Center" />
                                 </Button>
                             </StackPanel>
                         </Grid>
                         <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="4" Margin="48,18,0,0" IsVisible="{Binding ShowLibraryList}">
-                            <Button Classes="browse-pill" Classes.active="{Binding IsLibraryTabRecommended}" Content="推荐" Tag="Recommended" Click="OnLibraryTabClicked" />
-                            <Button Classes="browse-pill" Classes.active="{Binding IsLibraryTabFavorites}" Content="收藏" Tag="Favorites" Click="OnLibraryTabClicked" />
-                            <Button Classes="browse-pill" Classes.active="{Binding IsLibraryTabFolders}" Content="文件夹" Tag="Folders" Click="OnLibraryTabClicked" />
-                            <Button Classes="browse-pill" Classes.active="{Binding IsLibraryTabImages}" Content="图像" Tag="Images" Click="OnLibraryTabClicked" />
-                            <Button Classes="browse-pill" Classes.active="{Binding IsLibraryTabAll}" Content="全部" Tag="All" Click="OnLibraryTabClicked" />
+                            <Button Classes="browse-pill" Classes.active="{Binding IsLibraryTabRecommended}" Content="{DynamicResource S.1452deaf}" Tag="Recommended" Click="OnLibraryTabClicked" />
+                            <Button Classes="browse-pill" Classes.active="{Binding IsLibraryTabFavorites}" Content="{DynamicResource S.60a53514}" Tag="Favorites" Click="OnLibraryTabClicked" />
+                            <Button Classes="browse-pill" Classes.active="{Binding IsLibraryTabFolders}" Content="{DynamicResource S.7c7802d8}" Tag="Folders" Click="OnLibraryTabClicked" />
+                            <Button Classes="browse-pill" Classes.active="{Binding IsLibraryTabImages}" Content="{DynamicResource S.37e4e42c}" Tag="Images" Click="OnLibraryTabClicked" />
+                            <Button Classes="browse-pill" Classes.active="{Binding IsLibraryTabAll}" Content="{DynamicResource S.5c55a679}" Tag="All" Click="OnLibraryTabClicked" />
                         </StackPanel>
                         <Grid Grid.Row="2" IsVisible="{Binding ShowLibraryList}" RowDefinitions="Auto,*">
                             <Grid ColumnDefinitions="*,Auto" Margin="60,20,40,0" IsVisible="{Binding IsLibraryListView}">
-                                <TextBlock Text="名称" FontSize="12.5" Foreground="{DynamicResource TextTertiary}" VerticalAlignment="Center" />
-                                <TextBlock Grid.Column="1" Text="最近活动时间" FontSize="12.5" Foreground="{DynamicResource TextTertiary}" VerticalAlignment="Center" />
+                                <TextBlock Text="{DynamicResource S.d44e9b3d}" FontSize="12.5" Foreground="{DynamicResource TextTertiary}" VerticalAlignment="Center" />
+                                <TextBlock Grid.Column="1" Text="{DynamicResource S.a7bfc2ff}" FontSize="12.5" Foreground="{DynamicResource TextTertiary}" VerticalAlignment="Center" />
                             </Grid>
                             <Grid Grid.Row="1">
                                 <ScrollViewer IsVisible="{Binding IsLibraryListView}" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
@@ -1161,10 +1161,10 @@
                                                     <Button Classes="row-action" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,8,0" Click="OnLibraryRowMenuOpenClicked">
                                                         <Button.ContextMenu>
                                                             <ContextMenu>
-                                                                <MenuItem Header="收藏" Tag="star" Click="OnLibraryRowMenuClicked" IsVisible="{Binding !IsStarred}" />
-                                                                <MenuItem Header="取消收藏" Tag="star" Click="OnLibraryRowMenuClicked" IsVisible="{Binding IsStarred}" />
-                                                                <MenuItem Header="复制内容" Tag="copy" Click="OnLibraryRowMenuClicked" />
-                                                                <MenuItem Header="删除" Tag="delete" Click="OnLibraryRowMenuClicked" />
+                                                                <MenuItem Header="{DynamicResource S.60a53514}" Tag="star" Click="OnLibraryRowMenuClicked" IsVisible="{Binding !IsStarred}" />
+                                                                <MenuItem Header="{DynamicResource S.dca60869}" Tag="star" Click="OnLibraryRowMenuClicked" IsVisible="{Binding IsStarred}" />
+                                                                <MenuItem Header="{DynamicResource S.15a22a40}" Tag="copy" Click="OnLibraryRowMenuClicked" />
+                                                                <MenuItem Header="{DynamicResource S.2f9daa82}" Tag="delete" Click="OnLibraryRowMenuClicked" />
                                                             </ContextMenu>
                                                         </Button.ContextMenu>
                                                         <Path Width="11" Height="11" Data="{StaticResource MoreDotsIcon}" Stretch="Uniform" Stroke="{DynamicResource TextTertiary}" StrokeThickness="1.3" StrokeLineCap="Round" StrokeJoin="Round" Fill="Transparent" />
@@ -1207,18 +1207,18 @@
                                 <Grid ColumnDefinitions="*,Auto">
                                     <TextBlock Text="{Binding SelectedLibraryItem.Title}" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
                                     <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-                                        <Button Classes="icon" Width="28" Height="28" Click="OnLibraryViewerDownloadClicked" ToolTip.Tip="下载">
+                                        <Button Classes="icon" Width="28" Height="28" Click="OnLibraryViewerDownloadClicked" ToolTip.Tip="{DynamicResource S.4673a230}">
                                             <Path Width="14" Height="14" Data="{StaticResource DownloadIcon}" Stretch="Uniform" Stroke="{DynamicResource TextTertiary}" StrokeThickness="1.35" StrokeLineCap="Round" StrokeJoin="Round" Fill="Transparent" />
                                         </Button>
-                                        <Button Classes="icon" Width="28" Height="28" Click="OnLibraryViewerShareClicked" ToolTip.Tip="分享">
+                                        <Button Classes="icon" Width="28" Height="28" Click="OnLibraryViewerShareClicked" ToolTip.Tip="{DynamicResource S.7e564575}">
                                             <Path Width="14" Height="14" Data="{StaticResource ShareIcon}" Stretch="Uniform" Stroke="{DynamicResource TextTertiary}" StrokeThickness="1.35" StrokeLineCap="Round" StrokeJoin="Round" Fill="Transparent" />
                                         </Button>
                                         <Button Classes="icon" Width="28" Height="28" Click="OnLibraryRowMenuOpenClicked">
                                             <Button.ContextMenu>
                                                 <ContextMenu>
-                                                    <MenuItem Header="收藏" Tag="star" Click="OnLibraryViewerMenuClicked" IsVisible="{Binding !SelectedLibraryItem.IsStarred}" />
-                                                    <MenuItem Header="取消收藏" Tag="star" Click="OnLibraryViewerMenuClicked" IsVisible="{Binding SelectedLibraryItem.IsStarred}" />
-                                                    <MenuItem Header="删除" Tag="delete" Click="OnLibraryViewerMenuClicked" />
+                                                    <MenuItem Header="{DynamicResource S.60a53514}" Tag="star" Click="OnLibraryViewerMenuClicked" IsVisible="{Binding !SelectedLibraryItem.IsStarred}" />
+                                                    <MenuItem Header="{DynamicResource S.dca60869}" Tag="star" Click="OnLibraryViewerMenuClicked" IsVisible="{Binding SelectedLibraryItem.IsStarred}" />
+                                                    <MenuItem Header="{DynamicResource S.2f9daa82}" Tag="delete" Click="OnLibraryViewerMenuClicked" />
                                                 </ContextMenu>
                                             </Button.ContextMenu>
                                             <Path Width="14" Height="14" Data="{StaticResource MoreDotsIcon}" Stretch="Uniform" Stroke="{DynamicResource TextTertiary}" StrokeThickness="1.35" StrokeLineCap="Round" StrokeJoin="Round" Fill="Transparent" />
@@ -1239,8 +1239,8 @@
                                 </ScrollViewer>
                                 <Border Grid.Row="2" Margin="0,16,0,0" Background="{DynamicResource ComposerFill}" CornerRadius="16" Padding="14,8">
                                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                                        <TextBox Classes="search" Text="{Binding LibraryViewerQuestion, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="询问此文件" VerticalAlignment="Center" KeyDown="OnLibraryViewerQuestionKeyDown" />
-                                        <Button Grid.Column="1" Classes="icon" Width="28" Height="28" Click="OnLibraryViewerAskClicked" ToolTip.Tip="发送">
+                                        <TextBox Classes="search" Text="{Binding LibraryViewerQuestion, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="{DynamicResource S.1f5bcaa3}" VerticalAlignment="Center" KeyDown="OnLibraryViewerQuestionKeyDown" />
+                                        <Button Grid.Column="1" Classes="icon" Width="28" Height="28" Click="OnLibraryViewerAskClicked" ToolTip.Tip="{DynamicResource S.edecf0ae}">
                                             <Path Width="14" Height="14" Data="{StaticResource SendIcon}" Stretch="Uniform" Stroke="{DynamicResource TextTertiary}" StrokeThickness="1.35" StrokeLineCap="Round" StrokeJoin="Round" Fill="Transparent" />
                                         </Button>
                                     </Grid>
@@ -1250,18 +1250,18 @@
                         <Border Grid.Row="3" IsVisible="{Binding ShowLibraryBatchBar}" HorizontalAlignment="Center" Margin="0,10,0,14" Background="{DynamicResource SurfaceMenu}" CornerRadius="999" Padding="16,8">
                             <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
                                 <TextBlock Text="{Binding SelectedLibraryText}" FontSize="12.5" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center" />
-                                <Button Classes="subtle" Content="删除" Click="OnLibraryBatchDeleteClicked" />
+                                <Button Classes="subtle" Content="{DynamicResource S.2f9daa82}" Click="OnLibraryBatchDeleteClicked" />
                             </StackPanel>
                         </Border>
                         <Grid Grid.Row="0" Grid.RowSpan="4" IsVisible="{Binding IsLibraryNoteDialogOpen}" Background="#99000000" ZIndex="60">
                             <Border Width="480" Background="{DynamicResource CardFill}" BorderBrush="{DynamicResource LineStrong}" BorderThickness="1" CornerRadius="16" Padding="24,20" HorizontalAlignment="Center" VerticalAlignment="Center">
                                 <StackPanel Spacing="14">
-                                    <TextBlock Text="新建笔记" FontSize="17" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}" />
-                                    <TextBox Classes="field" Text="{Binding LibraryDraftTitle, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="标题" />
-                                    <TextBox Classes="field" MinHeight="140" MaxHeight="240" AcceptsReturn="True" TextWrapping="Wrap" VerticalContentAlignment="Top" Text="{Binding LibraryDraftContent, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="写点什么…" />
+                                    <TextBlock Text="{DynamicResource S.d3d2d99f}" FontSize="17" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}" />
+                                    <TextBox Classes="field" Text="{Binding LibraryDraftTitle, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="{DynamicResource S.c3405f8c}" />
+                                    <TextBox Classes="field" MinHeight="140" MaxHeight="240" AcceptsReturn="True" TextWrapping="Wrap" VerticalContentAlignment="Top" Text="{Binding LibraryDraftContent, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="{DynamicResource S.cd92acd7}" />
                                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
-                                        <Button Classes="subtle" Content="取消" Click="OnLibraryNoteCancelClicked" />
-                                        <Button Classes="save-light" CornerRadius="999" Content="保存" Click="OnLibraryNoteSaveClicked" />
+                                        <Button Classes="subtle" Content="{DynamicResource S.2cd0f3be}" Click="OnLibraryNoteCancelClicked" />
+                                        <Button Classes="save-light" CornerRadius="999" Content="{DynamicResource S.a3030bf8}" Click="OnLibraryNoteSaveClicked" />
                                     </StackPanel>
                                 </StackPanel>
                             </Border>
@@ -2424,11 +2424,9 @@
                                   IsVisible="{Binding !ShowPluginDetail}">
                                 <StackPanel Spacing="6" IsVisible="{Binding IsPluginsList}">
                                     <TextBlock Classes="page-title" Text="插件" />
-                                    <TextBlock Classes="page-subtitle" Text="连接插件，让 Codex 在你的各类工具中协同工作" />
                                 </StackPanel>
                                 <StackPanel Spacing="6" IsVisible="{Binding IsSkillsList}">
                                     <TextBlock Classes="page-title" Text="技能" />
-                                    <TextBlock Classes="page-subtitle" Text="通过任务专用技能扩展 Codex" />
                                 </StackPanel>
                                 <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8"
                                             VerticalAlignment="Center">

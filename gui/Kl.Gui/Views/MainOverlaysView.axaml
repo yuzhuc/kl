@@ -557,7 +557,7 @@
                         <TextBlock Text="{Binding AutomationDialogTitle}" FontSize="17" FontWeight="SemiBold"
                                    Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center" />
                         <Button Grid.Column="1" Classes="icon" Width="28" Height="28"
-                                Click="OnCloseDialogClicked" ToolTip.Tip="关闭">
+                                Click="OnCloseDialogClicked" ToolTip.Tip="{DynamicResource S.3fd47edc}">
                             <Path Width="12" Height="12" Data="{StaticResource CloseIcon}" Stretch="Uniform" />
                         </Button>
                     </Grid>
@@ -567,30 +567,30 @@
                              AcceptsReturn="True" TextWrapping="Wrap"
                              VerticalContentAlignment="Top"
                              Text="{Binding AutomationPrompt, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                             PlaceholderText="说明..." />
+                             PlaceholderText="{DynamicResource S.084bde26}" />
 
                     <Border Grid.Row="2" Background="{DynamicResource SurfaceRaised}"
                             BorderBrush="{DynamicResource SurfaceRaisedBorder}" BorderThickness="1"
                             CornerRadius="12" Margin="0,14,0,0" Padding="16,4">
                         <Grid RowDefinitions="Auto,Auto,Auto" ColumnDefinitions="Auto,*,Auto">
-                            <TextBlock Grid.Row="0" Text="重复" FontSize="13"
+                            <TextBlock Grid.Row="0" Text="{DynamicResource S.609cf2fd}" FontSize="13"
                                        Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center" />
                             <Button Grid.Row="0" Grid.Column="2" Classes="subtle" Padding="8,10"
                                     Click="OnAutomationRepeatClicked">
                                 <Button.ContextMenu>
                                     <ContextMenu>
-                                        <MenuItem Header="每天" ToggleType="Radio" Tag="daily"
+                                        <MenuItem Header="{DynamicResource S.eea1694c}" ToggleType="Radio" Tag="daily"
                                                   IsChecked="{Binding RepeatIsDaily}" Click="OnAutomationRepeatPicked" />
-                                        <MenuItem Header="工作日" ToggleType="Radio" Tag="weekdays"
+                                        <MenuItem Header="{DynamicResource S.07161a3b}" ToggleType="Radio" Tag="weekdays"
                                                   IsChecked="{Binding RepeatIsWeekdays}" Click="OnAutomationRepeatPicked" />
-                                        <MenuItem Header="每周" ToggleType="Radio" Tag="weekly"
+                                        <MenuItem Header="{DynamicResource S.92845d3b}" ToggleType="Radio" Tag="weekly"
                                                   IsChecked="{Binding RepeatIsWeekly}" Click="OnAutomationRepeatPicked" />
-                                        <MenuItem Header="自定义">
-                                            <MenuItem Header="每小时" ToggleType="Radio" Tag="hourly"
+                                        <MenuItem Header="{DynamicResource S.4eafa9e9}">
+                                            <MenuItem Header="{DynamicResource S.adf263ec}" ToggleType="Radio" Tag="hourly"
                                                       IsChecked="{Binding RepeatIsHourly}" Click="OnAutomationRepeatPicked" />
-                                            <MenuItem Header="每两周" ToggleType="Radio" Tag="biweekly"
+                                            <MenuItem Header="{DynamicResource S.85abb116}" ToggleType="Radio" Tag="biweekly"
                                                       IsChecked="{Binding RepeatIsBiweekly}" Click="OnAutomationRepeatPicked" />
-                                            <MenuItem Header="每月" ToggleType="Radio" Tag="monthly"
+                                            <MenuItem Header="{DynamicResource S.68b21af9}" ToggleType="Radio" Tag="monthly"
                                                       IsChecked="{Binding RepeatIsMonthly}" Click="OnAutomationRepeatPicked" />
                                         </MenuItem>
                                     </ContextMenu>
@@ -606,11 +606,11 @@
                             </Button>
                             <Border Grid.Row="1" Grid.ColumnSpan="3" Height="1"
                                     Background="{DynamicResource SurfaceRaisedBorder}" />
-                            <TextBlock Grid.Row="2" Text="时间" FontSize="13"
+                            <TextBlock Grid.Row="2" Text="{DynamicResource S.8b6ff498}" FontSize="13"
                                        Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center" />
                             <StackPanel Grid.Row="2" Grid.Column="2" Orientation="Horizontal" Spacing="6"
                                         VerticalAlignment="Center">
-                                <TextBlock Text="中国时间" FontSize="13"
+                                <TextBlock Text="{DynamicResource S.6e6b64b1}" FontSize="13"
                                            Foreground="{DynamicResource TextTertiary}" VerticalAlignment="Center" />
                                 <TextBox Classes="dialog-plain" Width="52" FontSize="13"
                                          Text="{Binding AutomationTimeOfDay, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
@@ -640,7 +640,7 @@
                         <Button Classes="subtle" Padding="8,6" HorizontalAlignment="Left"
                                 Click="OnAutomationAdvancedClicked">
                             <StackPanel Orientation="Horizontal" Spacing="6">
-                                <TextBlock Text="高级" FontSize="13" VerticalAlignment="Center" />
+                                <TextBlock Text="{DynamicResource S.d6e61888}" FontSize="13" VerticalAlignment="Center" />
                                 <Path Width="10" Height="10" Data="{StaticResource ChevronDownIcon}"
                                       Stretch="Uniform" Stroke="{DynamicResource TextTertiary}"
                                       StrokeThickness="1.4" StrokeLineCap="Round" StrokeJoin="Round"
@@ -659,7 +659,7 @@
                                     BorderBrush="{DynamicResource SurfaceRaisedBorder}" BorderThickness="1"
                                     CornerRadius="12" Padding="16,10">
                                 <Grid ColumnDefinitions="*,Auto">
-                                    <TextBlock Text="在此电脑上运行" FontSize="13"
+                                    <TextBlock Text="{DynamicResource S.402ba64f}" FontSize="13"
                                                Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center" />
                                     <ToggleSwitch Grid.Column="1" Classes="setting"
                                                   IsChecked="{Binding AutomationRunLocal, Mode=TwoWay}" />
@@ -669,17 +669,17 @@
                                     BorderBrush="{DynamicResource SurfaceRaisedBorder}" BorderThickness="1"
                                     CornerRadius="12" Padding="16,4">
                                 <Grid ColumnDefinitions="Auto,*,Auto">
-                                    <TextBlock Text="通知" FontSize="13"
+                                    <TextBlock Text="{DynamicResource S.4b6ded8a}" FontSize="13"
                                                Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center" />
                                     <Button Grid.Column="2" Classes="subtle" Padding="8,10"
                                             Click="OnAutomationNotifyClicked">
                                         <Button.ContextMenu>
                                             <ContextMenu>
-                                                <MenuItem Header="重要更新" ToggleType="Radio" Tag="important"
+                                                <MenuItem Header="{DynamicResource S.8e86ea4c}" ToggleType="Radio" Tag="important"
                                                           IsChecked="{Binding NotifyIsImportant}" Click="OnAutomationNotifyPicked" />
-                                                <MenuItem Header="全部动态" ToggleType="Radio" Tag="all"
+                                                <MenuItem Header="{DynamicResource S.e6b234fb}" ToggleType="Radio" Tag="all"
                                                           IsChecked="{Binding NotifyIsAll}" Click="OnAutomationNotifyPicked" />
-                                                <MenuItem Header="静音" ToggleType="Radio" Tag="muted"
+                                                <MenuItem Header="{DynamicResource S.7db2e189}" ToggleType="Radio" Tag="muted"
                                                           IsChecked="{Binding NotifyIsMuted}" Click="OnAutomationNotifyPicked" />
                                             </ContextMenu>
                                         </Button.ContextMenu>
@@ -698,7 +698,7 @@
                                     BorderBrush="{DynamicResource SurfaceRaisedBorder}" BorderThickness="1"
                                     CornerRadius="12" Padding="16,10">
                                 <Grid ColumnDefinitions="*,Auto">
-                                    <TextBlock Text="每次运行时都开启新聊天" FontSize="13"
+                                    <TextBlock Text="{DynamicResource S.4f614291}" FontSize="13"
                                                Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center" />
                                     <ToggleSwitch Grid.Column="1" Classes="setting"
                                                   IsChecked="{Binding AutomationNewChat, Mode=TwoWay}" />
@@ -708,7 +708,7 @@
                                     BorderBrush="{DynamicResource SurfaceRaisedBorder}" BorderThickness="1"
                                     CornerRadius="12" Padding="16,4">
                                 <Grid ColumnDefinitions="Auto,*,Auto">
-                                    <TextBlock Text="模型" FontSize="13"
+                                    <TextBlock Text="{DynamicResource S.c98e118e}" FontSize="13"
                                                Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center" />
                                     <Button Grid.Column="2" Classes="subtle" Padding="8,10"
                                             Click="OnAutomationModelClicked">
@@ -730,7 +730,7 @@
                                 Spacing="8" Margin="0,18,0,0">
                         <Button Classes="subtle" CornerRadius="999" Padding="16,7"
                                 Background="{DynamicResource SurfaceRaised}"
-                                Click="OnCloseDialogClicked" Content="取消" />
+                                Click="OnCloseDialogClicked" Content="{DynamicResource S.2cd0f3be}" />
                         <Button Classes="save-light" CornerRadius="999"
                                 Click="OnSaveAutomationClicked"
                                 IsEnabled="{Binding CanSaveAutomation}"
