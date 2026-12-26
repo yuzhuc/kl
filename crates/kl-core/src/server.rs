@@ -10,6 +10,7 @@ use interprocess::local_socket::GenericFilePath;
 #[cfg(windows)]
 use interprocess::local_socket::GenericNamespaced;
 use interprocess::local_socket::{ListenerOptions, prelude::*};
+use kl_protocol::exec::TurnItemProjector;
 use kl_protocol::{
     CORE_NAME, CORE_VERSION, CoreEvent, EventParams, IncomingMessage, PROTOCOL_VERSION, RequestId,
     ServerInfoResult, SessionAttachParams, SessionAttachResult, SessionDetachParams,
@@ -1052,6 +1053,21 @@ fn cleanup_server_files(home: &Path, endpoint: &str, transport: &str) {
     }
 }
 
+fn project_replay_items(
+    events: &[kl_store::StoredEvent],
+) -> HashMap<u64, Vec<kl_protocol::exec::ItemEvent>> {
+    let mut projector = TurnItemProjector::new();
+    events
+        .iter()
+        .map(|event| {
+            (
+                event.seq,
+                projector.project_item_events(event.seq, &event.event),
+            )
+        })
+        .collect()
+}
+
 fn handle_attach(
     id: RequestId,
     params: &Value,
@@ -1078,6 +1094,7 @@ fn handle_attach(
     };
     let after_seq = params.after_seq.unwrap_or(0);
     let last_seq = events.iter().map(|event| event.seq).max().unwrap_or(0);
+    let item_events = project_replay_items(&events);
     let rewinds: Vec<(u64, u64)> = events
         .iter()
         .filter_map(|event| match &event.event {
@@ -1096,6 +1113,7 @@ fn handle_attach(
         .map(|event| EventParams {
             session_id: params.session_id.clone(),
             seq: event.seq,
+            items: item_events.get(&event.seq).cloned().unwrap_or_default(),
             event: event.event,
         })
         .collect();
@@ -1202,11 +1220,20 @@ fn lease_required_session(
 ) -> Option<(String, bool)> {
     let must_own = matches!(
         method,
-        methods::TURN_START | methods::TURN_CANCEL | methods::APPROVAL_RESPOND
+        methods::TURN_START
+            | methods::TURN_CANCEL
+            | methods::TURN_STEER
+            | methods::QUEUE_ENQUEUE
+            | methods::QUEUE_REMOVE
+            | methods::QUEUE_RUN_NEXT
+            | methods::APPROVAL_RESPOND
+            | methods::USER_INPUT_RESPOND
+            | methods::SESSION_ATTACHMENT_PUT
+            | methods::SKILL_SET_ENABLED
     );
     // session.fork only reads the source and creates a new session, so it is
     // deliberately not gated here.
-    let session_id = if matches!(method, methods::SESSION_COMPACT) {
+    let session_id = if matches!(method, methods::SESSION_COMPACT | methods::SESSION_CD) {
         params
             .get("session_id")
             .and_then(Value::as_str)
@@ -1216,6 +1243,8 @@ fn lease_required_session(
             method,
             methods::SESSION_RENAME | methods::SESSION_DELETE | methods::SESSION_ARCHIVE
         )
+        || (method == methods::WORKSPACE_WORKTREE
+            && params.get("action").and_then(Value::as_str) != Some("list"))
     {
         params.get("session_id").and_then(Value::as_str)
     } else {

@@ -1,0 +1,28 @@
+scenario: context
+size: 96x24
+style_fnv64: 6a74d852c031ecb1
+frame:
+  KL  /  Context window & sources                                                               
+                                                                                                
+    system instructions  2,400 tokens · built-in                                                
+  › project instructions  1,120 tokens · AGENTS.md                                              
+    skills  860 tokens · 2 enabled                                                              
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+  ↑↓ sources · enter inspect · r refresh · esc close                                            

@@ -1,0 +1,28 @@
+scenario: terminal_title
+size: 96x24
+style_fnv64: e32f44368ef255d0
+frame:
+  KL  /  Terminal title                                                                         
+  Choose which items appear in the terminal window title.                                       
+                                                                                                
+    ■ session  shown in the terminal title                                                      
+  › ■ workspace  shown in the terminal title                                                    
+    ■ state  shown in the terminal title                                                        
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+  ↑↓ choose · space toggle · enter save · esc close                                             

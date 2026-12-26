@@ -1,0 +1,32 @@
+{
+  "jsonrpc": "2.0",
+  "kl_protocol": 1,
+  "method": "event",
+  "params": {
+    "session_id": "session-1",
+    "seq": 3,
+    "event": {
+      "type": "user.input.requested",
+      "data": {
+        "turn_id": "turn-1",
+        "call_id": "call-1",
+        "request_id": "turn-1:call-1:input",
+        "source": "ask_user",
+        "title": "KL needs your input",
+        "questions": [
+          {
+            "id": "scope",
+            "header": "Scope",
+            "question": "Which files?",
+            "options": [
+              { "label": "src", "description": "Source files" },
+              { "label": "tests", "description": "Test files" }
+            ],
+            "multiple": true,
+            "allow_other": false
+          }
+        ]
+      }
+    }
+  }
+}

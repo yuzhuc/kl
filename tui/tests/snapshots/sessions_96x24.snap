@@ -1,0 +1,28 @@
+scenario: sessions
+size: 96x24
+style_fnv64: 9e8f5ad40d36c1ad
+frame:
+  KL  /  Sessions                                                                               
+                                                                                                
+    alpha  D:\alpha                                  │Second session details                    
+  › beta  D:\beta                                    │                                          
+                                                     │                                          
+                                                     │                                          
+                                                     │                                          
+                                                     │                                          
+                                                     │                                          
+                                                     │                                          
+                                                     │                                          
+                                                     │                                          
+                                                     │                                          
+                                                     │                                          
+                                                     │                                          
+                                                     │                                          
+                                                     │                                          
+                                                     │                                          
+                                                     │                                          
+                                                     │                                          
+                                                     │                                          
+                                                     │                                          
+                                                     │                                          
+  ↑↓ choose · enter switch · esc close                                                          

@@ -14,6 +14,8 @@ members = [
     "crates/kl-review",
     "crates/kl-core",
     "crates/kl-index",
+    "sdk",
+    "tui",
 ]
 exclude = ["vendor/ureq"]
 
@@ -28,13 +30,26 @@ rust-version = "1.86"
 [patch.crates-io]
 ureq = { path = "vendor/ureq" }
 
-# Keep line tables for project errors without paying for full dependency
-# debug info on every clean test/build.
+# Local development profiles favor fast rebuilds. Restore optimized release
+# settings before publishing a production build.
 [profile.dev]
-debug = 1
+debug = false
+opt-level = 0
+incremental = true
+codegen-units = 256
 
 [profile.test]
-debug = 1
+debug = false
+opt-level = 0
+incremental = true
+codegen-units = 256
+
+[profile.release]
+debug = false
+opt-level = 0
+incremental = true
+codegen-units = 256
+lto = false
 
 [profile.dev.package."*"]
 debug = false

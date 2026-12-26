@@ -1,0 +1,21 @@
+[package]
+name = "kl-sdk"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+description = "KL native Rust client SDK"
+
+[lib]
+name = "kl_sdk"
+path = "src/lib.rs"
+crate-type = ["rlib", "cdylib"]
+
+[dependencies]
+kl-protocol = { path = "../crates/kl-protocol" }
+serde_json.workspace = true
+thiserror.workspace = true
+base64 = "0.22"
+interprocess = "2.4.6"
+rustls = { version = "0.23.46", default-features = false, features = ["ring", "std", "tls12"] }
+sha2 = "0.10"

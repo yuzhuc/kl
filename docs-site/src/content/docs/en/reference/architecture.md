@@ -1,6 +1,6 @@
 ---
 title: Architecture
-description: How KL separates the Rust Core from C# clients and provider adapters.
+description: How KL separates the Rust Core from its SDK clients and provider adapters.
 sidebar:
   order: 1
 ---
@@ -8,11 +8,12 @@ sidebar:
 ## Process model
 
 ```text
-TUI (C#)       GUI (C#)       Headless / CI
-    \              |              /
-     +--------- Kl.Client -------+
+TUI (tui/)       GUI (gui/)       Headless / CI
+    \                  /                      |
+     +-------- kl-sdk (Rust) -----------------+
                     |
         JSON-RPC 2.0 over stdio or local socket
+          (optional TCP/TLS remote Core)
                     |
               Rust Core (kl-core)
    sessions / agent / tools / policy / sandbox / audit
@@ -22,8 +23,14 @@ TUI (C#)       GUI (C#)       Headless / CI
 
 The Rust Core is the trusted execution boundary. It is the only process that
 executes tools, calls providers, writes sessions or evaluates policy for
-protocol clients. The C# TUI, GUI and headless clients request work through
-`Kl.Client` and render the resulting events.
+protocol clients. The native Rust TUI and the Tauri GUI Rust backend both use
+`kl-sdk`; headless clients use `kl-sdk` directly to request work and render the
+resulting events.
+
+The Tauri GUI is the official desktop shell in `gui/`. It uses a React/Vite
+frontend and a Rust backend that connects to Core through `kl-sdk`. The older
+Avalonia implementation in `gui/` is retained as reference only and is not part
+of the official build or release path.
 
 The GUI's integrated terminal is the exception: it is a user-owned interactive
 shell launched by the client and is not sandboxed, approval-gated or audited by
@@ -46,15 +53,20 @@ KL.
 | `kl-exec` | Command specifications and execution backends used by tools |
 | `kl-review` | Review modes, severity levels and findings |
 | `kl-index` | Repository symbol index and indexed files |
+| `sdk/` (`kl-sdk`) | Rust transport, handshake, session lifecycle, reconnect and C ABI |
+| `kl-tui` | Native Ratatui terminal UI over `kl-sdk` |
 
-## C# clients
+## Clients
 
-- `Kl.Client` provides transports, request/response handling, session state and
-  event streaming.
-- `Kl.Tui` provides a Terminal.Gui v2 chat interface, approvals and slash
+- `kl-sdk` provides the native Rust transports, request/response handling,
+  session state and event streaming. Its code is split into `client`, `session`,
+  `protocol` and `ffi` modules.
+- `kl-tui` provides the Ratatui terminal chat interface, approvals and slash
   commands.
-- `Kl.Gui` is an Avalonia desktop client with sessions, tool activity, model
-  controls, settings, a browser panel and local terminal tabs.
+- `gui/` is the official Tauri 3 (CEF/Chromium) + React/Vite desktop client. Its Rust
+  backend in `gui/src-tauri/src/` uses `kl-sdk` to connect to Core and
+  emits events to the frontend.
+- `gui/` is the legacy Avalonia + C# bridge reference project.
 
 ## Protocol and sessions
 

@@ -14,16 +14,16 @@ from typing import Any
 
 
 ROOT = Path(__file__).resolve().parent.parent
-FIXTURE_ROOT = ROOT / "benchmarks" / "fixtures"
+FIXTURE_ROOT = ROOT / "tests" / "benchmarks" / "fixtures"
 MAX_TAIL_CHARS = 8192
 
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Run or validate the KL benchmark task harness.")
-    parser.add_argument("--tasks", type=Path, default=ROOT / "benchmarks" / "tasks.json")
+    parser.add_argument("--tasks", type=Path, default=ROOT / "tests" / "benchmarks" / "tasks.json")
     parser.add_argument("--kl", default="kl")
-    parser.add_argument("--out", type=Path, default=ROOT / "benchmarks" / "results" / "latest.jsonl")
-    parser.add_argument("--workspace-root", type=Path, default=ROOT / "benchmarks" / ".workspaces")
+    parser.add_argument("--out", type=Path, default=ROOT / "tests" / "benchmarks" / "results" / "latest.jsonl")
+    parser.add_argument("--workspace-root", type=Path, default=ROOT / "tests" / "benchmarks" / ".workspaces")
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--verify-only", action="store_true")
     parser.add_argument("--filter")

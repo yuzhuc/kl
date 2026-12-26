@@ -1,0 +1,28 @@
+scenario: statusline
+size: 96x24
+style_fnv64: b31992e4d67daa07
+frame:
+  KL  /  Status line                                                                            
+  Choose which items appear in the bottom status line.                                          
+                                                                                                
+    ■ Model  current provider and model              │Space toggles · Enter saves · Esc cancel  
+    ■ Effort  current reasoning effort               │                                          
+    ■ Permissions  approval mode or read-only state  │                                          
+  › ■ Context  context window usage percentage       │                                          
+    □ Session  session name or short id              │                                          
+    □ Workspace  current workspace folder            │                                          
+    ■ Goal  goal status when a goal exists           │                                          
+    □ Cost  accumulated turn cost                    │                                          
+    □ Run state  idle, working, or connection state  │                                          
+                                                     │                                          
+                                                     │                                          
+                                                     │                                          
+                                                     │                                          
+                                                     │                                          
+                                                     │                                          
+                                                     │                                          
+                                                     │                                          
+                                                     │                                          
+                                                     │                                          
+                                                     │                                          
+  ↑↓ choose · Space toggle · Enter save · Esc close                                             

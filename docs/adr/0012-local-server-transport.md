@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted and implemented in `dev`. The server, attach/replay, sequence de-duplication and single-writer lease are covered by Rust and C# integration tests.
+Accepted and implemented. The server, attach/replay, sequence de-duplication and single-writer lease are covered by Rust SDK tests.
 
 ## Context
 
@@ -66,4 +66,4 @@ session.lease
 - The stdio client remains the fallback when no server endpoint is available.
 - Multi-client concurrency, replay tests and lease expiry become required
   integration tests.
-- The GUI transport swap belongs behind `sdk/Kl.Client`, not in Avalonia views.
+- GUI transport selection belongs behind `kl-sdk` and must stay out of React views; the Tauri backend will adopt the local-server flow when it is ported from the legacy reference.

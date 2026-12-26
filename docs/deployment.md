@@ -1,8 +1,9 @@
 # Deployment
 
-KL ships a Rust Core, a C# TUI, an optional C# GUI and the sandbox runner as one
-versioned bundle. The Core can run beside the client, as a detached local
-process, or as a remote service reached over TCP/TLS.
+KL ships a Rust Core, a native Rust TUI, a Tauri 3 (CEF) desktop GUI (on supported
+RIDs) and the sandbox runner as one versioned bundle. Core can run beside the
+client, as a detached local process, or as a remote service reached over
+TCP/TLS.
 
 ## Release matrix
 
@@ -22,14 +23,14 @@ requires an ADR.
 Windows x64 with the GUI:
 
 ```powershell
-python scripts/package.py --self-contained --gui --rid win-x64 --rust-target x86_64-pc-windows-msvc
+python scripts/package.py --gui --rid win-x64 --rust-target x86_64-pc-windows-msvc
 python scripts/verify_package.py --gui --rid win-x64
 ```
 
 Linux x64 on a Linux build host:
 
 ```bash
-python scripts/package.py --self-contained --rid linux-x64 \
+python scripts/package.py --rid linux-x64 \
   --rust-target x86_64-unknown-linux-musl --zig
 python scripts/verify_package.py --rid linux-x64
 ```
@@ -37,7 +38,7 @@ python scripts/verify_package.py --rid linux-x64
 macOS arm64:
 
 ```bash
-python scripts/package.py --self-contained --gui --rid osx-arm64 --rust-target aarch64-apple-darwin
+python scripts/package.py --gui --rid osx-arm64 --rust-target aarch64-apple-darwin
 python scripts/verify_package.py --gui --rid osx-arm64
 ```
 
@@ -49,6 +50,11 @@ bin/kl-<rid>.zip        # Windows
 bin/kl-<rid>.tar.gz     # Linux and macOS
 ```
 
+`scripts/package.py --gui` prepares the target `kl-core` sidecar, builds the
+Tauri frontend and Rust backend, and places the Tauri executable, `kl-core` and
+`kl-sandbox-runner` under `gui/`. It no longer uses the legacy C# Avalonia
+project or a .NET runtime.
+
 `scripts/build.py` is the host-only development path and publishes to `bin/gui`
 and `bin/tui`; it does not create release archives.
 
@@ -58,12 +64,14 @@ and `bin/tui`; it does not create release archives.
 
 ```text
 bin/run-gui.bat / bin/run-tui.bat       # Windows
+bin/run-gui.vbs                         # Windows, no console window
 bin/run-gui.sh / bin/run-tui.sh         # Linux and macOS
 ```
 
 An archive produced by `scripts/package.py` has no launchers. Extract it and
-run `kl.exe` or `kl` for the TUI, and `gui\kl.exe` or `gui/kl` for the GUI when
-
+run `kl.exe` or `kl` for the TUI, and `gui\kl.exe` or `gui/kl` for the Tauri GUI
+when the bundle includes it. Keep `kl-core` and `kl-sandbox-runner` beside each
+executable.
 
 ## Remote Core
 
@@ -89,9 +97,11 @@ kl-core --serve --listen 0.0.0.0:8787 \
   --tls-key tls/key.pem
 ```
 
-Clients set `KL_CORE_ENDPOINT`, `KL_CORE_TOKEN` and, for TLS,
-`KL_CORE_TLS_FINGERPRINT`. The GUI can save the same values under settings.
-Remote Core access is equivalent to shell access to the server account.
+The Rust SDK and TUI honor `KL_CORE_ENDPOINT`, `KL_CORE_TOKEN` and, for TLS,
+`KL_CORE_TLS_FINGERPRINT`. The Tauri GUI currently connects to a local Core over
+stdio; the saved remote Core UI from the legacy `gui/` reference has not been
+ported yet. Remote Core access is equivalent to shell access to the server
+account.
 
 ## Upgrade and rollback
 

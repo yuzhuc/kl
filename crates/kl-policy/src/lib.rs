@@ -4,9 +4,17 @@
 //! `allow` is the only effect that executes without asking. `ask` must be
 //! resolved by the client; `deny` is never overridable at runtime.
 
+mod execpolicy;
+
+pub use execpolicy::{
+    ExecPolicy, ExecPolicyCheckResult, ExecPolicyDecision, ExecPolicyPrefixMatch,
+    ExecPolicyRuleMatch,
+};
 use regex::Regex;
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeSet;
 use std::path::{Component, Path, PathBuf};
+use std::sync::{Arc, RwLock};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -103,6 +111,12 @@ pub struct PolicyConfig {
     pub network_allowlist: Vec<String>,
     #[serde(default)]
     pub env_allowlist: Vec<String>,
+    /// Codex-compatible `prefix_rule` / `host_executable` policy files.
+    #[serde(default)]
+    pub execpolicy_rules: Vec<String>,
+    /// Resolve absolute command paths to basename rules, subject to declarations.
+    #[serde(default)]
+    pub resolve_host_executables: bool,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -111,6 +125,8 @@ pub enum PolicyError {
     MissingWorkspace(PathBuf),
     #[error("path could not be resolved: {0}")]
     Resolve(String),
+    #[error("execpolicy error: {0}")]
+    ExecPolicy(String),
     #[error("io error: {0}")]
     Io(#[from] std::io::Error),
 }
@@ -119,6 +135,72 @@ pub enum PolicyError {
 pub struct PolicyEngine {
     workspace: PathBuf,
     config: PolicyConfig,
+    execpolicy: Arc<RwLock<ExecPolicy>>,
+    permissions: Arc<RwLock<PermissionOverlay>>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct PermissionOverlay {
+    pub read_roots: Vec<PathBuf>,
+    pub write_roots: Vec<PathBuf>,
+    pub deny_roots: Vec<PathBuf>,
+    pub deny_globs: Vec<PermissionGlob>,
+    pub allow_network: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PermissionGlob {
+    pub pattern: String,
+    pub max_depth: Option<usize>,
+}
+
+impl PermissionOverlay {
+    fn contains_path(&self, root: &Path, candidate: &Path) -> bool {
+        is_inside(root, candidate)
+    }
+
+    fn read_access(&self, path: &Path) -> bool {
+        self.read_roots
+            .iter()
+            .chain(&self.write_roots)
+            .any(|root| self.contains_path(root, path))
+    }
+
+    fn write_access(&self, path: &Path) -> bool {
+        self.write_roots
+            .iter()
+            .any(|root| self.contains_path(root, path))
+    }
+
+    fn denied(&self, path: &Path) -> bool {
+        if self
+            .deny_roots
+            .iter()
+            .any(|root| self.contains_path(root, path))
+        {
+            return true;
+        }
+        let candidate = normalize_match_path(path);
+        self.deny_globs.iter().any(|glob| {
+            globset::GlobBuilder::new(&glob.pattern)
+                .literal_separator(true)
+                .case_insensitive(cfg!(windows))
+                .build()
+                .ok()
+                .is_some_and(|glob| glob.compile_matcher().is_match(&candidate))
+        })
+    }
+
+    fn explicit_sensitive_access(&self, path: &Path, write: bool) -> bool {
+        let roots: Box<dyn Iterator<Item = &PathBuf> + '_> = if write {
+            Box::new(self.write_roots.iter())
+        } else {
+            Box::new(self.read_roots.iter().chain(&self.write_roots))
+        };
+        roots
+            .into_iter()
+            .any(|root| sensitive_component(root).is_some() && self.contains_path(root, path))
+    }
 }
 
 impl PolicyEngine {
@@ -131,7 +213,25 @@ impl PolicyEngine {
         if !workspace.is_dir() {
             return Err(PolicyError::MissingWorkspace(requested.to_path_buf()));
         }
-        Ok(Self { workspace, config })
+        let execpolicy_paths = config
+            .execpolicy_rules
+            .iter()
+            .map(|raw| {
+                let path = PathBuf::from(raw);
+                if path.is_absolute() {
+                    path
+                } else {
+                    workspace.join(path)
+                }
+            })
+            .collect::<Vec<_>>();
+        let execpolicy = Arc::new(RwLock::new(ExecPolicy::load_files(&execpolicy_paths)?));
+        Ok(Self {
+            workspace,
+            config,
+            execpolicy,
+            permissions: Arc::new(RwLock::new(PermissionOverlay::default())),
+        })
     }
 
     pub fn workspace(&self) -> &Path {
@@ -140,6 +240,65 @@ impl PolicyEngine {
 
     pub fn config(&self) -> &PolicyConfig {
         &self.config
+    }
+
+    pub fn execpolicy(&self) -> ExecPolicy {
+        self.execpolicy
+            .read()
+            .unwrap_or_else(|error| error.into_inner())
+            .clone()
+    }
+
+    pub fn permission_overlay(&self) -> PermissionOverlay {
+        self.permissions
+            .read()
+            .unwrap_or_else(|error| error.into_inner())
+            .clone()
+    }
+
+    pub fn apply_permission_overlay(&self, grant: &PermissionOverlay) {
+        let mut current = self
+            .permissions
+            .write()
+            .unwrap_or_else(|error| error.into_inner());
+        fn extend_unique(target: &mut Vec<PathBuf>, values: &[PathBuf]) {
+            let mut seen: BTreeSet<PathBuf> = target.iter().cloned().collect();
+            for value in values {
+                if seen.insert(value.clone()) {
+                    target.push(value.clone());
+                }
+            }
+        }
+        extend_unique(&mut current.read_roots, &grant.read_roots);
+        extend_unique(&mut current.write_roots, &grant.write_roots);
+        extend_unique(&mut current.deny_roots, &grant.deny_roots);
+        for glob in &grant.deny_globs {
+            if !current.deny_globs.contains(glob) {
+                current.deny_globs.push(glob.clone());
+            }
+        }
+        current.allow_network |= grant.allow_network;
+    }
+
+    pub fn proposed_allow_prefix(&self, action: Action, resource: &str) -> Option<Vec<String>> {
+        if action != Action::Shell || self.evaluate_shell(resource).effect != Effect::Ask {
+            return None;
+        }
+        self.execpolicy
+            .read()
+            .unwrap_or_else(|error| error.into_inner())
+            .suggest_allow_prefix(resource, self.config.resolve_host_executables)
+    }
+
+    pub fn add_allow_prefix(&self, prefix: &[String]) -> Result<(), PolicyError> {
+        self.execpolicy
+            .write()
+            .unwrap_or_else(|error| error.into_inner())
+            .add_allow_prefix(prefix)
+    }
+
+    pub fn append_allow_prefix(path: &Path, prefix: &[String]) -> Result<(), PolicyError> {
+        ExecPolicy::append_allow_prefix(path, prefix)
     }
 
     /// Evaluate an action. Path actions resolve the resource to an absolute,
@@ -218,6 +377,33 @@ impl PolicyEngine {
                 }
             }
         }
+        let execpolicy = self
+            .execpolicy
+            .read()
+            .unwrap_or_else(|error| error.into_inner());
+        if let Some(matched) =
+            execpolicy.evaluate_simple_shell(command, self.config.resolve_host_executables)
+        {
+            let prefix = matched.matched_prefix.join(" ");
+            let reason = matched.justification.map_or_else(
+                || format!("execpolicy {}: {prefix}", matched.decision.as_str()),
+                |justification| {
+                    format!(
+                        "execpolicy {} ({prefix}): {justification}",
+                        matched.decision.as_str()
+                    )
+                },
+            );
+            match matched.decision.effect() {
+                Effect::Allow => {}
+                Effect::Ask => {
+                    return Evaluation::deny(format!(
+                        "verification stage requires approval to run this command ({reason})"
+                    ));
+                }
+                Effect::Deny => return Evaluation::deny(reason),
+            }
+        }
         if is_verification_command(command) {
             Evaluation::allow("verification command allowed", None)
         } else {
@@ -232,15 +418,15 @@ impl PolicyEngine {
             Ok(path) => path,
             Err(error) => return Evaluation::deny(error.to_string()),
         };
-
-        let inside = is_inside(&self.workspace, &resolved);
-        if !inside && !self.config.allow_outside_workspace {
+        let permissions = self.permission_overlay();
+        if permissions.denied(&resolved) {
             return Evaluation::deny(format!(
-                "path is outside the workspace: {}",
+                "path denied by user permission rule: {}",
                 resolved.display()
             ));
         }
 
+        let inside = is_inside(&self.workspace, &resolved);
         if let Some(sensitive) = sensitive_component(&resolved) {
             if action == Action::Read && self.config.allow_sensitive_reads {
                 return Evaluation::allow(
@@ -248,10 +434,25 @@ impl PolicyEngine {
                     Some(resolved),
                 );
             }
-            return Evaluation::ask(
-                format!("sensitive path requires approval ({sensitive})"),
-                Some(resolved),
-            );
+            if !permissions.explicit_sensitive_access(&resolved, action == Action::Edit) {
+                return Evaluation::ask(
+                    format!("sensitive path requires approval ({sensitive})"),
+                    Some(resolved),
+                );
+            }
+        }
+
+        if action == Action::Read && permissions.read_access(&resolved) {
+            return Evaluation::allow("read granted by user permission", Some(resolved));
+        }
+        if action == Action::Edit && permissions.write_access(&resolved) {
+            return Evaluation::allow("write granted by user permission", Some(resolved));
+        }
+        if !inside && !self.config.allow_outside_workspace {
+            return Evaluation::deny(format!(
+                "path is outside the workspace: {}",
+                resolved.display()
+            ));
         }
 
         match action {
@@ -282,6 +483,29 @@ impl PolicyEngine {
                 }
             }
         }
+        let execpolicy = self
+            .execpolicy
+            .read()
+            .unwrap_or_else(|error| error.into_inner());
+        if let Some(matched) =
+            execpolicy.evaluate_simple_shell(command, self.config.resolve_host_executables)
+        {
+            let prefix = matched.matched_prefix.join(" ");
+            let reason = matched.justification.map_or_else(
+                || format!("execpolicy {}: {prefix}", matched.decision.as_str()),
+                |justification| {
+                    format!(
+                        "execpolicy {} ({prefix}): {justification}",
+                        matched.decision.as_str()
+                    )
+                },
+            );
+            return match matched.decision.effect() {
+                Effect::Allow => Evaluation::allow(reason, None),
+                Effect::Ask => Evaluation::ask(reason, None),
+                Effect::Deny => Evaluation::deny(reason),
+            };
+        }
         if self.config.auto_approve_shell {
             Evaluation::allow("shell auto-approved by config", None)
         } else {
@@ -293,7 +517,7 @@ impl PolicyEngine {
     /// and common transfer tools. Commands that tunnel traffic through another
     /// program cannot be detected here; the sandbox remains the backstop.
     fn network_denial(&self, command: &str) -> Option<Evaluation> {
-        if !self.config.deny_network {
+        if !self.config.deny_network || self.permission_overlay().allow_network {
             return None;
         }
         let lowered = command.to_lowercase();
@@ -360,41 +584,45 @@ impl PolicyEngine {
     /// supported by canonicalizing the nearest existing ancestor, then
     /// re-appending the remaining components.
     pub fn resolve(&self, raw: &str) -> Result<PathBuf, PolicyError> {
-        if raw.trim().is_empty() {
-            return Err(PolicyError::Resolve("empty path".to_owned()));
-        }
-        let requested = Path::new(raw);
-        let candidate = if requested.is_absolute() {
-            requested.to_path_buf()
-        } else {
-            self.workspace.join(requested)
-        };
-        let normalized = normalize_components(&candidate);
-
-        let mut existing = normalized.clone();
-        let mut tail = Vec::new();
-        while !existing.exists() {
-            let Some(name) = existing.file_name() else {
-                return Err(PolicyError::Resolve(format!(
-                    "cannot resolve path: {}",
-                    normalized.display()
-                )));
-            };
-            tail.push(name.to_os_string());
-            if !existing.pop() {
-                return Err(PolicyError::Resolve(format!(
-                    "cannot resolve path: {}",
-                    normalized.display()
-                )));
-            }
-        }
-
-        let mut resolved = dunce::canonicalize(&existing)?;
-        for component in tail.iter().rev() {
-            resolved.push(component);
-        }
-        Ok(resolved)
+        resolve_workspace_path(&self.workspace, raw)
     }
+}
+
+pub fn resolve_workspace_path(workspace: &Path, raw: &str) -> Result<PathBuf, PolicyError> {
+    if raw.trim().is_empty() {
+        return Err(PolicyError::Resolve("empty path".to_owned()));
+    }
+    let requested = Path::new(raw);
+    let candidate = if requested.is_absolute() {
+        requested.to_path_buf()
+    } else {
+        workspace.join(requested)
+    };
+    let normalized = normalize_components(&candidate);
+
+    let mut existing = normalized.clone();
+    let mut tail = Vec::new();
+    while !existing.exists() {
+        let Some(name) = existing.file_name() else {
+            return Err(PolicyError::Resolve(format!(
+                "cannot resolve path: {}",
+                normalized.display()
+            )));
+        };
+        tail.push(name.to_os_string());
+        if !existing.pop() {
+            return Err(PolicyError::Resolve(format!(
+                "cannot resolve path: {}",
+                normalized.display()
+            )));
+        }
+    }
+
+    let mut resolved = dunce::canonicalize(&existing)?;
+    for component in tail.iter().rev() {
+        resolved.push(component);
+    }
+    Ok(resolved)
 }
 
 fn is_inside(root: &Path, candidate: &Path) -> bool {
@@ -430,6 +658,19 @@ fn normalize_components(path: &Path) -> PathBuf {
         }
     }
     output
+}
+
+fn normalize_match_path(path: &Path) -> String {
+    let value = path
+        .to_string_lossy()
+        .replace('\\', "/")
+        .trim_end_matches('/')
+        .to_owned();
+    if cfg!(windows) {
+        value.to_lowercase()
+    } else {
+        value
+    }
 }
 
 fn sensitive_component(path: &Path) -> Option<String> {

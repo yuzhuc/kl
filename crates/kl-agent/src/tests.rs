@@ -1,8 +1,8 @@
 use super::*;
 use kl_audit::MemoryAudit;
 use kl_policy::{Action, PolicyConfig};
-use kl_provider::{FinishReason, ModelInfo, Protocol, ScriptedProvider, Usage};
-use kl_tools::{Tool, ToolOutcome};
+use kl_provider::{FinishReason, ImageAttachment, ModelInfo, Protocol, ScriptedProvider, Usage};
+use kl_tools::{PolicyRequest, Tool, ToolImage, ToolOutcome};
 use std::sync::Mutex;
 use std::sync::atomic::AtomicUsize;
 use std::time::Instant;
@@ -49,6 +49,46 @@ impl Provider for SlowProvider {
         }
         Ok(ChatOutcome {
             text: "done".to_owned(),
+            tool_calls: Vec::new(),
+            finish_reason: FinishReason::Stop,
+            usage: Usage::default(),
+        })
+    }
+}
+
+struct WebSearchProvider;
+
+impl Provider for WebSearchProvider {
+    fn id(&self) -> &str {
+        "web-search"
+    }
+
+    fn kind(&self) -> &str {
+        "scripted"
+    }
+
+    fn models(&self) -> Vec<ModelInfo> {
+        vec![ModelInfo::new("web-search")]
+    }
+
+    fn stream_chat(
+        &self,
+        _request: &ChatRequest,
+        _cancel: &CancellationToken,
+        on_event: &mut dyn FnMut(ChatEvent),
+    ) -> Result<ChatOutcome, ProviderError> {
+        on_event(ChatEvent::WebSearch {
+            call_id: "ws-1".to_owned(),
+            status: "in_progress".to_owned(),
+            query: None,
+        });
+        on_event(ChatEvent::WebSearch {
+            call_id: "ws-1".to_owned(),
+            status: "completed".to_owned(),
+            query: Some("rust news".to_owned()),
+        });
+        Ok(ChatOutcome {
+            text: "current news".to_owned(),
             tool_calls: Vec::new(),
             finish_reason: FinishReason::Stop,
             usage: Usage::default(),
@@ -160,14 +200,160 @@ fn system_prompt_truncates_agents_md_at_char_boundary() {
     assert!(prompt.ends_with(&expected));
 }
 
+#[test]
+fn system_prompt_reads_git_ancestors_from_root_to_workspace() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().join("repo");
+    let nested = root.join("crates").join("app");
+    std::fs::create_dir_all(root.join(".git")).unwrap();
+    std::fs::create_dir_all(&nested).unwrap();
+    std::fs::write(temp.path().join("AGENTS.md"), "OUTSIDE RULES\n").unwrap();
+    std::fs::write(root.join("AGENTS.md"), "ROOT RULES\n").unwrap();
+    std::fs::write(nested.join("AGENTS.md"), "NESTED RULES\n").unwrap();
+
+    let prompt = system_prompt(&nested);
+
+    let root_at = prompt.find("ROOT RULES").unwrap();
+    let nested_at = prompt.find("NESTED RULES").unwrap();
+    assert!(root_at < nested_at, "{prompt}");
+    assert!(!prompt.contains("OUTSIDE RULES"));
+}
+
+#[test]
+fn agents_override_wins_inside_the_same_directory() {
+    let temp = tempfile::tempdir().unwrap();
+    std::fs::write(temp.path().join("AGENTS.md"), "BASE RULES\n").unwrap();
+    std::fs::write(temp.path().join("AGENTS.override.md"), "OVERRIDE RULES\n").unwrap();
+
+    let prompt = system_prompt(temp.path());
+
+    assert!(prompt.contains("OVERRIDE RULES"));
+    assert!(!prompt.contains("BASE RULES"));
+}
+
+#[test]
+fn project_instruction_budget_covers_the_whole_hierarchy() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().join("repo");
+    let nested = root.join("nested");
+    std::fs::create_dir_all(root.join(".git")).unwrap();
+    std::fs::create_dir_all(&nested).unwrap();
+    std::fs::write(root.join("AGENTS.md"), "r".repeat(AGENTS_MD_LIMIT * 2)).unwrap();
+    std::fs::write(nested.join("AGENTS.md"), "n".repeat(AGENTS_MD_LIMIT * 2)).unwrap();
+
+    let prompt = system_prompt(&nested);
+
+    assert_eq!(prompt.matches("[AGENTS.md truncated]").count(), 2);
+    assert!(
+        prompt.len() <= DEFAULT_PROJECT_DOC_MAX_BYTES + 2048,
+        "prompt grew to {} bytes",
+        prompt.len()
+    );
+}
+
+#[test]
+fn fallback_filenames_and_project_root_markers_control_instruction_discovery() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().join("repo");
+    let nested = root.join("crates").join("app");
+    std::fs::create_dir_all(&nested).unwrap();
+    std::fs::write(root.join(".project-root"), "").unwrap();
+    std::fs::write(temp.path().join("AGENTS.md"), "OUTSIDE RULES\n").unwrap();
+    std::fs::write(root.join("AGENTS.md"), "ROOT RULES\n").unwrap();
+    std::fs::write(nested.join("RULES.md"), "NESTED RULES\n").unwrap();
+
+    let mut config = AgentConfig::default();
+    config.project_root_markers = vec![".project-root".to_owned()];
+    config.project_doc_fallback_filenames = vec![
+        "nested/RULES.md".to_owned(),
+        "..\\RULES.md".to_owned(),
+        "RULES.md".to_owned(),
+        "AGENTS.md".to_owned(),
+    ];
+    let prompt = system_prompt_with_config(&nested, &config);
+
+    let root_at = prompt.find("ROOT RULES").unwrap();
+    let nested_at = prompt.find("NESTED RULES").unwrap();
+    assert!(root_at < nested_at, "{prompt}");
+    assert!(!prompt.contains("OUTSIDE RULES"), "{prompt}");
+}
+
+#[test]
+fn empty_project_root_markers_disable_ancestor_instruction_discovery() {
+    let temp = tempfile::tempdir().unwrap();
+    let parent = temp.path().join("parent");
+    let workspace = parent.join("workspace");
+    std::fs::create_dir_all(&workspace).unwrap();
+    std::fs::write(parent.join("AGENTS.md"), "PARENT RULES\n").unwrap();
+    std::fs::write(workspace.join("AGENTS.md"), "WORKSPACE RULES\n").unwrap();
+
+    let mut config = AgentConfig::default();
+    config.project_root_markers.clear();
+    let prompt = system_prompt_with_config(&workspace, &config);
+
+    assert!(prompt.contains("WORKSPACE RULES"), "{prompt}");
+    assert!(!prompt.contains("PARENT RULES"), "{prompt}");
+}
+
+#[test]
+fn project_doc_budget_zero_disables_and_positive_budget_bounds_sources() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().join("repo");
+    let nested = root.join("nested");
+    std::fs::create_dir_all(root.join(".git")).unwrap();
+    std::fs::create_dir_all(&nested).unwrap();
+    std::fs::write(root.join("AGENTS.md"), "root rules\n").unwrap();
+    std::fs::write(nested.join("AGENTS.md"), "nested rules\n").unwrap();
+
+    let mut config = AgentConfig::default();
+    config.project_doc_max_bytes = 0;
+    let disabled = system_prompt_with_config(&nested, &config);
+    assert!(!disabled.contains("root rules"), "{disabled}");
+    assert!(!disabled.contains("nested rules"), "{disabled}");
+
+    config.project_doc_max_bytes = 16;
+    let bounded = project_instruction_sources_with(
+        &nested,
+        config.project_doc_max_bytes,
+        &config.project_doc_fallback_filenames,
+        &config.project_root_markers,
+    );
+    assert_eq!(bounded.len(), 2);
+    assert!(bounded[0].content.contains("root"));
+    assert!(bounded[1].truncated);
+    assert!(!bounded[1].content.contains("nested rules"));
+}
+
+#[test]
+fn home_override_instructions_take_precedence_over_agents_md() {
+    let temp = tempfile::tempdir().unwrap();
+    std::fs::write(temp.path().join("AGENTS.md"), "BASE GLOBAL\n").unwrap();
+    std::fs::write(temp.path().join("AGENTS.override.md"), "OVERRIDE GLOBAL\n").unwrap();
+
+    assert_eq!(
+        home_instructions(temp.path()).as_deref(),
+        Some("OVERRIDE GLOBAL\n")
+    );
+    let source = home_instruction_source(temp.path()).unwrap();
+    assert_eq!(source.label, "Global instructions from AGENTS.override.md");
+    assert!(source.path.ends_with("AGENTS.override.md"));
+}
+
 fn test_agent(provider: Arc<dyn Provider>, metadata: ModelMetadata) -> Agent {
+    test_agent_with_config(provider, metadata, AgentConfig::default())
+}
+
+fn test_agent_with_config(
+    provider: Arc<dyn Provider>,
+    metadata: ModelMetadata,
+    config: AgentConfig,
+) -> Agent {
     let tools = ToolRegistry::builtin();
     for name in tools.names() {
         tools.remove(&name);
     }
-    let policy = Arc::new(
-        PolicyEngine::new(std::env::current_dir().unwrap(), PolicyConfig::default()).unwrap(),
-    );
+    let workspace = tempfile::tempdir().unwrap();
+    let policy = Arc::new(PolicyEngine::new(workspace.path(), PolicyConfig::default()).unwrap());
     Agent::new(
         provider,
         metadata,
@@ -175,7 +361,7 @@ fn test_agent(provider: Arc<dyn Provider>, metadata: ModelMetadata) -> Agent {
         policy,
         Arc::new(SandboxManager::policy_only()),
         Arc::new(MemoryAudit::default()),
-        AgentConfig::default(),
+        config,
     )
 }
 
@@ -249,6 +435,98 @@ impl Tool for OutputTool {
     }
 }
 
+struct HookPromptOutputTool;
+
+impl Tool for HookPromptOutputTool {
+    fn name(&self) -> &str {
+        "hook_prompt"
+    }
+
+    fn description(&self) -> &str {
+        "hook prompt test tool"
+    }
+
+    fn parameters(&self) -> Value {
+        serde_json::json!({"type": "object"})
+    }
+
+    fn policy_request(&self, _args: &Value) -> Result<PolicyRequest, ToolError> {
+        Ok(PolicyRequest {
+            action: Action::Read,
+            resource: "test".to_owned(),
+        })
+    }
+
+    fn execute(&self, _context: &ToolContext<'_>, _args: &Value) -> Result<ToolOutcome, ToolError> {
+        let mut outcome = ToolOutcome::ok("hooked", "result");
+        outcome
+            .hook_prompts
+            .push(kl_protocol::exec::HookPromptFragment {
+                text: "read the generated file".to_owned(),
+                hook_run_id: "post_tool-1".to_owned(),
+            });
+        Ok(outcome)
+    }
+}
+
+struct ImageOutputTool;
+
+impl Tool for ImageOutputTool {
+    fn name(&self) -> &str {
+        "image_output"
+    }
+
+    fn description(&self) -> &str {
+        "image output test tool"
+    }
+
+    fn parameters(&self) -> Value {
+        serde_json::json!({"type": "object"})
+    }
+
+    fn policy_request(&self, _args: &Value) -> Result<PolicyRequest, ToolError> {
+        Ok(PolicyRequest {
+            action: Action::Read,
+            resource: "test".to_owned(),
+        })
+    }
+
+    fn execute(&self, _context: &ToolContext<'_>, _args: &Value) -> Result<ToolOutcome, ToolError> {
+        Ok(
+            ToolOutcome::ok("image", "image result").with_images(vec![ToolImage {
+                name: "screen.png".to_owned(),
+                media_type: "image/png".to_owned(),
+                bytes: vec![1, 2, 3],
+            }]),
+        )
+    }
+
+    fn requires_vision(&self) -> bool {
+        true
+    }
+}
+
+#[derive(Default)]
+struct RecordingAttachmentSink {
+    saved: Mutex<Vec<(String, ToolImage)>>,
+}
+
+impl AttachmentSink for RecordingAttachmentSink {
+    fn save_image(&self, session_id: &str, image: ToolImage) -> Result<ImageAttachment, String> {
+        let attachment = ImageAttachment {
+            attachment_id: "saved-image".to_owned(),
+            name: image.name.clone(),
+            media_type: image.media_type.clone(),
+            byte_len: image.bytes.len() as u64,
+        };
+        self.saved
+            .lock()
+            .unwrap()
+            .push((session_id.to_owned(), image));
+        Ok(attachment)
+    }
+}
+
 fn test_agent_with_tool(tool: Arc<dyn Tool>, config: AgentConfig) -> (Agent, Arc<MemoryAudit>) {
     let tools = ToolRegistry::builtin();
     for name in tools.names() {
@@ -287,7 +565,7 @@ fn validation_failure_skips_execution_and_records_invalid_audit() {
         arguments: "{}".to_owned(),
     };
 
-    let payload = agent.execute_tool_call(
+    let message = agent.execute_tool_call(
         "session",
         "turn",
         &call,
@@ -296,7 +574,7 @@ fn validation_failure_skips_execution_and_records_invalid_audit() {
         &Gate(ApprovalDecision::Allow),
     );
 
-    let payload: Value = serde_json::from_str(&payload).unwrap();
+    let payload: Value = serde_json::from_str(&message.text()).unwrap();
     assert_eq!(payload["ok"], false);
     assert!(
         payload["error"]
@@ -319,6 +597,220 @@ fn validation_failure_skips_execution_and_records_invalid_audit() {
 }
 
 #[test]
+fn update_plan_emits_plan_event_and_succeeds() {
+    let (agent, audit) = test_agent_with_tool(Arc::new(kl_tools::PlanTool), AgentConfig::default());
+    assert!(agent.request_for(&[]).system.contains("Use update_plan"));
+    let sink = RecordingSink::default();
+    let call = ToolCall {
+        id: "plan-call".to_owned(),
+        name: "update_plan".to_owned(),
+        arguments: json!({
+            "explanation": "Track migration",
+            "plan": [
+                {"step": "protocol", "status": "completed"},
+                {"step": "tui", "status": "in_progress"}
+            ]
+        })
+        .to_string(),
+    };
+
+    let message = agent.execute_tool_call(
+        "session",
+        "turn",
+        &call,
+        &AtomicBool::new(false),
+        &sink,
+        &Gate(ApprovalDecision::Allow),
+    );
+    let payload: Value = serde_json::from_str(&message.text()).unwrap();
+    assert_eq!(payload["ok"], true);
+    assert_eq!(payload["summary"], "Plan updated");
+
+    let events = sink.events.lock().unwrap();
+    assert!(events.iter().any(|event| matches!(
+        event,
+        CoreEvent::PlanUpdated {
+            turn_id,
+            explanation: Some(explanation),
+            plan,
+        } if turn_id == "turn"
+            && explanation == "Track migration"
+            && plan.len() == 2
+            && matches!(plan[1].status, kl_protocol::exec::StepStatus::InProgress)
+    )));
+    assert_eq!(audit.records().len(), 1);
+    assert!(audit.records()[0].ok);
+}
+
+#[test]
+fn tool_hook_prompts_emit_a_typed_event_after_completion() {
+    let (agent, _) = test_agent_with_tool(Arc::new(HookPromptOutputTool), AgentConfig::default());
+    let sink = RecordingSink::default();
+    let call = ToolCall {
+        id: "hook-call".to_owned(),
+        name: "hook_prompt".to_owned(),
+        arguments: "{}".to_owned(),
+    };
+
+    let message = agent.execute_tool_call(
+        "session",
+        "turn-1",
+        &call,
+        &AtomicBool::new(false),
+        &sink,
+        &Gate(ApprovalDecision::Allow),
+    );
+    let payload: Value = serde_json::from_str(&message.text()).unwrap();
+    assert_eq!(payload["ok"], true);
+
+    let events = sink.events.lock().unwrap();
+    let completed = events
+        .iter()
+        .position(|event| matches!(event, CoreEvent::ToolCompleted { call_id, .. } if call_id == "hook-call"))
+        .unwrap();
+    let prompt = events
+        .iter()
+        .position(|event| matches!(event, CoreEvent::HookPrompt { .. }))
+        .unwrap();
+    assert!(completed < prompt);
+    assert!(matches!(
+        &events[prompt],
+        CoreEvent::HookPrompt {
+            turn_id: Some(turn_id),
+            fragments,
+        } if turn_id == "turn-1"
+            && fragments.len() == 1
+            && fragments[0].text == "read the generated file"
+            && fragments[0].hook_run_id == "post_tool-1"
+    ));
+}
+
+#[test]
+fn update_plan_is_rejected_in_plan_mode_without_plan_event() {
+    let (agent, audit) = test_agent_with_tool(
+        Arc::new(kl_tools::PlanTool),
+        AgentConfig {
+            plan_mode: true,
+            ..AgentConfig::default()
+        },
+    );
+    let sink = RecordingSink::default();
+    let call = ToolCall {
+        id: "plan-call".to_owned(),
+        name: "update_plan".to_owned(),
+        arguments: json!({
+            "plan": [{"step": "write code", "status": "in_progress"}]
+        })
+        .to_string(),
+    };
+
+    let message = agent.execute_tool_call(
+        "session",
+        "turn",
+        &call,
+        &AtomicBool::new(false),
+        &sink,
+        &Gate(ApprovalDecision::Allow),
+    );
+    let payload: Value = serde_json::from_str(&message.text()).unwrap();
+    assert_eq!(payload["ok"], false);
+    assert!(
+        payload["error"]
+            .as_str()
+            .unwrap()
+            .contains("not allowed in Plan mode")
+    );
+    let events = sink.events.lock().unwrap();
+    assert!(
+        !events
+            .iter()
+            .any(|event| matches!(event, CoreEvent::PlanUpdated { .. }))
+    );
+    assert!(events.iter().any(
+        |event| matches!(event, CoreEvent::ToolCompleted { name, ok: false, .. } if name == "update_plan")
+    ));
+    let records = audit.records();
+    assert_eq!(records.len(), 1);
+    assert_eq!(records[0].decision, "plan_mode");
+    assert!(!records[0].ok);
+}
+
+#[test]
+fn plan_mode_prompt_uses_proposed_plan_block_without_update_plan() {
+    let provider = Arc::new(CapturingProvider::default());
+    let agent = test_agent_with_config(
+        provider.clone(),
+        metadata(),
+        AgentConfig {
+            plan_mode: true,
+            ..AgentConfig::default()
+        },
+    );
+    let sink = RecordingSink::default();
+    run_once(&agent, &sink).unwrap();
+
+    let requests = provider.requests.lock().unwrap();
+    assert_eq!(requests.len(), 1);
+    assert!(requests[0].system.contains("Plan mode"));
+    assert!(requests[0].system.contains("<proposed_plan>"));
+    assert!(!requests[0].system.contains("Use update_plan"));
+}
+
+#[test]
+fn plan_mode_streams_proposed_plan_separately_and_keeps_model_history() {
+    let full = "Intro text!\n<proposed_plan>\n# Final plan\n- first\n- second\n</proposed_plan>\nPostscript";
+    let provider = Arc::new(
+        ScriptedProvider::from_json("scripted", &json!([{"text": full}]).to_string()).unwrap(),
+    );
+    let agent = test_agent_with_config(
+        provider,
+        metadata(),
+        AgentConfig {
+            plan_mode: true,
+            ..AgentConfig::default()
+        },
+    );
+    let sink = RecordingSink::default();
+    let mut history = Vec::new();
+    let result = agent
+        .run_turn(
+            "session",
+            "turn-plan",
+            "plan it",
+            &mut history,
+            Arc::new(AtomicBool::new(false)),
+            &sink,
+            &Gate(ApprovalDecision::Allow),
+        )
+        .unwrap();
+    assert_eq!(result.text, "Intro text!\nPostscript");
+    assert_eq!(history.len(), 2);
+    assert_eq!(history[1].text(), full);
+
+    let events = sink.events.lock().unwrap();
+    let visible = events
+        .iter()
+        .filter_map(|event| match event {
+            CoreEvent::TurnDelta { text, .. } => Some(text.as_str()),
+            _ => None,
+        })
+        .collect::<String>();
+    let plan = events
+        .iter()
+        .filter_map(|event| match event {
+            CoreEvent::PlanDelta { delta, .. } => Some(delta.as_str()),
+            _ => None,
+        })
+        .collect::<String>();
+    assert_eq!(visible, "Intro text!\nPostscript");
+    assert_eq!(plan, "# Final plan\n- first\n- second\n");
+    assert!(events.iter().any(|event| matches!(
+        event,
+        CoreEvent::TurnCompleted { text, .. } if text == "Intro text!\nPostscript"
+    )));
+}
+
+#[test]
 fn always_ask_is_not_remembered_after_allow_session() {
     let (agent, audit) = test_agent_with_tool(Arc::new(AlwaysAskTool), AgentConfig::default());
     let sink = RecordingSink::default();
@@ -330,7 +822,7 @@ fn always_ask_is_not_remembered_after_allow_session() {
             name: "always-ask".to_owned(),
             arguments: "{}".to_owned(),
         };
-        let payload = agent.execute_tool_call(
+        let message = agent.execute_tool_call(
             "session",
             "turn",
             &call,
@@ -338,7 +830,7 @@ fn always_ask_is_not_remembered_after_allow_session() {
             &sink,
             &gate,
         );
-        let payload: Value = serde_json::from_str(&payload).unwrap();
+        let payload: Value = serde_json::from_str(&message.text()).unwrap();
         assert_eq!(payload["ok"], true, "{payload}");
     }
 
@@ -346,6 +838,94 @@ fn always_ask_is_not_remembered_after_allow_session() {
     let records = audit.records();
     assert_eq!(records.len(), 2);
     assert!(records.iter().all(|record| record.approved == Some(true)));
+}
+
+#[test]
+fn tool_images_require_vision_and_are_persisted_into_tool_messages() {
+    let workspace = tempfile::tempdir().unwrap();
+    let tools = Arc::new(ToolRegistry::empty());
+    tools.register(Arc::new(ImageOutputTool));
+    let policy = Arc::new(PolicyEngine::new(workspace.path(), PolicyConfig::default()).unwrap());
+    let vision_metadata = ModelMetadata::new(
+        "test",
+        "vision-model",
+        Protocol::OpenAiResponses,
+        "offline://test",
+        32_000,
+        0.75,
+        1_234,
+    );
+    let sink = Arc::new(RecordingAttachmentSink::default());
+    let agent = Agent::new(
+        Arc::new(CapturingProvider::default()),
+        vision_metadata,
+        tools.clone(),
+        policy.clone(),
+        Arc::new(SandboxManager::policy_only()),
+        Arc::new(MemoryAudit::default()),
+        AgentConfig::default(),
+    )
+    .with_attachment_sink(sink.clone());
+
+    assert!(
+        agent
+            .request_for(&[])
+            .tools
+            .iter()
+            .any(|tool| tool.name == "image_output")
+    );
+    let call = ToolCall {
+        id: "image-call".to_owned(),
+        name: "image_output".to_owned(),
+        arguments: "{}".to_owned(),
+    };
+    let message = agent.execute_tool_call(
+        "session",
+        "turn",
+        &call,
+        &AtomicBool::new(false),
+        &RecordingSink::default(),
+        &Gate(ApprovalDecision::Allow),
+    );
+    assert_eq!(message.role, Role::Tool);
+    assert!(message.text().contains("image result"));
+    assert!(message.content.iter().any(
+        |part| matches!(part, ContentPart::Image(image) if image.attachment_id == "saved-image")
+    ));
+    let saved = sink.saved.lock().unwrap();
+    assert_eq!(saved.len(), 1);
+    assert_eq!(saved[0].0, "session");
+    assert_eq!(saved[0].1.bytes, vec![1, 2, 3]);
+
+    let non_vision_capabilities = kl_provider::ModelCapabilities {
+        tools: true,
+        ..Default::default()
+    };
+    let non_vision = Agent::new(
+        Arc::new(CapturingProvider::default()),
+        metadata().with_capabilities(Some(non_vision_capabilities)),
+        tools,
+        policy,
+        Arc::new(SandboxManager::policy_only()),
+        Arc::new(MemoryAudit::default()),
+        AgentConfig::default(),
+    );
+    assert!(
+        non_vision
+            .request_for(&[])
+            .tools
+            .iter()
+            .all(|tool| tool.name != "image_output")
+    );
+    let message = non_vision.execute_tool_call(
+        "session",
+        "turn",
+        &call,
+        &AtomicBool::new(false),
+        &RecordingSink::default(),
+        &Gate(ApprovalDecision::Allow),
+    );
+    assert!(message.text().contains("does not support image inputs"));
 }
 
 #[test]
@@ -364,7 +944,7 @@ fn result_chars_limit_keeps_head_and_tail() {
         arguments: "{}".to_owned(),
     };
 
-    let payload = agent.execute_tool_call(
+    let message = agent.execute_tool_call(
         "session",
         "turn",
         &call,
@@ -372,7 +952,7 @@ fn result_chars_limit_keeps_head_and_tail() {
         &sink,
         &Gate(ApprovalDecision::Allow),
     );
-    let payload: Value = serde_json::from_str(&payload).unwrap();
+    let payload: Value = serde_json::from_str(&message.text()).unwrap();
     let output = payload["output"].as_str().unwrap();
     assert_eq!(output.chars().count(), 40);
     assert!(output.starts_with("HEAD"));
@@ -433,6 +1013,27 @@ struct Gate(ApprovalDecision);
 impl ApprovalGate for Gate {
     fn request(&self, _request: ApprovalRequest) -> ApprovalDecision {
         self.0
+    }
+}
+
+struct CapturingGate {
+    decision: ApprovalDecision,
+    requests: Mutex<Vec<ApprovalRequest>>,
+}
+
+impl CapturingGate {
+    fn new(decision: ApprovalDecision) -> Self {
+        Self {
+            decision,
+            requests: Mutex::new(Vec::new()),
+        }
+    }
+}
+
+impl ApprovalGate for CapturingGate {
+    fn request(&self, request: ApprovalRequest) -> ApprovalDecision {
+        self.requests.lock().unwrap().push(request);
+        self.decision
     }
 }
 
@@ -548,6 +1149,221 @@ impl Tool for ConcurrencyProbe {
 }
 
 #[test]
+fn unsupported_tools_are_not_advertised_or_executed() {
+    let temp = tempfile::tempdir().unwrap();
+    let metadata = metadata().with_capabilities(Some(kl_provider::ModelCapabilities::default()));
+    let agent = Agent::new(
+        Arc::new(FailingProvider),
+        metadata,
+        Arc::new(ToolRegistry::builtin()),
+        Arc::new(PolicyEngine::new(temp.path(), PolicyConfig::default()).unwrap()),
+        Arc::new(SandboxManager::policy_only()),
+        Arc::new(MemoryAudit::default()),
+        AgentConfig::default(),
+    );
+    assert!(agent.request_for(&[]).tools.is_empty());
+
+    let calls = vec![ToolCall {
+        id: "call-1".to_owned(),
+        name: "read_file".to_owned(),
+        arguments: r#"{"path":"missing.txt"}"#.to_owned(),
+    }];
+    let results = agent.execute_tool_batch(
+        "session",
+        "turn",
+        &calls,
+        &AtomicBool::new(false),
+        &RecordingSink::default(),
+        &Gate(ApprovalDecision::Allow),
+    );
+    let payload: Value = serde_json::from_str(&results[0].text()).unwrap();
+    assert_eq!(payload["ok"], false);
+    assert!(
+        payload["error"]
+            .as_str()
+            .unwrap()
+            .contains("does not support tool calls")
+    );
+}
+
+#[test]
+fn prompt_cache_controls_follow_route_protocol_and_capability() {
+    let temp = tempfile::tempdir().unwrap();
+    let policy = Arc::new(PolicyEngine::new(temp.path(), PolicyConfig::default()).unwrap());
+    let cache = kl_provider::ModelCapabilities {
+        prompt_cache: true,
+        ..kl_provider::ModelCapabilities::default()
+    };
+    let route = |protocol| {
+        ModelMetadata::new(
+            "test",
+            "test-model",
+            protocol,
+            "offline://test",
+            32_000,
+            0.75,
+            1234,
+        )
+    };
+
+    let responses = route(Protocol::OpenAiResponses).with_capabilities(Some(cache));
+    let agent = Agent::new(
+        Arc::new(FailingProvider),
+        responses,
+        Arc::new(ToolRegistry::empty()),
+        policy.clone(),
+        Arc::new(SandboxManager::policy_only()),
+        Arc::new(MemoryAudit::default()),
+        AgentConfig::default(),
+    )
+    .with_prompt_cache_key(Some("session-123".to_owned()))
+    .with_prompt_cache_ttl(Some("12h".to_owned()));
+    let request = agent.request_for(&[]);
+    assert_eq!(request.prompt_cache_key.as_deref(), Some("session-123"));
+    assert_eq!(request.prompt_cache_ttl.as_deref(), Some("12h"));
+
+    let chat = route(Protocol::OpenAiChat).with_capabilities(Some(cache));
+    let agent = Agent::new(
+        Arc::new(FailingProvider),
+        chat,
+        Arc::new(ToolRegistry::empty()),
+        policy.clone(),
+        Arc::new(SandboxManager::policy_only()),
+        Arc::new(MemoryAudit::default()),
+        AgentConfig::default(),
+    )
+    .with_prompt_cache_key(Some("session-123".to_owned()))
+    .with_prompt_cache_ttl(Some("12h".to_owned()));
+    let request = agent.request_for(&[]);
+    assert_eq!(request.prompt_cache_key.as_deref(), Some("session-123"));
+    assert!(request.prompt_cache_ttl.is_none());
+
+    let disabled = route(Protocol::OpenAiResponses)
+        .with_capabilities(Some(kl_provider::ModelCapabilities::default()));
+    let agent = Agent::new(
+        Arc::new(FailingProvider),
+        disabled,
+        Arc::new(ToolRegistry::empty()),
+        policy,
+        Arc::new(SandboxManager::policy_only()),
+        Arc::new(MemoryAudit::default()),
+        AgentConfig::default(),
+    )
+    .with_prompt_cache_key(Some("session-123".to_owned()))
+    .with_prompt_cache_ttl(Some("12h".to_owned()));
+    let request = agent.request_for(&[]);
+    assert!(request.prompt_cache_key.is_none());
+    assert!(request.prompt_cache_ttl.is_none());
+}
+
+#[test]
+fn generation_controls_are_sent_only_when_route_capabilities_allow() {
+    let temp = tempfile::tempdir().unwrap();
+    let policy = Arc::new(PolicyEngine::new(temp.path(), PolicyConfig::default()).unwrap());
+    let enabled = metadata().with_capabilities(Some(kl_provider::ModelCapabilities {
+        reasoning_summary: true,
+        output_verbosity: true,
+        ..kl_provider::ModelCapabilities::default()
+    }));
+    let agent = Agent::new(
+        Arc::new(FailingProvider),
+        enabled,
+        Arc::new(ToolRegistry::empty()),
+        policy.clone(),
+        Arc::new(SandboxManager::policy_only()),
+        Arc::new(MemoryAudit::default()),
+        AgentConfig::default(),
+    )
+    .with_reasoning_summary(Some("detailed".to_owned()))
+    .with_output_verbosity(Some("low".to_owned()));
+    let request = agent.request_for(&[]);
+    assert_eq!(request.reasoning_summary.as_deref(), Some("detailed"));
+    assert_eq!(request.output_verbosity.as_deref(), Some("low"));
+
+    let disabled = metadata().with_capabilities(Some(kl_provider::ModelCapabilities::default()));
+    let agent = Agent::new(
+        Arc::new(FailingProvider),
+        disabled,
+        Arc::new(ToolRegistry::empty()),
+        policy,
+        Arc::new(SandboxManager::policy_only()),
+        Arc::new(MemoryAudit::default()),
+        AgentConfig::default(),
+    )
+    .with_reasoning_summary(Some("detailed".to_owned()))
+    .with_output_verbosity(Some("low".to_owned()));
+    let request = agent.request_for(&[]);
+    assert!(request.reasoning_summary.is_none());
+    assert!(request.output_verbosity.is_none());
+}
+
+#[test]
+fn hosted_web_search_requires_route_capability_and_local_opt_in() {
+    let temp = tempfile::tempdir().unwrap();
+    let policy = Arc::new(PolicyEngine::new(temp.path(), PolicyConfig::default()).unwrap());
+    let route = |protocol| {
+        ModelMetadata::new(
+            "test",
+            "test-model",
+            protocol,
+            "offline://test",
+            32_000,
+            0.75,
+            1234,
+        )
+    };
+    let agent = Agent::new(
+        Arc::new(FailingProvider),
+        route(Protocol::OpenAiResponses),
+        Arc::new(ToolRegistry::empty()),
+        policy.clone(),
+        Arc::new(SandboxManager::policy_only()),
+        Arc::new(MemoryAudit::default()),
+        AgentConfig::default(),
+    )
+    .with_web_search(true);
+    assert!(agent.request_for(&[]).web_search);
+
+    let agent = Agent::new(
+        Arc::new(FailingProvider),
+        route(Protocol::OpenAiResponses),
+        Arc::new(ToolRegistry::empty()),
+        policy.clone(),
+        Arc::new(SandboxManager::policy_only()),
+        Arc::new(MemoryAudit::default()),
+        AgentConfig::default(),
+    )
+    .with_web_search(false);
+    assert!(!agent.request_for(&[]).web_search);
+
+    let agent = Agent::new(
+        Arc::new(FailingProvider),
+        route(Protocol::OpenAiChat),
+        Arc::new(ToolRegistry::empty()),
+        policy.clone(),
+        Arc::new(SandboxManager::policy_only()),
+        Arc::new(MemoryAudit::default()),
+        AgentConfig::default(),
+    )
+    .with_web_search(true);
+    assert!(!agent.request_for(&[]).web_search);
+
+    let disabled = route(Protocol::OpenAiResponses)
+        .with_capabilities(Some(kl_provider::ModelCapabilities::default()));
+    let agent = Agent::new(
+        Arc::new(FailingProvider),
+        disabled,
+        Arc::new(ToolRegistry::empty()),
+        policy,
+        Arc::new(SandboxManager::policy_only()),
+        Arc::new(MemoryAudit::default()),
+        AgentConfig::default(),
+    )
+    .with_web_search(true);
+    assert!(!agent.request_for(&[]).web_search);
+}
+
+#[test]
 fn parallel_tool_batch_exceeds_four_workers_and_keeps_result_order() {
     let target = 8;
     let temp = tempfile::tempdir().unwrap();
@@ -585,7 +1401,7 @@ fn parallel_tool_batch_exceeds_four_workers_and_keeps_result_order() {
 
     assert_eq!(results.len(), target);
     for (index, payload) in results.iter().enumerate() {
-        let payload: Value = serde_json::from_str(payload).unwrap();
+        let payload: Value = serde_json::from_str(&payload.text()).unwrap();
         assert_eq!(payload["ok"], true, "call {index}: {payload}");
         assert_eq!(
             payload["output"].as_str(),
@@ -1398,6 +2214,49 @@ fn run_once(agent: &Agent, sink: &RecordingSink) -> Result<TurnResult, AgentErro
 }
 
 #[test]
+fn provider_web_search_events_are_forwarded_to_core_events() {
+    let sink = RecordingSink::default();
+    let agent = test_agent(Arc::new(WebSearchProvider), metadata());
+    run_once(&agent, &sink).unwrap();
+
+    let events = sink.events.lock().unwrap();
+    let searches = events
+        .iter()
+        .filter_map(|event| match event {
+            CoreEvent::WebSearch {
+                turn_id,
+                call_id,
+                status,
+                query,
+            } => Some((
+                turn_id.as_str(),
+                call_id.as_str(),
+                *status,
+                query.as_deref(),
+            )),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(
+        searches,
+        [
+            (
+                "turn",
+                "ws-1",
+                kl_protocol::exec::WebSearchStatus::InProgress,
+                None
+            ),
+            (
+                "turn",
+                "ws-1",
+                kl_protocol::exec::WebSearchStatus::Completed,
+                Some("rust news")
+            ),
+        ]
+    );
+}
+
+#[test]
 fn retries_retryable_provider_error_until_success() {
     let scripted = Arc::new(
         ScriptedProvider::from_json(
@@ -1657,6 +2516,140 @@ fn denied_edit_is_not_applied() {
     assert_eq!(records[0].approved, Some(false));
     assert!(!records[0].ok);
 }
+#[test]
+fn apply_patch_requests_all_resource_paths_and_applies_after_allow() {
+    let temp = tempfile::tempdir().unwrap();
+    let patch = "*** Begin Patch\n*** Add File: .ssh/id_rsa\n+secret\n*** Add File: .aws/credentials\n+secret\n*** End Patch";
+    let provider = Arc::new(
+        ScriptedProvider::from_json(
+            "scripted",
+            &json!([{
+                "tool_calls": [{
+                    "name": "apply_patch",
+                    "arguments": {"patch": patch}
+                }]
+            }])
+            .to_string(),
+        )
+        .unwrap(),
+    );
+    let policy = Arc::new(
+        PolicyEngine::new(
+            temp.path(),
+            PolicyConfig {
+                auto_approve_edits: true,
+                ..PolicyConfig::default()
+            },
+        )
+        .unwrap(),
+    );
+    let agent = Agent::new(
+        provider,
+        metadata(),
+        Arc::new(ToolRegistry::builtin()),
+        policy,
+        Arc::new(SandboxManager::policy_only()),
+        Arc::new(MemoryAudit::default()),
+        AgentConfig::default(),
+    );
+    let sink = RecordingSink::default();
+    let gate = CapturingGate::new(ApprovalDecision::Allow);
+    let mut history = Vec::new();
+    agent
+        .run_turn(
+            "session",
+            "turn",
+            "write secrets",
+            &mut history,
+            Arc::new(AtomicBool::new(false)),
+            &sink,
+            &gate,
+        )
+        .unwrap();
+
+    let requests = gate.requests.lock().unwrap();
+    assert_eq!(requests.len(), 1);
+    assert_eq!(requests[0].resource, ".ssh/id_rsa");
+    assert_eq!(
+        requests[0].resources,
+        vec![".ssh/id_rsa".to_owned(), ".aws/credentials".to_owned()]
+    );
+    drop(requests);
+    assert_eq!(
+        std::fs::read_to_string(temp.path().join(".ssh/id_rsa")).unwrap(),
+        "secret\n"
+    );
+    assert_eq!(
+        std::fs::read_to_string(temp.path().join(".aws/credentials")).unwrap(),
+        "secret\n"
+    );
+}
+
+#[test]
+fn apply_patch_denial_covers_every_resource_without_partial_writes() {
+    let temp = tempfile::tempdir().unwrap();
+    let patch = "*** Begin Patch\n*** Add File: .ssh/id_rsa\n+secret\n*** Add File: .aws/credentials\n+secret\n*** End Patch";
+    let provider = Arc::new(
+        ScriptedProvider::from_json(
+            "scripted",
+            &json!([{
+                "tool_calls": [{
+                    "name": "apply_patch",
+                    "arguments": {"patch": patch}
+                }]
+            }])
+            .to_string(),
+        )
+        .unwrap(),
+    );
+    let policy = Arc::new(
+        PolicyEngine::new(
+            temp.path(),
+            PolicyConfig {
+                auto_approve_edits: true,
+                ..PolicyConfig::default()
+            },
+        )
+        .unwrap(),
+    );
+    let audit = Arc::new(MemoryAudit::default());
+    let agent = Agent::new(
+        provider,
+        metadata(),
+        Arc::new(ToolRegistry::builtin()),
+        policy,
+        Arc::new(SandboxManager::policy_only()),
+        audit.clone(),
+        AgentConfig::default(),
+    );
+    let sink = RecordingSink::default();
+    let gate = CapturingGate::new(ApprovalDecision::Deny);
+    let mut history = Vec::new();
+    agent
+        .run_turn(
+            "session",
+            "turn",
+            "write secrets",
+            &mut history,
+            Arc::new(AtomicBool::new(false)),
+            &sink,
+            &gate,
+        )
+        .unwrap();
+
+    let requests = gate.requests.lock().unwrap();
+    assert_eq!(
+        requests[0].resources,
+        vec![".ssh/id_rsa".to_owned(), ".aws/credentials".to_owned()]
+    );
+    drop(requests);
+    assert!(!temp.path().join(".ssh/id_rsa").exists());
+    assert!(!temp.path().join(".aws/credentials").exists());
+    let records = audit.records();
+    assert_eq!(records.len(), 1);
+    assert_eq!(records[0].approved, Some(false));
+}
+
 /// Provider that answers the summary request with a fixed text and counts
 /// how many requests it saw.
 struct SummaryProvider {
@@ -1741,6 +2734,39 @@ fn oversized_history() -> Vec<ChatMessage> {
         Vec::new(),
     ));
     history
+}
+
+#[test]
+fn recap_summarizes_the_visible_transcript_without_mutating_history() {
+    let provider = Arc::new(SummaryProvider {
+        text: "## Goal\nFinish the migration.\n\n## Next steps\nRun tests.".to_owned(),
+        requests: Mutex::new(Vec::new()),
+    });
+    let agent = test_agent(provider.clone(), metadata_with_limit(4_000, 0.9, 400));
+    let history = vec![
+        ChatMessage::user("fix the input parser"),
+        ChatMessage::assistant_with_text("Changed parser.rs; tests pass.", Vec::new()),
+    ];
+    let original = history.clone();
+
+    let recap = agent.recap_history(&history).unwrap();
+
+    assert!(recap.starts_with("## Goal"));
+    assert_eq!(history, original);
+    let requests = provider.requests.lock().unwrap();
+    assert_eq!(requests.len(), 1);
+    assert!(requests[0].system.contains("Summarize this coding session"));
+    assert!(
+        requests[0].messages[0]
+            .text()
+            .contains("fix the input parser")
+    );
+    assert!(
+        requests[0].messages[0]
+            .text()
+            .contains("Changed parser.rs; tests pass.")
+    );
+    assert_eq!(requests[0].max_tokens, 400);
 }
 
 #[test]
@@ -1954,4 +2980,295 @@ fn compaction_within_budget_never_calls_the_provider() {
     assert!(result.summary.is_none());
     assert_eq!(result.omitted_messages, 0);
     assert!(provider.requests.lock().unwrap().is_empty());
+}
+
+#[test]
+fn steer_is_delivered_between_model_iterations() {
+    let mailbox = Arc::new(SteerMailbox::new());
+    let provider = Arc::new(SteerDuringFirstCallProvider {
+        mailbox: mailbox.clone(),
+        calls: AtomicUsize::new(0),
+    });
+    let agent = test_agent(provider, metadata()).with_turn_steer(mailbox.clone());
+    let sink = RecordingSink::default();
+    let mut history = Vec::new();
+
+    let result = agent
+        .run_turn(
+            "session",
+            "turn",
+            "start",
+            &mut history,
+            Arc::new(AtomicBool::new(false)),
+            &sink,
+            &Gate(ApprovalDecision::Allow),
+        )
+        .unwrap();
+
+    assert_eq!(result.text, "second answer");
+    let events = sink.events.lock().unwrap();
+    assert!(events.iter().any(|event| matches!(
+        event,
+        CoreEvent::UserMessage { text, .. } if text == "change course"
+    )));
+    assert_eq!(
+        events
+            .iter()
+            .filter(|event| matches!(event, CoreEvent::TurnCompleted { .. }))
+            .count(),
+        1
+    );
+    let user_texts: Vec<String> = history
+        .iter()
+        .filter(|message| message.role == kl_provider::Role::User)
+        .map(|message| message.text())
+        .collect();
+    assert_eq!(user_texts, ["start", "change course"]);
+    assert!(!mailbox.push(SteerMessage {
+        text: "too late".to_owned(),
+        attachments: Vec::new(),
+        attachment_ids: Vec::new(),
+        message: ChatMessage::user("too late"),
+    }));
+}
+
+struct SteerDuringFirstCallProvider {
+    mailbox: Arc<SteerMailbox>,
+    calls: AtomicUsize,
+}
+
+impl Provider for SteerDuringFirstCallProvider {
+    fn id(&self) -> &str {
+        "scripted"
+    }
+
+    fn kind(&self) -> &str {
+        "scripted"
+    }
+
+    fn models(&self) -> Vec<ModelInfo> {
+        vec![ModelInfo::new("scripted")]
+    }
+
+    fn stream_chat(
+        &self,
+        _request: &ChatRequest,
+        _cancel: &CancellationToken,
+        _on_event: &mut dyn FnMut(ChatEvent),
+    ) -> Result<ChatOutcome, ProviderError> {
+        if self.calls.fetch_add(1, Ordering::SeqCst) == 0 {
+            assert!(self.mailbox.push(SteerMessage {
+                text: "change course".to_owned(),
+                attachments: Vec::new(),
+                attachment_ids: Vec::new(),
+                message: ChatMessage::user("change course"),
+            }));
+            Ok(ChatOutcome {
+                text: "first answer".to_owned(),
+                tool_calls: Vec::new(),
+                finish_reason: FinishReason::Stop,
+                usage: Usage::default(),
+            })
+        } else {
+            Ok(ChatOutcome {
+                text: "second answer".to_owned(),
+                tool_calls: Vec::new(),
+                finish_reason: FinishReason::Stop,
+                usage: Usage::default(),
+            })
+        }
+    }
+}
+
+struct DeferredEchoTool {
+    executions: Arc<AtomicUsize>,
+}
+
+impl Tool for DeferredEchoTool {
+    fn name(&self) -> &str {
+        "deferred_echo"
+    }
+
+    fn description(&self) -> &str {
+        "Echo text through a deferred dynamic capability."
+    }
+
+    fn parameters(&self) -> Value {
+        serde_json::json!({
+            "type": "object",
+            "properties": {"text": {"type": "string"}},
+            "required": ["text"]
+        })
+    }
+
+    fn defer_loading(&self) -> bool {
+        true
+    }
+
+    fn policy_request(&self, _args: &Value) -> Result<PolicyRequest, ToolError> {
+        Ok(PolicyRequest {
+            action: Action::Read,
+            resource: ".".to_owned(),
+        })
+    }
+
+    fn execute(&self, _context: &ToolContext<'_>, args: &Value) -> Result<ToolOutcome, ToolError> {
+        self.executions.fetch_add(1, Ordering::SeqCst);
+        let text = args.get("text").and_then(Value::as_str).unwrap_or_default();
+        Ok(ToolOutcome::ok("echoed", format!("echo:{text}")))
+    }
+}
+
+struct DeferredLoopProvider {
+    phase: AtomicUsize,
+    requests: Mutex<Vec<(Vec<String>, Vec<ChatMessage>)>>,
+}
+
+impl DeferredLoopProvider {
+    fn new() -> Self {
+        Self {
+            phase: AtomicUsize::new(0),
+            requests: Mutex::new(Vec::new()),
+        }
+    }
+}
+
+impl Provider for DeferredLoopProvider {
+    fn id(&self) -> &str {
+        "scripted"
+    }
+
+    fn kind(&self) -> &str {
+        "scripted"
+    }
+
+    fn models(&self) -> Vec<ModelInfo> {
+        vec![ModelInfo::new("scripted")]
+    }
+
+    fn stream_chat(
+        &self,
+        request: &ChatRequest,
+        _cancel: &CancellationToken,
+        _on_event: &mut dyn FnMut(ChatEvent),
+    ) -> Result<ChatOutcome, ProviderError> {
+        self.requests.lock().unwrap().push((
+            request.tools.iter().map(|tool| tool.name.clone()).collect(),
+            request.messages.clone(),
+        ));
+        let phase = self.phase.fetch_add(1, Ordering::SeqCst);
+        let (text, tool_calls, finish_reason) = match phase {
+            0 => (
+                String::new(),
+                vec![ToolCall {
+                    id: "search-1".to_owned(),
+                    name: TOOL_SEARCH_NAME.to_owned(),
+                    arguments: serde_json::json!({"query": "deferred echo"}).to_string(),
+                }],
+                FinishReason::ToolCalls,
+            ),
+            1 => (
+                String::new(),
+                vec![ToolCall {
+                    id: "echo-1".to_owned(),
+                    name: "deferred_echo".to_owned(),
+                    arguments: serde_json::json!({"text": "hello"}).to_string(),
+                }],
+                FinishReason::ToolCalls,
+            ),
+            _ => ("finished".to_owned(), Vec::new(), FinishReason::Stop),
+        };
+        Ok(ChatOutcome {
+            text,
+            tool_calls,
+            finish_reason,
+            usage: Usage::default(),
+        })
+    }
+}
+
+#[test]
+fn deferred_tools_are_hidden_until_tool_search_activates_them() {
+    let temp = tempfile::tempdir().unwrap();
+    let policy = Arc::new(PolicyEngine::new(temp.path(), PolicyConfig::default()).unwrap());
+    let executions = Arc::new(AtomicUsize::new(0));
+    let registry = Arc::new(ToolRegistry::empty());
+    registry.register(Arc::new(DeferredEchoTool {
+        executions: executions.clone(),
+    }));
+    let activated = Arc::new(Mutex::new(HashSet::new()));
+    let provider = Arc::new(DeferredLoopProvider::new());
+    let agent = Agent::new(
+        provider.clone(),
+        metadata(),
+        registry,
+        policy,
+        Arc::new(SandboxManager::policy_only()),
+        Arc::new(MemoryAudit::default()),
+        AgentConfig::default(),
+    )
+    .with_discovered_tools(activated.clone());
+    let sink = RecordingSink::default();
+    let gate = Gate(ApprovalDecision::Allow);
+
+    let direct = ToolCall {
+        id: "direct-1".to_owned(),
+        name: "deferred_echo".to_owned(),
+        arguments: serde_json::json!({"text": "blocked"}).to_string(),
+    };
+    let direct_message = agent.execute_tool_call(
+        "session",
+        "turn",
+        &direct,
+        &AtomicBool::new(false),
+        &sink,
+        &gate,
+    );
+    let payload: Value = serde_json::from_str(&direct_message.text()).unwrap();
+    assert_eq!(payload["ok"], false);
+    assert!(
+        payload["error"]
+            .as_str()
+            .unwrap()
+            .contains(TOOL_SEARCH_NAME)
+    );
+    assert_eq!(executions.load(Ordering::SeqCst), 0);
+
+    let mut history = Vec::new();
+    let result = agent
+        .run_turn(
+            "session",
+            "turn",
+            "use the deferred tool",
+            &mut history,
+            Arc::new(AtomicBool::new(false)),
+            &sink,
+            &gate,
+        )
+        .unwrap();
+    assert_eq!(result.text, "finished");
+    assert_eq!(executions.load(Ordering::SeqCst), 1);
+    assert!(activated.lock().unwrap().contains("deferred_echo"));
+
+    let requests = provider.requests.lock().unwrap();
+    assert_eq!(requests.len(), 3);
+    assert!(requests[0].0.contains(&TOOL_SEARCH_NAME.to_owned()));
+    assert!(!requests[0].0.contains(&"deferred_echo".to_owned()));
+    assert!(requests[1].0.contains(&TOOL_SEARCH_NAME.to_owned()));
+    assert!(requests[1].0.contains(&"deferred_echo".to_owned()));
+    assert!(
+        requests[2]
+            .1
+            .iter()
+            .any(|message| { message.role == Role::Tool && message.text().contains("echo:hello") })
+    );
+}
+
+#[test]
+fn tool_search_is_not_exposed_when_all_tools_are_eager() {
+    let provider = Arc::new(ScriptedProvider::new("scripted", Vec::new()));
+    let agent = test_agent(provider, metadata());
+    let mut history = Vec::new();
+    let (request, _) = agent.prepare_request(&mut history).unwrap();
+    assert!(request.tools.is_empty());
 }

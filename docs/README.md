@@ -21,7 +21,7 @@ repository is indexed below (test fixtures are excluded).
 | [`remote-core.md`](remote-core.md) | Remote Core over TCP/TLS: endpoints, tokens, pinning and client config |
 | [`security/policy.md`](security/policy.md) | Policy, approvals, memory, network and sandbox security |
 | [`plugin-api/README.md`](plugin-api/README.md) | Manifest, sidecar, WASM and integrity contract |
-| [`gui/mvp-spec.md`](gui/mvp-spec.md) | GUI architecture, Codex-style interaction contract, event mapping and release checks |
+| [`gui/mvp-spec.md`](gui/mvp-spec.md) | Tauri GUI architecture, interaction contract, event mapping and release checks |
 | [`ui/cc-switch-settings-page-reference.md`](ui/cc-switch-settings-page-reference.md) | External settings-page reference |
 
 ## Component guides
@@ -29,19 +29,20 @@ repository is indexed below (test fixtures are excluded).
 | Document | Purpose |
 |---|---|
 | [`../crates/README.md`](../crates/README.md) | Crate index; each `crates/kl-*/README.md` documents one crate |
-| [`../gui/README.md`](../gui/README.md) | GUI entry point and launch commands |
-| [`../gui/Kl.Gui/README.md`](../gui/Kl.Gui/README.md) | Avalonia client architecture, Codex-style branding and code boundaries |
-| [`../sdk/README.md`](../sdk/README.md) | Shared C# client: transports, sessions and presenter contract |
+| [`../tui/README.md`](../tui/README.md) | Native Ratatui TUI entry point and commands |
+| [`../gui/README.md`](../gui/README.md) | Official Tauri 3 (CEF) + React/Vite desktop GUI |
+| [`../sdk/README.md`](../sdk/README.md) | Rust client SDK used by the TUI and Tauri backend: transports, sessions, events and C ABI |
 | [`../plugins/examples/README.md`](../plugins/examples/README.md) | Example plugin manifests and entrypoints |
 
 ## Operations and verification
 
 | Document | Purpose |
 |---|---|
-| [`../benchmarks/README.md`](../benchmarks/README.md) | Acceptance task format, fixtures and verification |
+| [`../tests/benchmarks/README.md`](../tests/benchmarks/README.md) | Acceptance task format, fixtures and verification |
 | [`../scripts/README.md`](../scripts/README.md) | Build, packaging, check and demo scripts |
 | [`../tests/fixtures/providers/README.md`](../tests/fixtures/providers/README.md) | Native provider live-smoke fixtures |
 | [`../tests/fixtures/tls/README.md`](../tests/fixtures/tls/README.md) | Throwaway TLS test certificates (never for real servers) |
+| [`../schemas/README.md`](../schemas/README.md) | Protocol and plugin JSON schemas, shared contract fixtures and the sync checks that keep them with the Rust types |
 
 ## Documentation site
 
@@ -56,41 +57,41 @@ Plans are design input, not current-state documentation.
 
 | Plan | Scope |
 |---|---|
-| [`../plan/KL方案.md`](../plan/KL方案.md) | Product, phase, release and risk plan |
-| [`../plan/gui方案.md`](../plan/gui方案.md) | Primary GUI product/design specification, aligned to Codex Desktop |
-| [`../plan/UI方案.md`](../plan/UI方案.md) | Visual system, layout, interaction and UI acceptance plan |
-| [`../plan/up.md`](../plan/up.md) | Hot update: incremental download, core hot restart, plugin reload |
-| [`../plan/memory.md`](../plan/memory.md) | Project handoff and orientation note |
+| [`plan/KL方案.md`](plan/KL方案.md) | Product, engineering, priority and handoff overview |
+| [`plan/gui方案.md`](plan/gui方案.md) | Codex Desktop-aligned GUI design spec and evidence baseline |
+| [`plan/gui-tauri迁移与剩余差异.md`](plan/gui-tauri迁移与剩余差异.md) | Tauri GUI migration record, verification snapshot and remaining differences |
+| [`plan/codex全量迁移方案.md`](plan/codex全量迁移方案.md) | Codex Core/CLI/TUI migration baseline and progress |
+| [`plan/up.md`](plan/up.md) | Hot update draft: incremental download, core hot restart, plugin reload |
 
 ## Architecture decisions
 
-- [`adr/`](adr/) — historical architecture decision records 0001–0012.
+- [`adr/`](adr/): historical architecture decision records 0001-0012.
 
 ## Agent instructions
 
-- [`../AGENTS.md`](../AGENTS.md) — repository-wide agent rules.
-- [`../docs-site/AGENTS.md`](../docs-site/AGENTS.md) — documentation-site agent rules.
+- [`../AGENTS.md`](../AGENTS.md): repository-wide agent rules.
+- [`../docs-site/AGENTS.md`](../docs-site/AGENTS.md): documentation-site agent rules.
 
 ## Current state
 
-The GUI is a Core-backed Avalonia desktop client with a Codex-style rail,
-resizable session/project sidebar, activity rows, Shell panels, Markdown code
-blocks, a model chip with per-turn model/reasoning-effort selection, full
-settings/project pages, a right-hand browser/terminal panel and shared `~/.kl`
-data. The local core runs detached as `kl-core --daemon`; closing the window
-hides the GUI to the tray, tray clicks toggle or raise it, and the tray quit
-action stops the core through `kl.shutdown`. Login startup is available on
-Windows, Linux and macOS.
+The official GUI is the Tauri 3 (CEF) application in `gui/`. Its React/Vite
+frontend renders the Codex-style rail, session/project sidebar, chat transcript,
+activity rows, composer, settings, browser and terminal panels; the Rust backend
+in `gui/src-tauri/` connects to Core through the Rust `kl-sdk` and exposes
+commands/events to the frontend. The legacy Avalonia implementation in `gui/` is
+kept as a reference only and is not part of the official build or release path.
 
-Test suites live next to the code: `gui/Kl.Gui.Tests` (view-model and service),
-`gui/Kl.Gui.HeadlessTests` (Avalonia headless UI) and `tui/Kl.Tui.Tests`.
-Real Provider/MCP live smoke remains open (it needs credentials or a running
-local MCP server).
+Test suites live next to the code: `gui` frontend tests (`npm test`),
+Tauri Rust tests (`cargo test --manifest-path
+gui/src-tauri/Cargo.toml`), and the Root Rust workspace tests
+(`cargo test --workspace`). Real provider/MCP live smoke remains open (it needs
+credentials or a running local MCP server).
 
 ## Checks
 
-- `python scripts/check_docs.py` — verifies the documentation claims asserted in
+- `python scripts/check_docs.py`: verifies the documentation claims asserted in
   [`../scripts/check_docs.py`](../scripts/check_docs.py).
-- `python scripts/check_i18n.py` — checks the zh/en catalog against the XAML.
-- `python scripts/benchmark.py --verify-only` — checks that each fixture's
+- `python scripts/check_protocol.py`: checks Rust protocol constants against
+  the JSON schema.
+- `python scripts/benchmark.py --verify-only`: checks that each fixture's
   solution passes and its initial state fails.

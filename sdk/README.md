@@ -1,71 +1,69 @@
-# KL C# client SDK
+# kl-sdk
 
-`sdk/Kl.Client` is the reusable C# client shared by the TUI and the GUI. It
-speaks JSON-RPC 2.0 to `kl-core`, owns transport selection and session
-lifecycle, and exposes typed events. It contains no agent loop, tool execution,
-policy or sandbox logic: those stay in Core.
+Native Rust client SDK for `kl-core`. It is the only client SDK in the
+repository: the native TUI (`tui/`) and the Tauri GUI Rust backend
+(`gui/src-tauri/`) use it directly. The legacy `gui/Kl.SdkBridge` also
+consumed the crate's C ABI; that C# bridge was removed with the Avalonia GUI.
 
-## Layout
+The crate builds as an `rlib` for Rust consumers and as a `cdylib`
+(`kl_sdk.dll`, `libkl_sdk.dylib` or `libkl_sdk.so`) for non-Rust embedders.
 
-| File | Responsibility |
-|---|---|
-| `KlCoreClient.cs` | Endpoint discovery/startup, handshake, session and provider requests, notification stream |
-| `KlSessionClient.cs` | One session: start/resume, run turn, stream events, approvals, cancel, reconnect, lease, memory |
-| `JsonRpcConnection.cs` | Newline-delimited JSON-RPC over a child process's stdio or a socket; request/response matching |
-| `LocalSocketConnection.cs` | Named pipe (Windows), Unix domain socket, `tcp://` and pinned `tls://` |
-| `CoreLocator.cs` | Find `kl-core`: explicit path, `KL_CORE_PATH`, app directory, `target/{debug,release}` |
-| `ClientOptions.cs` | `KlClientOptions` (core, config/home, endpoint, token, TLS fingerprint) and `KlSessionOptions` |
-| `Protocol.cs` | Wire constants shared with the Rust core and the JSON fixtures |
-| `SessionContracts.cs` | `SessionEventKind`/`SessionEvent`, approval records and presenter interfaces |
+## Module layout
 
-## Connection and lifecycle
+```text
+sdk/src/
+  lib.rs                 public module exports
+  protocol.rs            kl-protocol re-export + client constants
+  client/
+    mod.rs               public types and re-exports
+    rpc.rs               JSON-RPC client, request cancellation, response dispatch
+    transport.rs         stdio, local socket, TCP/TLS and TLS fingerprint verifier
+    discovery.rs         KL home, server.json and kl-core discovery
+    connection.rs        handshake, connect-or-start and background core startup
+    tests.rs             transport/RPC unit tests
+  session/
+    mod.rs               SessionClient lifecycle and shared request helpers
+    types.rs             session options, snapshot, event poll and turn result types
+    connection.rs        reconnect, session switch/create/fork and replay attach
+    lease.rs             writer lease acquisition, validation and renewal
+    events.rs            event polling, sequence de-duplication and replay forwarding
+    turns.rs             turn start/rewind/cancel, approvals, user input and attachments
+  ffi/
+    mod.rs               C ABI error mapping and string/JSON boundary helpers
+    handles.rs           opaque handles, cancellation flags and free functions
+    options.rs           JSON option parsing and snapshot conversion
+    events.rs            event normalization, redaction and output truncation
+    core.rs              core C ABI commands
+    session.rs           session C ABI commands
+    tests.rs             FFI safety/normalization tests
+```
 
-- `KlCoreClient.ConnectOrStartAsync` reuses an explicit endpoint or a
-  discovered `server.json`. A stale local pipe/socket falls back to a private
-  stdio child; discovered `tcp://`/`tls://` endpoints fail visibly instead of
-  silently running locally.
-- `kl.handshake` negotiates the protocol version before session requests.
-  `KlCoreClient` also exposes `ping`, `doctor`, `server.info`, attach, lease and
-  the typed session/provider methods.
-- `KlSessionClient.StartAsync` resumes `SessionId` or creates a session for the
-  workspace. `RunTurnAsync` starts a turn (optionally rewinding from a
-  sequence), `CancelAsync` stops it, and `ReconnectAsync` resumes from
-  `LastSeq`.
-- Events arrive on `ISessionPresenter` as `SessionEvent` values with
-  correlation fields (`TurnId`, `CallId`, `Seq`). Consumers de-duplicate by
-  `session_id + seq`; the client records `LastSeq` for replay.
-- Approval requests block the Core event loop through `ISessionPresenter`
-  until the UI returns `allow`, `allow_session` or `deny`.
-- One writer lease per session; a second client becomes a read-only observer
-  and can call `TryTakeWriteLeaseAsync` without reopening the session.
-- Tool output is bounded to 8 KiB before it reaches the presenter.
+Public paths remain under `kl_sdk::client`, `kl_sdk::session` and `kl_sdk::ffi`;
+splitting internal files does not change the crate's public API.
 
-## Options and environment
+The SDK contains no agent loop, tool execution, policy or sandbox logic; those
+remain in `kl-core`. See
+[`../crates/kl-protocol/README.md`](../crates/kl-protocol/README.md) for the
+wire contract and [`../crates/kl-core/README.md`](../crates/kl-core/README.md)
+for the server.
 
-`KlClientOptions` fields fall back to `KL_CORE_PATH`, `KL_CORE_ENDPOINT`,
-`KL_CORE_TOKEN` and `KL_CORE_TLS_FINGERPRINT`. A `tls://` endpoint requires a
-SHA-256 fingerprint; the client pins the leaf certificate instead of using a
-CA chain. See [`../docs/remote-core.md`](../docs/remote-core.md).
+`SessionClient::items` and `SessionClient::item` wrap `session.item.list` and
+`session.item.read` for typed, cursor-paginated history and exact item lookup;
+`SessionClient::history` remains available for the legacy role/text view.
+`SessionOptions.prompt_cache_key` carries the optional session-level
+`PromptCacheKeyPolicy` (`session_derived`, `omit`, or `custom`) into
+`session.create`; the C ABI option parser accepts the same JSON field.
+FFI `ApprovalRequested` events preserve the legacy `resource` field and expose
+the full sanitized `resources` array for grouped tool approvals.
+`SessionClient::respond_permissions` and
+`kl_sdk_ffi_session_respond_permissions` reply to Core permission requests.
+The FFI event stream normalizes `permissions.requested` and
+`permissions.resolved` as `PermissionsRequested` / `PermissionsResolved` while
+preserving the full permission profile and scope.
 
-## Boundaries
+## Build and test
 
-- No prompts, tool schemas or provider adapters.
-- No direct reads of session files or `credentials/*.key`; sessions and history
-  come from Core methods.
-- Diagnostics redact credential-shaped text before it is shown or logged.
-- Retry/backoff policy belongs to the caller; the SDK provides reconnect and
-  replay primitives.
-
-## Consumers and tests
-
-`tui/Kl.Tui` and `gui/Kl.Gui` reference this project directly. The SDK has no
-test project of its own; `tui/Kl.Tui.Tests/ProtocolContractTests.cs` checks its
-constants against the shared fixtures in `tests/fixtures/protocol`, and the GUI
-wraps it in `Services/CoreSessionService.cs`.
-
-## Related
-
-- [`../docs/architecture/overview.md`](../docs/architecture/overview.md) — process model and protocol
-- [`../docs/remote-core.md`](../docs/remote-core.md) — remote Core and TLS pinning
-- [`../docs/project-structure.md`](../docs/project-structure.md) — repository layout
-- [`../gui/README.md`](../gui/README.md) — the Avalonia client built on the SDK
+```powershell
+cargo build -p kl-sdk
+cargo test -p kl-sdk
+```

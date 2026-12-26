@@ -1,9 +1,6 @@
 /target/
 **/bin/
-**/obj/
 .kl/
-*.user
-*.suo
 *.pem
 *.key
 # Throwaway TLS fixtures for the transport test; not credentials.
@@ -12,8 +9,8 @@
 .env
 .env.*
 .DS_Store
-benchmarks/.workspaces/
-benchmarks/results/
+tests/benchmarks/.workspaces/
+tests/benchmarks/results/
 !crates/kl-sandbox/src/bin/
 !crates/kl-sandbox/src/bin/kl-sandbox-runner.rs
 !crates/kl-core/src/bin/
@@ -22,12 +19,6 @@ benchmarks/results/
 __pycache__/
 *.py[cod]
 .pytest_cache/
-
-# Local analysis scratch (screenshots, one-off patch scripts)
-.analysis/
-
-# Test run artifacts
-**/TestResults/
 
 # Local user config and cross-compile toolchain
 /.codex/
@@ -42,15 +33,22 @@ yarn-debug.log*
 yarn-error.log*
 pnpm-debug.log*
 
-# Local GUI reference material
-/.gui-ref/
-
-# GUI parity working files (screenshots, one-off scripts, probe logs)
-/pix-*.png
 /*.log
-/*.ps1
-/winlist.csv
-/cardhit*.txt
 /tmp-npm/
 /.codex-src/
 
+
+# gui (Tauri GUI)
+gui/node_modules/
+gui/dist/
+gui/src-tauri/target/
+gui/src-tauri/target-*/
+gui/.cef/
+gui/.npm-cache/
+gui/*.log
+gui/*.err
+gui/src-tauri/*.log
+
+gui/src-tauri/binaries/
+gui/tmp-*
+gui/.cef-debug*

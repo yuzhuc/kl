@@ -3,7 +3,7 @@ title: KL Documentation
 description: Documentation for the KL local-first AI coding agent.
 template: splash
 hero:
-  tagline: A local-first AI coding agent with a Rust Core and C# clients.
+  tagline: A local-first AI coding agent with a Rust Core, native TUI and Tauri GUI.
   actions:
     - text: Get started
       link: /en/guides/getting-started/
@@ -14,8 +14,8 @@ hero:
 ---
 
 KL keeps sessions, providers, tools, policy, sandboxing and audit inside a
-single Rust Core. The TUI and GUI are thin C# clients connected through the
-shared `Kl.Client` protocol library.
+single Rust Core. The native Rust TUI and the Tauri GUI backend both use
+`kl-sdk`; they render Core events without running tools or providers.
 
 ## Guides
 

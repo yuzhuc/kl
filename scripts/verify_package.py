@@ -6,6 +6,7 @@ import subprocess
 import sys
 
 from package_format import assert_binary_format, is_diagnostic_file, layout_for
+from tauri_gui import CEF_LOCALES, CEF_RUNTIME_FILES
 
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -14,7 +15,7 @@ ROOT = Path(__file__).resolve().parent.parent
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Verify a packaged KL release bundle.")
     parser.add_argument("--rid", required=True)
-    parser.add_argument("--gui", action="store_true", help="require the bundled Avalonia GUI")
+    parser.add_argument("--gui", action="store_true", help="require the bundled Tauri GUI")
     parser.add_argument("--output")
     return parser.parse_args()
 
@@ -34,8 +35,21 @@ def main() -> int:
         (output / str(layout["core"]), "core executable"),
     ]
     if args.gui:
-        expected.append((output / "gui" / str(layout["exe"]), "gui executable"))
-        expected.append((output / "gui" / str(layout["core"]), "gui core executable"))
+        if args.rid.startswith("osx"):
+            app = output / "gui" / "kl.app"
+            expected.append((app / "Contents" / "MacOS" / "kl-gui-tauri", "gui executable"))
+            expected.append((app / "Contents" / "MacOS" / "kl-core", "gui core executable"))
+            for relative in (
+                "Contents/MacOS/kl-sandbox-runner",
+                "Contents/Frameworks/Chromium Embedded Framework.framework",
+                "Contents/Frameworks/kl-gui-tauri Helper.app",
+                "Contents/Frameworks/kl-gui-tauri Helper (Renderer).app",
+            ):
+                if not (app / relative).exists():
+                    problems.append(f"missing GUI bundle entry: {app / relative}")
+        else:
+            expected.append((output / "gui" / str(layout["exe"]), "gui executable"))
+            expected.append((output / "gui" / str(layout["core"]), "gui core executable"))
 
     for file, label in expected:
         if not file.is_file():
@@ -45,6 +59,20 @@ def main() -> int:
             assert_binary_format(file, args.rid)
         except ValueError as error:
             problems.append(str(error))
+
+    if args.gui and not args.rid.startswith("osx"):
+        runtime = "win" if args.rid.startswith("win") else "linux"
+        gui_output = output / "gui"
+        cef_files = [*(CEF_RUNTIME_FILES[runtime]), *(f"locales/{name}" for name in CEF_LOCALES)]
+        missing_cef = [name for name in cef_files if not (gui_output / name).is_file()]
+        if missing_cef:
+            problems.append(f"missing CEF runtime files: {', '.join(missing_cef)}")
+        cef_lib = gui_output / ("libcef.dll" if runtime == "win" else "libcef.so")
+        if cef_lib.is_file():
+            try:
+                assert_binary_format(cef_lib, args.rid)
+            except ValueError as error:
+                problems.append(str(error))
 
     if archive.is_file():
         listing = subprocess.run(

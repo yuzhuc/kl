@@ -18,18 +18,37 @@ and `state.json` directories are migrated on open.
 
 ## Key API
 
-`SessionStore` with `create`, `load`, `list`, `save`, `delete`, `rename`,
-`set_archived`, `list_archived`, `append_event`, `set_turn_state`,
-`read_events`, `project_messages` and `last_seq`; `SessionMeta`, `SessionData`,
-`StoredEvent`, `StoreError`; `project_messages` rebuilds valid tool pairs and
+`SessionStore` with `create`, `create_with_prompt_cache_key`, `create_ephemeral_with_prompt_cache_key`, `create_subagent`, `create_side`, `load`, `list`, `save`, `delete`, `rename`,
+`set_archived`, `set_pinned`, `set_hidden`, `list_archived`, `append_event`, `set_turn_state`, `set_status`,
+`read_events`, `project_messages`, `last_seq` and `search_messages`;
+`SessionMeta`, `SessionData`, `StoredEvent`, `StoreError` and
+`MessageSearchMatch`; `project_messages` rebuilds valid tool pairs and
 compaction summaries, and the `TURN_STATE_*` constants describe idle, working
-and waiting-for-approval sessions.
+and waiting-for-approval sessions. `search_messages` matches visible
+user/assistant text case-insensitively and returns bounded snippets with UTF-8
+byte match ranges while skipping internal/tool/system rows.
+`SessionData.discovered_tools` persists session-scoped deferred-tool activations
+with a backward-compatible empty default. `SessionData.context_start` persists
+the first message index of the active model context window without dropping
+earlier stored history.
+`SessionMeta.kind` and `SessionMeta.parent_session_id` persist persistent
+subagent and side-conversation relationships with backward-compatible defaults
+for older rollouts. `SessionMeta.prompt_cache_key` persists the session-derived,
+omitted or custom prompt-cache key policy, defaulting to session-derived for
+older rollouts. `SessionMeta.pinned` and `SessionMeta.hidden` persist Agent
+Command Center state across reloads, with `set_pinned` and `set_hidden` owning
+those mutations.
+`SessionData.permission_grants` persists explicit session-scoped filesystem,
+glob and network grants; older rollouts deserialize it as empty.
 
 ## Responsibilities
 
 - Own the session file format and its sequence-ordered event log.
 - Serialize rollout writes and read-modify-write sequences.
 - Project stored events back into messages for resume and history.
+- Keep `ephemeral` sessions, events and attachments in memory only; saving,
+  loading, archiving or deleting them never creates rollout or attachment
+  files, while persistent/ephemeral attachment copies remain supported.
 
 ## Boundaries
 

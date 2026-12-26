@@ -1,0 +1,28 @@
+scenario: terminal
+size: 96x24
+style_fnv64: 5f25ed771f2e1eb2
+frame:
+  KL  /  Terminal   proc-1 · running · cargo test -p kl-tui                                     
+  running 262 tests                                                                             
+  overlay snapshots: ok                                                                         
+  $                                                                                             
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+  Esc/keys → PTY · Ctrl+] back · Shift+↑↓ scroll · Ctrl+R resize · Ctrl+T stop                  

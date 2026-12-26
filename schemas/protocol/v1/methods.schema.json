@@ -106,6 +106,28 @@
           "maximum": 1
         },
         "max_output_tokens": { "type": "integer", "minimum": 1 },
+        "capabilities": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "enum": [
+              "tools",
+              "parallel_tools",
+              "vision",
+              "image_detail_original",
+              "prompt_cache",
+              "structured_output",
+              "reasoning_effort",
+              "reasoning_summary",
+              "output_verbosity",
+              "audio",
+              "realtime",
+              "code_mode",
+              "search_tool"
+            ]
+          }
+        },
         "enabled": { "type": "boolean" },
         "reasoning_effort": {
           "enum": [
@@ -117,7 +139,8 @@
             "high",
             "xhigh",
             "max",
-            "ultra"
+            "ultra",
+            "persistent"
           ]
         },
         "reasoning_efforts": {
@@ -131,7 +154,8 @@
               "high",
               "xhigh",
               "max",
-              "ultra"
+              "ultra",
+              "persistent"
             ]
           }
         },
@@ -235,7 +259,8 @@
             "high",
             "xhigh",
             "max",
-            "ultra"
+            "ultra",
+            "persistent"
           ]
         },
         "reasoning_efforts": {
@@ -249,7 +274,8 @@
               "high",
               "xhigh",
               "max",
-              "ultra"
+              "ultra",
+              "persistent"
             ]
           }
         }
@@ -279,6 +305,27 @@
         "path": { "type": "string" },
         "models": { "type": "integer", "minimum": 0 },
         "enabled": { "type": "boolean" }
+      },
+      "additionalProperties": false
+    },
+    "providerModelUpsertParams": {
+      "type": "object",
+      "required": ["provider", "model"],
+      "properties": {
+        "provider": { "type": "string" },
+        "model": { "$ref": "#/$defs/providerModelInput" }
+      },
+      "additionalProperties": false
+    },
+    "providerModelUpsertResult": {
+      "type": "object",
+      "required": ["provider", "model", "created", "path", "models"],
+      "properties": {
+        "provider": { "type": "string" },
+        "model": { "type": "string" },
+        "created": { "type": "boolean" },
+        "path": { "type": "string" },
+        "models": { "type": "integer", "minimum": 0 }
       },
       "additionalProperties": false
     },
@@ -342,7 +389,57 @@
       "properties": {
         "workspace": { "type": "string" },
         "provider": { "type": "string" },
-        "model": { "type": "string" }
+        "model": { "type": "string" },
+        "prompt_cache_key": { "$ref": "#/$defs/promptCacheKeyPolicy" },
+        "ephemeral": { "type": "boolean" }
+      },
+      "additionalProperties": false
+    },
+    "promptCacheKeyPolicy": {
+      "oneOf": [
+        { "const": "session_derived" },
+        { "const": "omit" },
+        {
+          "type": "object",
+          "required": ["custom"],
+          "properties": {
+            "custom": { "type": "string", "minLength": 1 }
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
+    "attachmentKind": {
+      "enum": ["image", "text"]
+    },
+    "attachmentRef": {
+      "type": "object",
+      "required": ["attachment_id", "kind", "name", "media_type", "byte_len"],
+      "properties": {
+        "attachment_id": { "type": "string" },
+        "kind": { "$ref": "#/$defs/attachmentKind" },
+        "name": { "type": "string" },
+        "media_type": { "type": "string" },
+        "byte_len": { "type": "integer", "minimum": 0 }
+      },
+      "additionalProperties": false
+    },
+    "sessionAttachmentPutParams": {
+      "type": "object",
+      "required": ["session_id", "name", "media_type", "data_base64"],
+      "properties": {
+        "session_id": { "type": "string" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 255 },
+        "media_type": { "type": "string" },
+        "data_base64": { "type": "string" }
+      },
+      "additionalProperties": false
+    },
+    "sessionAttachmentPutResult": {
+      "type": "object",
+      "required": ["attachment"],
+      "properties": {
+        "attachment": { "$ref": "#/$defs/attachmentRef" }
       },
       "additionalProperties": false
     },
@@ -360,7 +457,8 @@
       "required": ["session_id"],
       "properties": {
         "session_id": { "type": "string" },
-        "limit": { "type": "integer", "minimum": 0 }
+        "limit": { "type": "integer", "minimum": 0 },
+        "before_seq": { "type": "integer", "minimum": 0 }
       },
       "additionalProperties": false
     },
@@ -385,7 +483,11 @@
         "timestamp": { "type": "string" },
         "seq": { "type": "integer", "minimum": 0 },
         "tool": { "$ref": "#/$defs/sessionHistoryToolSummary" },
-        "reasoning": { "type": "string" }
+        "reasoning": { "type": "string" },
+        "attachments": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/attachmentRef" }
+        }
       },
       "additionalProperties": false
     },
@@ -397,7 +499,333 @@
         "messages": {
           "type": "array",
           "items": { "$ref": "#/$defs/sessionHistoryEntry" }
+        },
+        "next_before_seq": { "type": "integer", "minimum": 0 }
+      },
+      "additionalProperties": false
+    },
+    "sessionItemListParams": {
+      "type": "object",
+      "required": ["session_id"],
+      "properties": {
+        "session_id": { "type": "string" },
+        "limit": { "type": "integer", "minimum": 1, "maximum": 500 },
+        "cursor": { "type": "string", "minLength": 1 }
+      },
+      "additionalProperties": false
+    },
+    "sessionItemReadParams": {
+      "type": "object",
+      "required": ["session_id", "item_id"],
+      "properties": {
+        "session_id": { "type": "string" },
+        "item_id": { "type": "string", "minLength": 1 }
+      },
+      "additionalProperties": false
+    },
+    "sessionItemReadResult": {
+      "type": "object",
+      "required": ["item"],
+      "properties": {
+        "item": { "$ref": "#/$defs/sessionItem" }
+      },
+      "additionalProperties": false
+    },
+    "sessionItemListResult": {
+      "type": "object",
+      "required": ["session_id", "items"],
+      "properties": {
+        "session_id": { "type": "string" },
+        "items": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/sessionItem" }
+        },
+        "next_cursor": { "type": "string", "minLength": 1 }
+      },
+      "additionalProperties": false
+    },
+    "sessionItemStatus": {
+      "enum": ["in_progress", "completed", "failed", "declined", "cancelled"]
+    },
+    "sessionItem": {
+      "type": "object",
+      "required": ["item_id", "session_id", "status", "revision", "payload"],
+      "properties": {
+        "item_id": { "type": "string", "minLength": 1 },
+        "session_id": { "type": "string" },
+        "turn_id": { "type": "string" },
+        "seq": { "type": "integer", "minimum": 0 },
+        "status": { "$ref": "#/$defs/sessionItemStatus" },
+        "created_at": { "type": "string" },
+        "updated_at": { "type": "string" },
+        "revision": { "type": "integer", "minimum": 1 },
+        "payload": { "$ref": "#/$defs/sessionItemPayload" }
+      },
+      "additionalProperties": false
+    },
+    "sessionItemPayload": {
+      "oneOf": [
+        { "$ref": "#/$defs/sessionItemUserMessage" },
+        { "$ref": "#/$defs/sessionItemAgentMessage" },
+        { "$ref": "#/$defs/sessionItemReasoning" },
+        { "$ref": "#/$defs/sessionItemWebSearch" },
+        { "$ref": "#/$defs/sessionItemCommandExecution" },
+        { "$ref": "#/$defs/sessionItemFileChange" },
+        { "$ref": "#/$defs/sessionItemToolCall" },
+        { "$ref": "#/$defs/sessionItemError" },
+        { "$ref": "#/$defs/sessionItemContextCompaction" }
+      ]
+    },
+    "sessionItemUserMessage": {
+      "type": "object",
+      "required": ["type", "text"],
+      "properties": {
+        "type": { "const": "user_message" },
+        "text": { "type": "string" },
+        "attachments": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/attachmentRef" }
         }
+      },
+      "additionalProperties": false
+    },
+    "sessionItemAgentMessage": {
+      "type": "object",
+      "required": ["type", "text"],
+      "properties": {
+        "type": { "const": "agent_message" },
+        "text": { "type": "string" }
+      },
+      "additionalProperties": false
+    },
+    "sessionItemReasoning": {
+      "type": "object",
+      "required": ["type", "text"],
+      "properties": {
+        "type": { "const": "reasoning" },
+        "text": { "type": "string" }
+      },
+      "additionalProperties": false
+    },
+    "sessionItemWebSearch": {
+      "type": "object",
+      "required": ["type", "query", "status"],
+      "properties": {
+        "type": { "const": "web_search" },
+        "query": { "type": "string" },
+        "status": { "enum": ["in_progress", "completed", "failed"] }
+      },
+      "additionalProperties": false
+    },
+    "sessionItemCommandExecution": {
+      "type": "object",
+      "required": ["type", "command", "aggregated_output", "exit_code", "status"],
+      "properties": {
+        "type": { "const": "command_execution" },
+        "command": { "type": "string" },
+        "aggregated_output": { "type": "string" },
+        "exit_code": { "type": ["integer", "null"] },
+        "status": {
+          "enum": ["in_progress", "completed", "failed", "declined"]
+        }
+      },
+      "additionalProperties": false
+    },
+    "sessionItemFileUpdate": {
+      "type": "object",
+      "required": ["path", "kind"],
+      "properties": {
+        "path": { "type": "string" },
+        "kind": { "enum": ["add", "delete", "update"] }
+      },
+      "additionalProperties": false
+    },
+    "sessionItemFileChange": {
+      "type": "object",
+      "required": ["type", "changes", "status"],
+      "properties": {
+        "type": { "const": "file_change" },
+        "changes": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/sessionItemFileUpdate" }
+        },
+        "status": { "enum": ["in_progress", "completed", "failed"] },
+        "diff": { "type": "string" }
+      },
+      "additionalProperties": false
+    },
+    "sessionItemToolCall": {
+      "type": "object",
+      "required": ["type", "tool"],
+      "properties": {
+        "type": { "const": "tool_call" },
+        "tool": { "type": "string" },
+        "arguments": {},
+        "status": {
+          "enum": ["in_progress", "completed", "failed", "declined", "waiting_approval"]
+        },
+        "output": { "type": "string" },
+        "summary": { "type": "string" }
+      },
+      "additionalProperties": false
+    },
+    "sessionItemError": {
+      "type": "object",
+      "required": ["type", "message"],
+      "properties": {
+        "type": { "const": "error" },
+        "message": { "type": "string" },
+        "severity": { "enum": ["warning", "error"] }
+      },
+      "additionalProperties": false
+    },
+    "sessionItemContextCompaction": {
+      "type": "object",
+      "required": [
+        "type",
+        "trigger",
+        "omitted_messages",
+        "estimated_tokens",
+        "summary_used"
+      ],
+      "properties": {
+        "type": { "const": "context_compaction" },
+        "trigger": { "type": "string" },
+        "omitted_messages": { "type": "integer", "minimum": 0 },
+        "estimated_tokens": { "type": "integer", "minimum": 0 },
+        "summary_used": { "type": "boolean" },
+        "summary": { "type": "string" }
+      },
+      "additionalProperties": false
+    },
+    "sessionSearchParams": {
+      "type": "object",
+      "required": ["query"],
+      "properties": {
+        "query": { "type": "string", "minLength": 1 },
+        "session_id": { "type": "string" },
+        "workspace": { "type": "string" },
+        "archived": { "type": "boolean" },
+        "cursor": { "type": "integer", "minimum": 0 },
+        "limit": { "type": "integer", "minimum": 1, "maximum": 100 }
+      },
+      "additionalProperties": false
+    },
+    "sessionSearchMatch": {
+      "type": "object",
+      "required": [
+        "session_id",
+        "workspace",
+        "role",
+        "message_index",
+        "snippet",
+        "match_start",
+        "match_end"
+      ],
+      "properties": {
+        "session_id": { "type": "string" },
+        "title": { "type": "string" },
+        "workspace": { "type": "string" },
+        "role": { "enum": ["user", "assistant"] },
+        "message_index": { "type": "integer", "minimum": 0 },
+        "snippet": { "type": "string" },
+        "match_start": { "type": "integer", "minimum": 0 },
+        "match_end": { "type": "integer", "minimum": 0 }
+      },
+      "additionalProperties": false
+    },
+    "sessionSearchResult": {
+      "type": "object",
+      "required": ["matches"],
+      "properties": {
+        "matches": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/sessionSearchMatch" }
+        },
+        "next_cursor": { "type": "integer", "minimum": 0 }
+      },
+      "additionalProperties": false
+    },
+    "sessionSort": {
+      "type": "string",
+      "enum": ["updated", "created", "title", "messages"]
+    },
+    "sessionListParams": {
+      "type": "object",
+      "properties": {
+        "query": { "type": "string" },
+        "workspace": { "type": "string" },
+        "archived": { "type": "boolean" },
+        "sort": { "$ref": "#/$defs/sessionSort" },
+        "include_hidden": { "type": "boolean" },
+        "cursor": { "type": "integer", "minimum": 0 },
+        "limit": { "type": "integer", "minimum": 0 }
+      },
+      "additionalProperties": false
+    },
+    "sessionListResult": {
+      "type": "object",
+      "required": ["sessions"],
+      "properties": {
+        "sessions": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/sessionInfo" }
+        },
+        "next_cursor": { "type": "integer", "minimum": 0 }
+      },
+      "additionalProperties": false
+    },
+    "sessionRewindParams": {
+      "type": "object",
+      "required": ["session_id", "from_seq"],
+      "properties": {
+        "session_id": { "type": "string" },
+        "from_seq": { "type": "integer", "minimum": 0 }
+      },
+      "additionalProperties": false
+    },
+    "sessionRewindResult": {
+      "type": "object",
+      "required": ["session_id", "from_seq", "prompt"],
+      "properties": {
+        "session_id": { "type": "string" },
+        "from_seq": { "type": "integer", "minimum": 0 },
+        "prompt": { "type": "string" },
+        "attachments": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/attachmentRef" }
+        }
+      },
+      "additionalProperties": false
+    },
+    "promptHistorySearchParams": {
+      "type": "object",
+      "properties": {
+        "query": { "type": "string" },
+        "cursor": { "type": "integer", "minimum": 0 },
+        "limit": { "type": "integer", "minimum": 1, "maximum": 200 }
+      },
+      "additionalProperties": false
+    },
+    "promptHistoryEntry": {
+      "type": "object",
+      "required": ["session_id", "text"],
+      "properties": {
+        "session_id": { "type": "string" },
+        "text": { "type": "string" },
+        "timestamp": { "type": "string" }
+      },
+      "additionalProperties": false
+    },
+    "promptHistorySearchResult": {
+      "type": "object",
+      "required": ["entries"],
+      "properties": {
+        "entries": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/promptHistoryEntry" }
+        },
+        "next_cursor": { "type": "integer", "minimum": 0 }
       },
       "additionalProperties": false
     },
@@ -434,6 +862,58 @@
       },
       "additionalProperties": false
     },
+    "sessionPinParams": {
+      "type": "object",
+      "required": ["session_id", "pinned"],
+      "properties": {
+        "session_id": { "type": "string" },
+        "pinned": { "type": "boolean" }
+      },
+      "additionalProperties": false
+    },
+    "sessionPinResult": {
+      "type": "object",
+      "required": ["pinned"],
+      "properties": {
+        "pinned": { "type": "boolean" }
+      },
+      "additionalProperties": false
+    },
+    "sessionHideParams": {
+      "type": "object",
+      "required": ["session_id", "hidden"],
+      "properties": {
+        "session_id": { "type": "string" },
+        "hidden": { "type": "boolean" }
+      },
+      "additionalProperties": false
+    },
+    "sessionHideResult": {
+      "type": "object",
+      "required": ["hidden"],
+      "properties": {
+        "hidden": { "type": "boolean" }
+      },
+      "additionalProperties": false
+    },
+    "sessionStopParams": {
+      "type": "object",
+      "required": ["session_id"],
+      "properties": {
+        "session_id": { "type": "string" }
+      },
+      "additionalProperties": false
+    },
+    "sessionStopResult": {
+      "type": "object",
+      "required": ["session_id", "stopped"],
+      "properties": {
+        "session_id": { "type": "string" },
+        "stopped": { "type": "boolean" },
+        "turn_id": { "type": "string" }
+      },
+      "additionalProperties": false
+    },
     "sessionInfo": {
       "type": "object",
       "required": [
@@ -451,16 +931,240 @@
         "workspace": { "type": "string" },
         "provider": { "type": "string" },
         "model": { "type": "string" },
+        "name": { "type": "string" },
         "created_at": { "type": "string" },
         "updated_at": { "type": "string" },
         "message_count": { "type": "integer", "minimum": 0 },
+        "turn_state": { "type": "string" },
         "reasoning_effort": { "type": "string" },
         "status": { "type": "string" },
         "task": { "type": "string" },
         "prompt": { "type": "string" },
         "last_message": { "type": "string" },
-        "archived": { "type": "boolean" }
+        "archived": { "type": "boolean" },
+        "pinned": { "type": "boolean" },
+        "hidden": { "type": "boolean" },
+        "kind": { "$ref": "#/$defs/sessionKind" },
+        "parent_session_id": { "type": "string" }
       },
+      "additionalProperties": false
+    },
+    "sessionSideStartParams": {
+      "type": "object",
+      "properties": {
+        "parent_session_id": { "type": "string" },
+        "reuse": { "type": "boolean" }
+      },
+      "additionalProperties": false
+    },
+    "sessionSideStartResult": {
+      "type": "object",
+      "required": ["side", "reused"],
+      "properties": {
+        "side": { "$ref": "#/$defs/sessionInfo" },
+        "reused": { "type": "boolean" }
+      },
+      "additionalProperties": false
+    },
+    "sessionSideListParams": {
+      "type": "object",
+      "properties": {
+        "parent_session_id": { "type": "string" }
+      },
+      "additionalProperties": false
+    },
+    "sessionSideListResult": {
+      "type": "object",
+      "required": ["sides"],
+      "properties": {
+        "sides": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/sessionInfo" }
+        }
+      },
+      "additionalProperties": false
+    },
+    "sessionSideCloseParams": {
+      "type": "object",
+      "required": ["session_id"],
+      "properties": { "session_id": { "type": "string" } },
+      "additionalProperties": false
+    },
+    "sessionSideCloseResult": {
+      "type": "object",
+      "required": ["parent_session_id", "closed"],
+      "properties": {
+        "parent_session_id": { "type": "string" },
+        "closed": { "type": "boolean" }
+      },
+      "additionalProperties": false
+    },
+    "sessionKind": {
+      "type": "string",
+      "enum": ["main", "subagent", "side"]
+    },
+    "subagentStatus": {
+      "type": "string",
+      "enum": [
+        "ready",
+        "working",
+        "waiting_approval",
+        "waiting_input",
+        "completed",
+        "cancelled",
+        "failed",
+        "closed"
+      ]
+    },
+    "subagentInfo": {
+      "type": "object",
+      "required": [
+        "session_id",
+        "parent_session_id",
+        "status",
+        "message_count",
+        "created_at",
+        "updated_at"
+      ],
+      "properties": {
+        "session_id": { "type": "string" },
+        "parent_session_id": { "type": "string" },
+        "name": { "type": "string" },
+        "task": { "type": "string" },
+        "last_message": { "type": "string" },
+        "status": { "$ref": "#/$defs/subagentStatus" },
+        "active_turn_id": { "type": "string" },
+        "message_count": { "type": "integer", "minimum": 0 },
+        "created_at": { "type": "string" },
+        "updated_at": { "type": "string" }
+      },
+      "additionalProperties": false
+    },
+    "subagentSpawnParams": {
+      "type": "object",
+      "required": ["prompt"],
+      "properties": {
+        "parent_session_id": { "type": "string" },
+        "prompt": { "type": "string", "minLength": 1 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 160 }
+      },
+      "additionalProperties": false
+    },
+    "subagentSpawnResult": {
+      "type": "object",
+      "required": ["subagent", "turn_id"],
+      "properties": {
+        "subagent": { "$ref": "#/$defs/subagentInfo" },
+        "turn_id": { "type": "string" }
+      },
+      "additionalProperties": false
+    },
+    "subagentListParams": {
+      "type": "object",
+      "properties": {
+        "parent_session_id": { "type": "string" },
+        "include_closed": { "type": "boolean" }
+      },
+      "additionalProperties": false
+    },
+    "subagentListResult": {
+      "type": "object",
+      "required": ["subagents"],
+      "properties": {
+        "subagents": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/subagentInfo" }
+        }
+      },
+      "additionalProperties": false
+    },
+    "subagentGetParams": {
+      "type": "object",
+      "required": ["session_id"],
+      "properties": { "session_id": { "type": "string" } },
+      "additionalProperties": false
+    },
+    "subagentGetResult": {
+      "type": "object",
+      "required": ["subagent"],
+      "properties": { "subagent": { "$ref": "#/$defs/subagentInfo" } },
+      "additionalProperties": false
+    },
+    "subagentMessageParams": {
+      "type": "object",
+      "required": ["session_id", "prompt"],
+      "properties": {
+        "session_id": { "type": "string" },
+        "prompt": { "type": "string", "minLength": 1 }
+      },
+      "additionalProperties": false
+    },
+    "subagentMessageResult": {
+      "type": "object",
+      "required": ["subagent", "turn_id", "steered"],
+      "properties": {
+        "subagent": { "$ref": "#/$defs/subagentInfo" },
+        "turn_id": { "type": "string" },
+        "steered": { "type": "boolean" }
+      },
+      "additionalProperties": false
+    },
+    "subagentWaitParams": {
+      "type": "object",
+      "required": ["session_id"],
+      "properties": {
+        "session_id": { "type": "string" },
+        "timeout_ms": { "type": "integer", "minimum": 0 }
+      },
+      "additionalProperties": false
+    },
+    "subagentWaitResult": {
+      "type": "object",
+      "required": ["subagent", "done", "timed_out"],
+      "properties": {
+        "subagent": { "$ref": "#/$defs/subagentInfo" },
+        "done": { "type": "boolean" },
+        "timed_out": { "type": "boolean" }
+      },
+      "additionalProperties": false
+    },
+    "subagentInterruptParams": {
+      "type": "object",
+      "required": ["session_id"],
+      "properties": { "session_id": { "type": "string" } },
+      "additionalProperties": false
+    },
+    "subagentInterruptResult": {
+      "type": "object",
+      "required": ["subagent", "interrupted"],
+      "properties": {
+        "subagent": { "$ref": "#/$defs/subagentInfo" },
+        "interrupted": { "type": "boolean" }
+      },
+      "additionalProperties": false
+    },
+    "subagentCloseParams": {
+      "type": "object",
+      "required": ["session_id"],
+      "properties": { "session_id": { "type": "string" } },
+      "additionalProperties": false
+    },
+    "subagentCloseResult": {
+      "type": "object",
+      "required": ["subagent"],
+      "properties": { "subagent": { "$ref": "#/$defs/subagentInfo" } },
+      "additionalProperties": false
+    },
+    "subagentResumeParams": {
+      "type": "object",
+      "required": ["session_id"],
+      "properties": { "session_id": { "type": "string" } },
+      "additionalProperties": false
+    },
+    "subagentResumeResult": {
+      "type": "object",
+      "required": ["subagent"],
+      "properties": { "subagent": { "$ref": "#/$defs/subagentInfo" } },
       "additionalProperties": false
     },
     "turnStartParams": {
@@ -473,7 +1177,148 @@
         "model": { "type": "string" },
         "quality": { "enum": ["fast", "balanced", "deep"] },
         "agent": { "type": "string", "minLength": 1 },
-        "rewind_from_seq": { "type": "integer", "minimum": 1 }
+        "rewind_from_seq": { "type": "integer", "minimum": 1 },
+        "reasoning_effort": { "$ref": "#/$defs/reasoningEffort" },
+        "attachment_ids": {
+          "type": "array",
+          "maxItems": 8,
+          "items": { "type": "string" }
+        },
+        "output_schema": { "type": "object" },
+        "prompt_cache_ttl": { "$ref": "#/$defs/promptCacheTtl" }
+      },
+      "additionalProperties": false
+    },
+    "queuedTurn": {
+      "type": "object",
+      "required": ["id", "prompt"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "prompt": { "type": "string" },
+        "attachment_ids": {
+          "type": "array",
+          "items": { "type": "string" }
+        }
+      },
+      "additionalProperties": false
+    },
+    "queueListParams": {
+      "type": "object",
+      "required": ["session_id"],
+      "properties": { "session_id": { "type": "string" } },
+      "additionalProperties": false
+    },
+    "queueListResult": {
+      "type": "object",
+      "required": ["queue"],
+      "properties": {
+        "queue": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/queuedTurn" }
+        }
+      },
+      "additionalProperties": false
+    },
+    "queueEnqueueParams": {
+      "type": "object",
+      "required": ["session_id", "prompt"],
+      "properties": {
+        "session_id": { "type": "string" },
+        "id": { "type": "string", "minLength": 1 },
+        "prompt": { "type": "string" },
+        "attachment_ids": {
+          "type": "array",
+          "items": { "type": "string" }
+        }
+      },
+      "additionalProperties": false
+    },
+    "queueEnqueueResult": {
+      "type": "object",
+      "required": ["queued", "queue"],
+      "properties": {
+        "queued": { "$ref": "#/$defs/queuedTurn" },
+        "queue": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/queuedTurn" }
+        }
+      },
+      "additionalProperties": false
+    },
+    "queueRemoveParams": {
+      "type": "object",
+      "required": ["session_id", "queue_id"],
+      "properties": {
+        "session_id": { "type": "string" },
+        "queue_id": { "type": "string" }
+      },
+      "additionalProperties": false
+    },
+    "queueRemoveResult": {
+      "type": "object",
+      "required": ["removed", "queue"],
+      "properties": {
+        "removed": { "type": "boolean" },
+        "queue": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/queuedTurn" }
+        }
+      },
+      "additionalProperties": false
+    },
+    "queueRunNextParams": {
+      "type": "object",
+      "required": ["session_id"],
+      "properties": { "session_id": { "type": "string" } },
+      "additionalProperties": false
+    },
+    "queueRunNextResult": {
+      "type": "object",
+      "required": ["started", "queue"],
+      "properties": {
+        "started": { "type": "boolean" },
+        "turn": {
+          "type": "object",
+          "required": ["turn_id", "provider", "model"],
+          "properties": {
+            "turn_id": { "type": "string" },
+            "provider": { "type": "string" },
+            "model": { "type": "string" }
+          },
+          "additionalProperties": false
+        },
+        "queue": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/queuedTurn" }
+        }
+      },
+      "additionalProperties": false
+    },
+    "turnSteerParams": {
+      "type": "object",
+      "required": ["session_id", "prompt"],
+      "properties": {
+        "session_id": { "type": "string" },
+        "queue_id": { "type": "string", "minLength": 1 },
+        "prompt": { "type": "string" },
+        "attachment_ids": {
+          "type": "array",
+          "items": { "type": "string" }
+        }
+      },
+      "additionalProperties": false
+    },
+    "turnSteerResult": {
+      "type": "object",
+      "required": ["turn_id", "steered", "queue"],
+      "properties": {
+        "turn_id": { "type": "string" },
+        "steered": { "type": "boolean" },
+        "queued": { "$ref": "#/$defs/queuedTurn" },
+        "queue": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/queuedTurn" }
+        }
       },
       "additionalProperties": false
     },
@@ -545,7 +1390,8 @@
         "high",
         "xhigh",
         "max",
-        "ultra"
+        "ultra",
+        "persistent"
       ]
     },
     "outputVerbosity": {
@@ -553,6 +1399,9 @@
     },
     "reasoningSummary": {
       "enum": ["auto", "off", "detailed"]
+    },
+    "promptCacheTtl": {
+      "enum": ["30m", "12h"]
     },
     "personalStyle": {
       "enum": ["default", "friendly", "professional"]
@@ -599,6 +1448,322 @@
       },
       "additionalProperties": false
     },
+    "contextSourceKind": {
+      "enum": [
+        "instructions",
+        "memory",
+        "skills",
+        "hook",
+        "mcp_resource",
+        "personalization",
+        "output_style",
+        "reasoning_summary",
+        "custom_instructions",
+        "persistent_mode"
+      ]
+    },
+    "contextSource": {
+      "type": "object",
+      "required": ["kind", "label", "bytes"],
+      "properties": {
+        "kind": { "$ref": "#/$defs/contextSourceKind" },
+        "label": { "type": "string" },
+        "path": { "type": "string" },
+        "bytes": { "type": "integer", "minimum": 0 },
+        "truncated": { "type": "boolean" }
+      },
+      "additionalProperties": false
+    },
+    "hookListParams": {
+      "type": "object",
+      "properties": {
+        "event": { "type": "string" }
+      },
+      "additionalProperties": false
+    },
+    "hookInfo": {
+      "type": "object",
+      "required": ["event", "index", "command"],
+      "properties": {
+        "event": { "type": "string" },
+        "index": { "type": "integer", "minimum": 0 },
+        "command": { "type": "string" }
+      },
+      "additionalProperties": false
+    },
+    "hookListResult": {
+      "type": "object",
+      "required": ["hooks"],
+      "properties": {
+        "hooks": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/hookInfo" }
+        }
+      },
+      "additionalProperties": false
+    },
+    "mcpToolInfo": {
+      "type": "object",
+      "required": ["name", "description", "source"],
+      "properties": {
+        "name": { "type": "string" },
+        "description": { "type": "string" },
+        "source": { "type": "string" }
+      },
+      "additionalProperties": false
+    },
+    "mcpServerInfo": {
+      "type": "object",
+      "required": [
+        "name",
+        "enabled",
+        "connected",
+        "capabilities",
+        "tool_count",
+        "resource_count",
+        "template_count",
+        "prompt_count"
+      ],
+      "properties": {
+        "name": { "type": "string" },
+        "enabled": { "type": "boolean" },
+        "connected": { "type": "boolean" },
+        "error": { "type": "string" },
+        "capabilities": { "type": "array", "items": { "type": "string" } },
+        "tool_count": { "type": "integer", "minimum": 0 },
+        "resource_count": { "type": "integer", "minimum": 0 },
+        "template_count": { "type": "integer", "minimum": 0 },
+        "prompt_count": { "type": "integer", "minimum": 0 }
+      },
+      "additionalProperties": false
+    },
+    "mcpResourceInfo": {
+      "type": "object",
+      "required": ["server", "uri", "name", "description"],
+      "properties": {
+        "server": { "type": "string" },
+        "uri": { "type": "string" },
+        "name": { "type": "string" },
+        "description": { "type": "string" },
+        "mime_type": { "type": "string" }
+      },
+      "additionalProperties": false
+    },
+    "mcpResourceTemplateInfo": {
+      "type": "object",
+      "required": ["server", "uri_template", "name", "description"],
+      "properties": {
+        "server": { "type": "string" },
+        "uri_template": { "type": "string" },
+        "name": { "type": "string" },
+        "description": { "type": "string" },
+        "mime_type": { "type": "string" }
+      },
+      "additionalProperties": false
+    },
+    "mcpPromptArgumentInfo": {
+      "type": "object",
+      "required": ["name", "description", "required"],
+      "properties": {
+        "name": { "type": "string" },
+        "description": { "type": "string" },
+        "required": { "type": "boolean" }
+      },
+      "additionalProperties": false
+    },
+    "mcpPromptInfo": {
+      "type": "object",
+      "required": ["server", "name", "description", "arguments"],
+      "properties": {
+        "server": { "type": "string" },
+        "name": { "type": "string" },
+        "description": { "type": "string" },
+        "arguments": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/mcpPromptArgumentInfo" }
+        }
+      },
+      "additionalProperties": false
+    },
+    "mcpInspectResult": {
+      "type": "object",
+      "required": ["servers", "tools", "resources", "templates", "prompts"],
+      "properties": {
+        "servers": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/mcpServerInfo" }
+        },
+        "tools": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/mcpToolInfo" }
+        },
+        "resources": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/mcpResourceInfo" }
+        },
+        "templates": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/mcpResourceTemplateInfo" }
+        },
+        "prompts": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/mcpPromptInfo" }
+        },
+        "subscriptions": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/mcpResourceSubscriptionInfo" }
+        }
+      },
+      "additionalProperties": false
+    },
+    "mcpResourceSubscriptionInfo": {
+      "type": "object",
+      "required": ["server", "uri"],
+      "properties": {
+        "server": { "type": "string" },
+        "uri": { "type": "string" }
+      },
+      "additionalProperties": false
+    },
+    "mcpResourceSubscribeParams": {
+      "type": "object",
+      "required": ["server", "uri"],
+      "properties": {
+        "server": { "type": "string", "minLength": 1 },
+        "uri": { "type": "string", "minLength": 1 }
+      },
+      "additionalProperties": false
+    },
+    "mcpResourceSubscribeResult": {
+      "type": "object",
+      "required": ["server", "uri", "subscribed"],
+      "properties": {
+        "server": { "type": "string" },
+        "uri": { "type": "string" },
+        "subscribed": { "const": true }
+      },
+      "additionalProperties": false
+    },
+    "mcpResourceUnsubscribeParams": {
+      "type": "object",
+      "required": ["server", "uri"],
+      "properties": {
+        "server": { "type": "string", "minLength": 1 },
+        "uri": { "type": "string", "minLength": 1 }
+      },
+      "additionalProperties": false
+    },
+    "mcpResourceUnsubscribeResult": {
+      "type": "object",
+      "required": ["server", "uri", "subscribed"],
+      "properties": {
+        "server": { "type": "string" },
+        "uri": { "type": "string" },
+        "subscribed": { "const": false }
+      },
+      "additionalProperties": false
+    },
+    "mcpEventKind": {
+      "enum": [
+        "resource_updated",
+        "resources_list_changed",
+        "tools_list_changed",
+        "prompts_list_changed"
+      ]
+    },
+    "mcpEventNotification": {
+      "type": "object",
+      "required": ["jsonrpc", "kl_protocol", "method", "params"],
+      "properties": {
+        "jsonrpc": { "const": "2.0" },
+        "kl_protocol": { "const": 1 },
+        "method": { "const": "mcp.event" },
+        "params": {
+          "type": "object",
+          "required": ["server", "kind"],
+          "properties": {
+            "server": { "type": "string" },
+            "kind": { "$ref": "#/$defs/mcpEventKind" },
+            "uri": { "type": "string" }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "mcpReloadResult": {
+      "$ref": "#/$defs/mcpInspectResult"
+    },
+    "mcpResourceReadParams": {
+      "type": "object",
+      "required": ["server", "uri"],
+      "properties": {
+        "server": { "type": "string" },
+        "uri": { "type": "string" }
+      },
+      "additionalProperties": false
+    },
+    "mcpResourceContentInfo": {
+      "type": "object",
+      "required": ["uri", "truncated"],
+      "properties": {
+        "uri": { "type": "string" },
+        "mime_type": { "type": "string" },
+        "text": { "type": "string" },
+        "blob": { "type": "string" },
+        "truncated": { "type": "boolean" }
+      },
+      "additionalProperties": false
+    },
+    "mcpResourceReadResult": {
+      "type": "object",
+      "required": ["server", "uri", "contents"],
+      "properties": {
+        "server": { "type": "string" },
+        "uri": { "type": "string" },
+        "contents": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/mcpResourceContentInfo" }
+        }
+      },
+      "additionalProperties": false
+    },
+    "mcpPromptGetParams": {
+      "type": "object",
+      "required": ["server", "name"],
+      "properties": {
+        "server": { "type": "string" },
+        "name": { "type": "string" },
+        "arguments": {
+          "type": "object",
+          "additionalProperties": { "type": "string" }
+        }
+      },
+      "additionalProperties": false
+    },
+    "mcpPromptMessage": {
+      "type": "object",
+      "required": ["role", "text"],
+      "properties": {
+        "role": { "type": "string" },
+        "text": { "type": "string" }
+      },
+      "additionalProperties": false
+    },
+    "mcpPromptGetResult": {
+      "type": "object",
+      "required": ["server", "name", "messages"],
+      "properties": {
+        "server": { "type": "string" },
+        "name": { "type": "string" },
+        "description": { "type": "string" },
+        "messages": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/mcpPromptMessage" }
+        }
+      },
+      "additionalProperties": false
+    },
     "sessionStatusParams": {
       "type": "object",
       "properties": {
@@ -633,8 +1798,100 @@
         },
         "max_output_tokens": { "type": "integer", "minimum": 1 },
         "turn_active": { "type": "boolean" },
+        "context_used_tokens": { "type": "integer", "minimum": 0 },
+        "context_remaining_tokens": { "type": "integer", "minimum": 0 },
+        "effective_context_budget_tokens": { "type": "integer", "minimum": 0 },
+        "turn_state": { "type": "string" },
+        "reasoning_effort": { "type": "string" },
+        "reasoning_efforts": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/reasoningEffort" }
+        },
+        "name": { "type": "string" },
+        "rollout_path": { "type": "string" },
+        "goal": {
+          "oneOf": [
+            { "$ref": "#/$defs/sessionGoal" },
+            { "type": "null" }
+          ]
+        },
         "approval_mode": { "$ref": "#/$defs/approvalMode" },
         "sandbox": { "$ref": "#/$defs/sandboxSummary" }
+      },
+      "additionalProperties": false
+    },
+    "sessionContextParams": {
+      "type": "object",
+      "properties": {
+        "session_id": { "type": "string" }
+      },
+      "additionalProperties": false
+    },
+    "sessionContextResult": {
+      "type": "object",
+      "required": [
+        "session_id",
+        "workspace",
+        "provider",
+        "model",
+        "context_window",
+        "compact_threshold",
+        "max_output_tokens",
+        "effective_context_budget_tokens",
+        "context_used_tokens",
+        "context_remaining_tokens",
+        "window_messages",
+        "history_messages",
+        "context_start",
+        "sources"
+      ],
+      "properties": {
+        "session_id": { "type": "string" },
+        "workspace": { "type": "string" },
+        "provider": { "type": "string" },
+        "model": { "type": "string" },
+        "context_window": { "type": "integer", "minimum": 1 },
+        "compact_threshold": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "max_output_tokens": { "type": "integer", "minimum": 1 },
+        "effective_context_budget_tokens": { "type": "integer", "minimum": 1 },
+        "context_used_tokens": { "type": "integer", "minimum": 0 },
+        "context_remaining_tokens": { "type": "integer", "minimum": 0 },
+        "window_messages": { "type": "integer", "minimum": 0 },
+        "history_messages": { "type": "integer", "minimum": 0 },
+        "context_start": { "type": "integer", "minimum": 0 },
+        "sources": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/contextSource" }
+        }
+      },
+      "additionalProperties": false
+    },
+    "sessionNewContextParams": {
+      "type": "object",
+      "properties": {
+        "session_id": { "type": "string" }
+      },
+      "additionalProperties": false
+    },
+    "sessionNewContextResult": {
+      "type": "object",
+      "required": [
+        "session_id",
+        "window_messages_before",
+        "window_messages_after",
+        "preserved_messages",
+        "context_start"
+      ],
+      "properties": {
+        "session_id": { "type": "string" },
+        "window_messages_before": { "type": "integer", "minimum": 0 },
+        "window_messages_after": { "type": "integer", "minimum": 0 },
+        "preserved_messages": { "type": "integer", "minimum": 0 },
+        "context_start": { "type": "integer", "minimum": 0 }
       },
       "additionalProperties": false
     },
@@ -684,6 +1941,413 @@
           "type": "number",
           "minimum": 0,
           "maximum": 1
+        }
+      },
+      "additionalProperties": false
+    },
+    "skillSetEnabledParams": {
+      "type": "object",
+      "required": ["session_id", "name", "enabled"],
+      "properties": {
+        "session_id": { "type": "string" },
+        "name": { "type": "string" },
+        "enabled": { "type": "boolean" }
+      },
+      "additionalProperties": false
+    },
+    "skillSetEnabledResult": {
+      "type": "object",
+      "required": ["name", "enabled"],
+      "properties": {
+        "name": { "type": "string" },
+        "enabled": { "type": "boolean" }
+      },
+      "additionalProperties": false
+    },
+    "sessionRecapParams": {
+      "type": "object",
+      "properties": {
+        "session_id": { "type": "string" }
+      },
+      "additionalProperties": false
+    },
+    "sessionRecapResult": {
+      "type": "object",
+      "required": ["summary", "messages", "provider", "model"],
+      "properties": {
+        "summary": { "type": "string" },
+        "messages": { "type": "integer", "minimum": 0 },
+        "provider": { "type": "string" },
+        "model": { "type": "string" }
+      },
+      "additionalProperties": false
+    },
+    "goalStatus": {
+      "enum": [
+        "active",
+        "paused",
+        "blocked",
+        "usage_limited",
+        "budget_limited",
+        "complete"
+      ]
+    },
+    "sessionGoal": {
+      "type": "object",
+      "required": [
+        "objective",
+        "status",
+        "created_at_unix_ms",
+        "updated_at_unix_ms"
+      ],
+      "properties": {
+        "objective": { "type": "string", "minLength": 1 },
+        "status": { "$ref": "#/$defs/goalStatus" },
+        "token_budget": { "type": "integer", "minimum": 1 },
+        "tokens_used": { "type": "integer", "minimum": 0 },
+        "time_used_seconds": { "type": "integer", "minimum": 0 },
+        "created_at_unix_ms": { "type": "integer", "minimum": 0 },
+        "updated_at_unix_ms": { "type": "integer", "minimum": 0 }
+      },
+      "additionalProperties": false
+    },
+    "sessionGoalGetParams": {
+      "type": "object",
+      "properties": {
+        "session_id": { "type": "string" }
+      },
+      "additionalProperties": false
+    },
+    "sessionGoalGetResult": {
+      "type": "object",
+      "properties": {
+        "goal": {
+          "oneOf": [
+            { "$ref": "#/$defs/sessionGoal" },
+            { "type": "null" }
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "sessionGoalSetParams": {
+      "type": "object",
+      "properties": {
+        "session_id": { "type": "string" },
+        "objective": { "type": "string", "minLength": 1 },
+        "status": { "$ref": "#/$defs/goalStatus" },
+        "token_budget": { "type": "integer", "minimum": 1 },
+        "clear_token_budget": { "type": "boolean" }
+      },
+      "additionalProperties": false
+    },
+    "sessionGoalSetResult": {
+      "type": "object",
+      "required": ["goal"],
+      "properties": {
+        "goal": { "$ref": "#/$defs/sessionGoal" }
+      },
+      "additionalProperties": false
+    },
+    "sessionGoalClearParams": {
+      "type": "object",
+      "properties": {
+        "session_id": { "type": "string" }
+      },
+      "additionalProperties": false
+    },
+    "sessionGoalClearResult": {
+      "type": "object",
+      "required": ["cleared"],
+      "properties": {
+        "cleared": { "type": "boolean" }
+      },
+      "additionalProperties": false
+    },
+    "sessionCdParams": {
+      "type": "object",
+      "required": ["path"],
+      "properties": {
+        "session_id": { "type": "string" },
+        "path": { "type": "string" }
+      },
+      "additionalProperties": false
+    },
+    "sessionCdResult": {
+      "type": "object",
+      "required": ["session_id", "workspace"],
+      "properties": {
+        "session_id": { "type": "string" },
+        "workspace": { "type": "string" }
+      },
+      "additionalProperties": false
+    },
+    "processStatus": {
+      "enum": ["running", "exited", "stopped", "lost"]
+    },
+    "processInfo": {
+      "type": "object",
+      "required": [
+        "id",
+        "session_id",
+        "command",
+        "workspace",
+        "status",
+        "pty",
+        "started_at_unix_ms"
+      ],
+      "properties": {
+        "id": { "type": "string" },
+        "session_id": { "type": "string" },
+        "command": { "type": "string" },
+        "workspace": { "type": "string" },
+        "pid": { "type": "integer", "minimum": 0 },
+        "status": { "$ref": "#/$defs/processStatus" },
+        "exit_code": { "type": "integer" },
+        "pty": { "type": "boolean" },
+        "started_at_unix_ms": { "type": "integer", "minimum": 0 },
+        "output_truncated": { "type": "boolean" }
+      },
+      "additionalProperties": false
+    },
+    "processListParams": {
+      "type": "object",
+      "properties": {
+        "session_id": { "type": "string" },
+        "include_finished": { "type": "boolean" }
+      },
+      "additionalProperties": false
+    },
+    "processListResult": {
+      "type": "object",
+      "required": ["processes"],
+      "properties": {
+        "processes": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/processInfo" }
+        }
+      },
+      "additionalProperties": false
+    },
+    "processSpawnParams": {
+      "type": "object",
+      "required": ["session_id", "command"],
+      "properties": {
+        "session_id": { "type": "string" },
+        "command": { "type": "string", "minLength": 1 }
+      },
+      "additionalProperties": false
+    },
+    "processSpawnResult": {
+      "type": "object",
+      "required": ["process"],
+      "properties": {
+        "process": { "$ref": "#/$defs/processInfo" }
+      },
+      "additionalProperties": false
+    },
+    "processReadParams": {
+      "type": "object",
+      "required": ["process_id"],
+      "properties": {
+        "process_id": { "type": "string" },
+        "cursor": { "type": "integer", "minimum": 0 },
+        "limit": { "type": "integer", "minimum": 1 },
+        "tail": { "type": "boolean" }
+      },
+      "additionalProperties": false
+    },
+    "processReadResult": {
+      "type": "object",
+      "required": ["process", "output", "next_cursor", "truncated"],
+      "properties": {
+        "process": { "$ref": "#/$defs/processInfo" },
+        "output": { "type": "string" },
+        "next_cursor": { "type": "integer", "minimum": 0 },
+        "truncated": { "type": "boolean" }
+      },
+      "additionalProperties": false
+    },
+    "processWriteParams": {
+      "type": "object",
+      "required": ["process_id", "input"],
+      "properties": {
+        "process_id": { "type": "string" },
+        "input": { "type": "string" }
+      },
+      "additionalProperties": false
+    },
+    "processWriteResult": {
+      "type": "object",
+      "required": ["process"],
+      "properties": {
+        "process": { "$ref": "#/$defs/processInfo" }
+      },
+      "additionalProperties": false
+    },
+    "processResizeParams": {
+      "type": "object",
+      "required": ["process_id", "rows", "cols"],
+      "properties": {
+        "process_id": { "type": "string" },
+        "rows": { "type": "integer", "minimum": 1, "maximum": 500 },
+        "cols": { "type": "integer", "minimum": 1, "maximum": 500 }
+      },
+      "additionalProperties": false
+    },
+    "processResizeResult": {
+      "type": "object",
+      "required": ["process"],
+      "properties": {
+        "process": { "$ref": "#/$defs/processInfo" }
+      },
+      "additionalProperties": false
+    },
+    "processTerminateParams": {
+      "type": "object",
+      "required": ["process_id"],
+      "properties": {
+        "process_id": { "type": "string" }
+      },
+      "additionalProperties": false
+    },
+    "processTerminateResult": {
+      "type": "object",
+      "required": ["process"],
+      "properties": {
+        "process": { "$ref": "#/$defs/processInfo" }
+      },
+      "additionalProperties": false
+    },
+    "processCleanParams": {
+      "type": "object",
+      "required": ["session_id"],
+      "properties": {
+        "session_id": { "type": "string" }
+      },
+      "additionalProperties": false
+    },
+    "processCleanResult": {
+      "type": "object",
+      "required": ["stopped", "removed"],
+      "properties": {
+        "stopped": { "type": "integer", "minimum": 0 },
+        "removed": { "type": "integer", "minimum": 0 }
+      },
+      "additionalProperties": false
+    },
+    "processEventNotification": {
+      "type": "object",
+      "required": ["jsonrpc", "kl_protocol", "method", "params"],
+      "properties": {
+        "jsonrpc": { "const": "2.0" },
+        "kl_protocol": { "const": 1 },
+        "method": { "const": "process.event" },
+        "params": {
+          "type": "object",
+          "required": ["session_id", "process"],
+          "properties": {
+            "session_id": { "type": "string" },
+            "process": { "$ref": "#/$defs/processInfo" },
+            "start_cursor": { "type": "integer", "minimum": 0 },
+            "next_cursor": { "type": "integer", "minimum": 0 },
+            "output": { "type": "string" },
+            "truncated": { "type": "boolean" }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "workspaceDiffParams": {
+      "type": "object",
+      "properties": {
+        "session_id": { "type": "string" },
+        "base": { "type": "string" }
+      },
+      "additionalProperties": false
+    },
+    "workspaceDiffResult": {
+      "type": "object",
+      "required": ["workspace", "diff"],
+      "properties": {
+        "workspace": { "type": "string" },
+        "diff": { "type": "string" }
+      },
+      "additionalProperties": false
+    },
+    "workspaceTrustParams": {
+      "type": "object",
+      "properties": {
+        "workspace": { "type": "string" }
+      },
+      "additionalProperties": false
+    },
+    "workspaceTrustResult": {
+      "type": "object",
+      "required": ["workspace", "project_root", "trusted"],
+      "properties": {
+        "workspace": { "type": "string" },
+        "project_root": { "type": "string" },
+        "trusted": { "type": "boolean" }
+      },
+      "additionalProperties": false
+    },
+    "workspaceTrustGetParams": {
+      "type": "object",
+      "properties": {
+        "workspace": { "type": "string" }
+      },
+      "additionalProperties": false
+    },
+    "projectTrustState": {
+      "enum": ["trusted", "unset", "untrusted"]
+    },
+    "workspaceTrustGetResult": {
+      "type": "object",
+      "required": ["workspace", "project_root", "state"],
+      "properties": {
+        "workspace": { "type": "string" },
+        "project_root": { "type": "string" },
+        "state": { "$ref": "#/$defs/projectTrustState" }
+      },
+      "additionalProperties": false
+    },
+    "workspaceWorktreeAction": {
+      "enum": ["list", "create", "remove"]
+    },
+    "workspaceWorktreeParams": {
+      "type": "object",
+      "required": ["action"],
+      "properties": {
+        "session_id": { "type": "string" },
+        "action": { "$ref": "#/$defs/workspaceWorktreeAction" },
+        "name": { "type": "string", "minLength": 1 }
+      },
+      "additionalProperties": false
+    },
+    "workspaceWorktreeEntry": {
+      "type": "object",
+      "required": ["name", "path", "head"],
+      "properties": {
+        "name": { "type": "string" },
+        "path": { "type": "string" },
+        "head": { "type": "string" },
+        "branch": { "type": "string" }
+      },
+      "additionalProperties": false
+    },
+    "workspaceWorktreeResult": {
+      "type": "object",
+      "required": ["workspace", "action", "summary", "output"],
+      "properties": {
+        "workspace": { "type": "string" },
+        "action": { "$ref": "#/$defs/workspaceWorktreeAction" },
+        "summary": { "type": "string" },
+        "output": { "type": "string" },
+        "worktrees": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/workspaceWorktreeEntry" }
         }
       },
       "additionalProperties": false
@@ -905,13 +2569,56 @@
       },
       "additionalProperties": false
     },
+    "itemEvent": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["type", "item"],
+          "properties": {
+            "type": { "const": "item.started" },
+            "item": { "$ref": "#/$defs/itemTurnItem" }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": ["type", "item"],
+          "properties": {
+            "type": { "const": "item.updated" },
+            "item": { "$ref": "#/$defs/itemTurnItem" }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": ["type", "item"],
+          "properties": {
+            "type": { "const": "item.completed" },
+            "item": { "$ref": "#/$defs/itemTurnItem" }
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
+    "itemTurnItem": {
+      "type": "object",
+      "required": ["id", "type"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "type": { "type": "string", "minLength": 1 }
+      }
+    },
     "eventRecord": {
       "type": "object",
       "required": ["session_id", "seq", "event"],
       "properties": {
         "session_id": { "type": "string" },
         "seq": { "type": "integer", "minimum": 1 },
-        "event": { "$ref": "#/$defs/coreEvent" }
+        "event": { "$ref": "#/$defs/coreEvent" },
+        "items": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/itemEvent" }
+        }
       },
       "additionalProperties": false
     },
@@ -1006,6 +2713,148 @@
       },
       "additionalProperties": false
     },
+    "questionOption": {
+      "type": "object",
+      "required": ["label"],
+      "properties": {
+        "label": { "type": "string", "minLength": 1 },
+        "description": { "type": "string" }
+      },
+      "additionalProperties": false
+    },
+    "userQuestion": {
+      "type": "object",
+      "required": ["id", "question"],
+      "properties": {
+        "id": { "type": "string" },
+        "header": { "type": "string" },
+        "question": { "type": "string", "minLength": 1 },
+        "options": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/questionOption" }
+        },
+        "multiple": { "type": "boolean" },
+        "allow_other": { "type": "boolean" }
+      },
+      "additionalProperties": false
+    },
+    "userInputAction": {
+      "enum": ["submit", "cancel"]
+    },
+    "userInputAnswer": {
+      "oneOf": [
+        { "type": "string" },
+        { "type": "boolean" },
+        { "type": "array", "items": { "type": "string" } }
+      ]
+    },
+    "userInputRespondParams": {
+      "type": "object",
+      "required": ["session_id", "request_id", "action"],
+      "properties": {
+        "session_id": { "type": "string" },
+        "request_id": { "type": "string" },
+        "action": { "$ref": "#/$defs/userInputAction" },
+        "answers": {
+          "type": "object",
+          "additionalProperties": { "$ref": "#/$defs/userInputAnswer" }
+        }
+      },
+      "additionalProperties": false
+    },
+    "userInputRespondResult": {
+      "type": "object",
+      "required": ["accepted"],
+      "properties": {
+        "accepted": { "type": "boolean" }
+      },
+      "additionalProperties": false
+    },
+    "permissionGrantScope": {
+      "enum": ["turn", "session"]
+    },
+    "networkPermissions": {
+      "type": "object",
+      "properties": {
+        "enabled": { "type": "boolean" }
+      },
+      "additionalProperties": false
+    },
+    "fileSystemAccessMode": {
+      "enum": ["read", "write", "deny", "none"]
+    },
+    "fileSystemPath": {
+      "type": "object",
+      "required": ["type"],
+      "properties": {
+        "type": { "enum": ["path", "glob_pattern", "special"] },
+        "path": { "type": "string" },
+        "pattern": { "type": "string" },
+        "value": { "type": "object" }
+      },
+      "additionalProperties": false
+    },
+    "fileSystemSandboxEntry": {
+      "type": "object",
+      "required": ["path", "access"],
+      "properties": {
+        "path": { "$ref": "#/$defs/fileSystemPath" },
+        "access": { "$ref": "#/$defs/fileSystemAccessMode" },
+        "missing_path_behavior": { "enum": ["skip"] }
+      },
+      "additionalProperties": false
+    },
+    "fileSystemPermissions": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "read": { "type": "array", "items": { "type": "string" } },
+            "write": { "type": "array", "items": { "type": "string" } }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "entries": {
+              "type": "array",
+              "items": { "$ref": "#/$defs/fileSystemSandboxEntry" }
+            },
+            "glob_scan_max_depth": { "type": "integer", "minimum": 0 }
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
+    "requestPermissionProfile": {
+      "type": "object",
+      "properties": {
+        "network": { "$ref": "#/$defs/networkPermissions" },
+        "file_system": { "$ref": "#/$defs/fileSystemPermissions" }
+      },
+      "additionalProperties": false
+    },
+    "permissionsRequestRespondParams": {
+      "type": "object",
+      "required": ["session_id", "request_id", "permissions"],
+      "properties": {
+        "session_id": { "type": "string" },
+        "request_id": { "type": "string" },
+        "permissions": { "$ref": "#/$defs/requestPermissionProfile" },
+        "scope": { "$ref": "#/$defs/permissionGrantScope" },
+        "strict_auto_review": { "type": "boolean" }
+      },
+      "additionalProperties": false
+    },
+    "permissionsRequestRespondResult": {
+      "type": "object",
+      "required": ["accepted"],
+      "properties": {
+        "accepted": { "type": "boolean" }
+      },
+      "additionalProperties": false
+    },
     "coreEvent": {
       "type": "object",
       "required": ["type"],
@@ -1018,14 +2867,26 @@
             "turn.started",
             "turn.delta",
             "turn.reasoning",
+            "plan.delta",
+            "hook.prompt",
+            "web_search",
+            "plan.updated",
             "tool.started",
             "tool.output",
             "tool.approval.requested",
             "tool.approval.resolved",
+            "user.input.requested",
+            "user.input.resolved",
+            "permissions.requested",
+            "permissions.resolved",
             "tool.completed",
             "sandbox.violation",
             "audit.recorded",
             "context.compacted",
+            "context.sources",
+            "context.window_reset",
+            "goal.updated",
+            "subagent.activity",
             "turn.completed",
             "turn.failed"
           ]
@@ -1047,7 +2908,11 @@
           "properties": {
             "session_id": { "type": "string" },
             "seq": { "type": "integer", "minimum": 1 },
-            "event": { "$ref": "#/$defs/coreEvent" }
+            "event": { "$ref": "#/$defs/coreEvent" },
+            "items": {
+              "type": "array",
+              "items": { "$ref": "#/$defs/itemEvent" }
+            }
           },
           "additionalProperties": false
         }

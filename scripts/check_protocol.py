@@ -12,7 +12,6 @@ ReadFile = Callable[[str], str | None]
 
 PROTOCOL_RS = "crates/kl-protocol/src/lib.rs"
 METHODS_SCHEMA = "schemas/protocol/v1/methods.schema.json"
-CSHARP_PROTOCOL = "sdk/Kl.Client/Protocol.cs"
 
 METHOD_NAME = re.compile(r"^[a-z][a-z0-9_]*(\.[a-z0-9_]+)*$")
 SCHEMA_ROOT_OWNERS = {
@@ -64,10 +63,6 @@ def extract_rust_events(text: str) -> list[str] | None:
         return None
     return re.findall(r'#\[serde\(rename = "([^"]+)"\)\]', block)
 
-
-def extract_csharp_methods(text: str) -> list[str]:
-    values = re.findall(r'public const string \w+ = "([^"]+)";', text)
-    return [value for value in values if METHOD_NAME.fullmatch(value)]
 
 
 def extract_schema_roots(schema: dict[str, Any]) -> list[str]:
@@ -124,13 +119,10 @@ def check_protocol(read: ReadFile) -> dict[str, list[dict[str, str]]]:
     failures: list[dict[str, str]] = []
     rust_text = read(PROTOCOL_RS)
     schema_text = read(METHODS_SCHEMA)
-    csharp_text = read(CSHARP_PROTOCOL)
     if rust_text is None:
         return {"failures": [{"id": "rust-missing", "detail": f"{PROTOCOL_RS}: file is missing"}]}
     if schema_text is None:
         return {"failures": [{"id": "schema-missing", "detail": f"{METHODS_SCHEMA}: file is missing"}]}
-    if csharp_text is None:
-        return {"failures": [{"id": "csharp-missing", "detail": f"{CSHARP_PROTOCOL}: file is missing"}]}
 
     try:
         schema = json.loads(schema_text)
@@ -151,7 +143,6 @@ def check_protocol(read: ReadFile) -> dict[str, list[dict[str, str]]]:
 
     schema_roots = set(extract_schema_roots(schema))
     schema_events = set(extract_schema_events(schema))
-    csharp_methods = set(extract_csharp_methods(csharp_text))
 
     for method in rust_methods:
         if method == "event" or method in UNSCHEMATIZED_METHODS:
@@ -184,24 +175,6 @@ def check_protocol(read: ReadFile) -> dict[str, list[dict[str, str]]]:
         if event not in rust_events:
             failures.append({"id": "event-missing-in-rust", "detail": f"event {event} is missing from {PROTOCOL_RS}"})
 
-    for method in rust_methods:
-        if method not in csharp_methods:
-            failures.append(
-                {
-                    "id": "method-missing-in-csharp",
-                    "detail": f"method {method} has no constant in {CSHARP_PROTOCOL}",
-                }
-            )
-
-    for method in sorted(csharp_methods):
-        if method not in rust_methods:
-            failures.append(
-                {
-                    "id": "csharp-method-unknown",
-                    "detail": f"{CSHARP_PROTOCOL} declares {method} but {PROTOCOL_RS} has no such method",
-                }
-            )
-
     return {"failures": failures}
 
 
@@ -218,7 +191,7 @@ def main() -> int:
     if failures:
         print(f"protocol check: {len(failures)} mismatches", file=sys.stderr)
         return 1
-    print("protocol check: Rust methods and events match the schema and C#")
+    print("protocol check: Rust methods and events match the schema")
     return 0
 
 

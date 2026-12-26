@@ -158,7 +158,7 @@ struct Captured {
     truncated: bool,
 }
 
-fn kill(child: &mut Box<dyn Child + Send + Sync>) {
+pub(crate) fn kill(child: &mut Box<dyn Child + Send + Sync>) {
     #[cfg(windows)]
     if let Some(pid) = child.process_id() {
         let _ = std::process::Command::new("taskkill")

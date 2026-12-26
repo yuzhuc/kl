@@ -14,6 +14,8 @@ pub struct ModelCatalogEntry {
     pub supports_tools: bool,
     pub supports_cache: bool,
     pub supports_vision: bool,
+    pub supports_reasoning_summary: bool,
+    pub supports_verbosity: bool,
 }
 
 const GPT_5: ModelCatalogEntry = ModelCatalogEntry {
@@ -25,6 +27,8 @@ const GPT_5: ModelCatalogEntry = ModelCatalogEntry {
     supports_tools: true,
     supports_cache: true,
     supports_vision: true,
+    supports_reasoning_summary: true,
+    supports_verbosity: true,
 };
 
 /// Look up built-in metadata. Unknown models and unpriced providers return

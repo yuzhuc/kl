@@ -38,14 +38,14 @@ Linux 发布包目前只包含 TUI 和 Core。增加或删除 RID 需要先写�
 Windows x64，包含 GUI：
 
 ```powershell
-python scripts/package.py --self-contained --gui --rid win-x64 --rust-target x86_64-pc-windows-msvc
+python scripts/package.py --gui --rid win-x64 --rust-target x86_64-pc-windows-msvc
 python scripts/verify_package.py --gui --rid win-x64
 ```
 
 在 Linux 构建机上构建 Linux x64：
 
 ```bash
-python scripts/package.py --self-contained --rid linux-x64 \
+python scripts/package.py --rid linux-x64 \
   --rust-target x86_64-unknown-linux-musl --zig
 python scripts/verify_package.py --rid linux-x64
 ```
@@ -53,7 +53,7 @@ python scripts/verify_package.py --rid linux-x64
 macOS arm64：
 
 ```bash
-python scripts/package.py --self-contained --gui --rid osx-arm64 --rust-target aarch64-apple-darwin
+python scripts/package.py --gui --rid osx-arm64 --rust-target aarch64-apple-darwin
 python scripts/verify_package.py --gui --rid osx-arm64
 ```
 
@@ -65,8 +65,8 @@ bin/kl-<rid>.zip        # Windows
 bin/kl-<rid>.tar.gz     # Linux 和 macOS
 ```
 
-发布包包含 C# 客户端、`kl-core`、`kl-sandbox-runner`，使用
-`--self-contained` 时还包含 .NET 运行时。包含 GUI 时，GUI 位于 `gui/`。
+发布包包含原生 Rust TUI、`kl-core` 和 `kl-sandbox-runner`；可选 `gui/` 目录包含
+Tauri GUI 可执行文件以及配套的 `kl-core` 和 `kl-sandbox-runner`。
 
 如果只需要当前主机上的快速部署，可以运行 `python scripts/build.py`，输出到
 `bin/gui` 和 `bin/tui`。它不会生成发布归档。
@@ -135,7 +135,7 @@ Core 会输出证书指纹，并将 `tls://host:port` 端点写入 `server.json`
 
 ### 配置客户端
 
-所有基于 `Kl.Client` 的客户端都支持：
+Rust `kl-sdk` 和 TUI 支持：
 
 ```bash
 export KL_CORE_ENDPOINT="tls://build-box:8787"
@@ -146,8 +146,8 @@ export KL_CORE_TLS_FINGERPRINT="<sha256>"
 Windows PowerShell 使用 `$env:KL_CORE_ENDPOINT`、`$env:KL_CORE_TOKEN` 和
 `$env:KL_CORE_TLS_FINGERPRINT`。
 
-GUI 也可以在 **设置 → 连接 → 控制其他设备 → 远程 KL Core** 中保存地址、令牌和指纹。端点和指纹
-保存在 `gui/state.json`，令牌保存在 `credentials/core.token`。
+旧版 Avalonia 参考项目（已删除）保留远程 Core 设置界面，但尚未移植到 `gui/`；
+Tauri GUI 目前通过 stdio 连接本地 Core。
 
 ## 运维与升级
 

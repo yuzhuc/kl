@@ -1,0 +1,28 @@
+scenario: session_search
+size: 96x24
+style_fnv64: 92d56df2fa788a55
+frame:
+  KL  /  Session search                                                                         
+  2 matches · all workspaces · active · 2 match(es)                                             
+  Search: release                                                                               
+                                                                                                
+    Ship release notes  …the [release] pipeline should stay reproducible…                       
+  › Fix parser regression  …add a regression test for [release] builds…                         
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+  ↑↓ choose · enter switch · / edit · r rerun · w workspace · a archived · esc close            

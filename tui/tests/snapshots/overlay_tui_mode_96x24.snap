@@ -1,0 +1,28 @@
+scenario: tui_mode
+size: 96x24
+style_fnv64: 381868bed0ab24d6
+frame:
+  KL  /  TUI mode for next launch                                                               
+                                                                                                
+    □ Scrollback  Native terminal copy, paste and sc │Restart to apply. Launch overrides still  
+  › ■ Fullscreen  Scroll within KL's fullscreen view │                                          
+                                                     │                                          
+                                                     │                                          
+                                                     │                                          
+                                                     │                                          
+                                                     │                                          
+                                                     │                                          
+                                                     │                                          
+                                                     │                                          
+                                                     │                                          
+                                                     │                                          
+                                                     │                                          
+                                                     │                                          
+                                                     │                                          
+                                                     │                                          
+                                                     │                                          
+                                                     │                                          
+                                                     │                                          
+                                                     │                                          
+                                                     │                                          
+  ↑↓ choose · enter save · esc close                                                            

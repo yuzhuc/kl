@@ -14,6 +14,8 @@ use serde_json::{Value, json};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
+use crate::hooks::HookRunner;
+
 const MAX_ITERATIONS: usize = 8;
 
 pub struct SubagentTool {
@@ -22,6 +24,8 @@ pub struct SubagentTool {
     sandbox: Arc<SandboxManager>,
     audit: Arc<AuditLog>,
     config: AgentConfig,
+    web_search: bool,
+    hooks: Option<Arc<HookRunner>>,
     next_turn: AtomicU64,
 }
 
@@ -39,8 +43,20 @@ impl SubagentTool {
             sandbox,
             audit,
             config,
+            web_search: false,
+            hooks: None,
             next_turn: AtomicU64::new(0),
         }
+    }
+
+    pub fn with_hooks(mut self, hooks: Option<Arc<HookRunner>>) -> Self {
+        self.hooks = hooks;
+        self
+    }
+
+    pub fn with_web_search(mut self, enabled: bool) -> Self {
+        self.web_search = enabled;
+        self
     }
 
     fn child_registry(&self) -> ToolRegistry {
@@ -109,7 +125,9 @@ impl Tool for SubagentTool {
             self.sandbox.clone(),
             self.audit.clone(),
             config,
-        );
+        )
+        .with_prompt_cache_key(context.prompt_cache_key.map(str::to_owned))
+        .with_web_search(self.web_search);
         let mut history: Vec<ChatMessage> = Vec::new();
         // shortcut: child cancellation only inherits the current flag; live parent cancellation needs a shared token.
         let cancel = Arc::new(AtomicBool::new(context.cancel.load(Ordering::Relaxed)));
@@ -117,24 +135,68 @@ impl Tool for SubagentTool {
             "subagent-{}",
             self.next_turn.fetch_add(1, Ordering::Relaxed)
         );
-        let result = agent
-            .run_turn(
-                "subagent",
-                &turn_id,
-                prompt,
-                &mut history,
-                cancel,
-                &SilentSink,
-                &DenyApprovals,
-            )
-            .map_err(|error| ToolError::Execution(error.to_string()))?;
+        let result = agent.run_turn(
+            "subagent",
+            &turn_id,
+            prompt,
+            &mut history,
+            cancel,
+            &SilentSink,
+            &DenyApprovals,
+        );
+        let last_message = match &result {
+            Ok(turn) => turn.text.clone(),
+            Err(error) => error.to_string(),
+        };
+        let hook_context = if let Some(runner) = &self.hooks {
+            let output = runner
+                .run_subagent_stop(
+                    context.session_id,
+                    &turn_id,
+                    &turn_id,
+                    &last_message,
+                    context.policy.workspace(),
+                )
+                .map_err(|error| {
+                    ToolError::Execution(format!("subagent stop hook failed: {error}"))
+                })?;
+            if output.blocked {
+                return Err(ToolError::Execution(format!(
+                    "subagent stop hook blocked: {}",
+                    output
+                        .reason
+                        .as_deref()
+                        .unwrap_or("blocked without a reason")
+                )));
+            }
+            Some(output)
+        } else {
+            None
+        };
+        let result = result.map_err(|error| ToolError::Execution(error.to_string()))?;
         if result.status != TurnStatus::Completed {
             return Err(ToolError::Execution(format!(
                 "subagent {}",
                 result.status.as_str()
             )));
         }
-        Ok(ToolOutcome::ok("subagent completed", result.text))
+        let mut output = result.text;
+        let mut hook_prompts = Vec::new();
+        if let Some(hook_context) = hook_context {
+            let text = hook_context.context_text();
+            if !text.is_empty() {
+                if !output.is_empty() {
+                    output.push_str("\n\n");
+                }
+                output.push_str("<hook_context>\n");
+                output.push_str(&text);
+                output.push_str("\n</hook_context>");
+            }
+            hook_prompts = hook_context.additional_context;
+        }
+        let mut outcome = ToolOutcome::ok("subagent completed", output);
+        outcome.hook_prompts = hook_prompts;
+        Ok(outcome)
     }
 }
 

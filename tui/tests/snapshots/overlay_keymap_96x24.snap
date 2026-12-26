@@ -1,0 +1,28 @@
+scenario: keymap
+size: 96x24
+style_fnv64: 206a43687d126440
+frame:
+  KL  /  Keyboard bindings                                                                      
+                                                                                                
+    Enter  send / steer / confirm                    │Ctrl+X [  select transcript               
+  › Ctrl+X [  select transcript                      │Ctrl+X a  agents                          
+    Ctrl+O  copy last response                       │Ctrl+X c  main composer                   
+                                                     │                                          
+                                                     │                                          
+                                                     │                                          
+                                                     │                                          
+                                                     │                                          
+                                                     │                                          
+                                                     │                                          
+                                                     │                                          
+                                                     │                                          
+                                                     │                                          
+                                                     │                                          
+                                                     │                                          
+                                                     │                                          
+                                                     │                                          
+                                                     │                                          
+                                                     │                                          
+                                                     │                                          
+                                                     │                                          
+  ↑↓ choose · esc close                                                                         

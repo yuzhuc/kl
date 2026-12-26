@@ -28,16 +28,14 @@ jobs:
         run: python scripts/check_protocol.py
       - name: Protocol check test
         run: python scripts/check_protocol_test.py
-      - name: i18n check
-        run: python scripts/check_i18n.py
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-node@v4
         with:
-          dotnet-version: 10.0.x
-          cache: true
-          cache-dependency-path: "**/*.csproj"
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: gui/package-lock.json
       - uses: Swatinem/rust-cache@v2
         with:
           shared-key: ci-${{ runner.os }}-${{ runner.arch }}
@@ -55,20 +53,20 @@ jobs:
         run: cargo test -p kl-sandbox --test appcontainer_network -- --nocapture
       - name: Rust build
         run: cargo build --workspace
-      - name: .NET build
-        run: dotnet build kl.sln
-      - name: .NET tests
-        shell: bash
-        run: |
-          set +e
-          dotnet test kl.sln --no-build --no-restore -m:4 2>&1 | tee dotnet-tests.log
-          status=${PIPESTATUS[0]}
-          if [ "$status" -ne 0 ]; then
-            grep -E '\[FAIL\]|Failed |失败 ' dotnet-tests.log | head -30 | while IFS= read -r line; do
-              echo "::error title=dotnet test::$line"
-            done
-          fi
-          exit "$status"
+      - name: Install Tauri GUI dependencies
+        working-directory: gui
+        run: npm ci
+      - name: Tauri GUI tests
+        working-directory: gui
+        run: npm test
+      - name: Tauri GUI build
+        working-directory: gui
+        run: npm run build
+      - uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+      - name: Tauri backend tests
+        run: cargo test --manifest-path gui/src-tauri/Cargo.toml
       - name: Windows end-to-end demo
         run: python scripts/demo-e2e.py
       - name: Windows policy demo
@@ -94,16 +92,14 @@ jobs:
         run: python scripts/check_protocol.py
       - name: Protocol check test
         run: python scripts/check_protocol_test.py
-      - name: i18n check
-        run: python scripts/check_i18n.py
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-node@v4
         with:
-          dotnet-version: 10.0.x
-          cache: true
-          cache-dependency-path: "**/*.csproj"
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: gui/package-lock.json
       - uses: Swatinem/rust-cache@v2
         with:
           shared-key: ci-${{ runner.os }}-${{ runner.arch }}
@@ -127,20 +123,15 @@ jobs:
         run: cargo test -p kl-sandbox --test os_sandbox -- --nocapture
       - name: Rust build
         run: cargo build --workspace
-      - name: .NET build
-        run: dotnet build kl.sln
-      - name: .NET tests
-        shell: bash
-        run: |
-          set +e
-          dotnet test kl.sln --no-build --no-restore -m:4 2>&1 | tee dotnet-tests.log
-          status=${PIPESTATUS[0]}
-          if [ "$status" -ne 0 ]; then
-            grep -E '\[FAIL\]|Failed |失败 ' dotnet-tests.log | head -30 | while IFS= read -r line; do
-              echo "::error title=dotnet test::$line"
-            done
-          fi
-          exit "$status"
+      - name: Install Tauri GUI dependencies
+        working-directory: gui
+        run: npm ci
+      - name: Tauri GUI tests
+        working-directory: gui
+        run: npm test
+      - name: Tauri GUI build
+        working-directory: gui
+        run: npm run build
 
   macos:
     runs-on: macos-14
@@ -160,16 +151,14 @@ jobs:
         run: python scripts/check_protocol.py
       - name: Protocol check test
         run: python scripts/check_protocol_test.py
-      - name: i18n check
-        run: python scripts/check_i18n.py
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-node@v4
         with:
-          dotnet-version: 10.0.x
-          cache: true
-          cache-dependency-path: "**/*.csproj"
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: gui/package-lock.json
       - uses: Swatinem/rust-cache@v2
         with:
           shared-key: ci-${{ runner.os }}-${{ runner.arch }}
@@ -200,17 +189,14 @@ jobs:
         run: cargo test -p kl-sandbox --test os_sandbox -- --nocapture
       - name: Rust build
         run: cargo build --workspace
-      - name: .NET build
-        run: dotnet build kl.sln
-      - name: .NET tests
-        shell: bash
-        run: |
-          set +e
-          dotnet test kl.sln --no-build --no-restore -m:4 2>&1 | tee dotnet-tests.log
-          status=${PIPESTATUS[0]}
-          if [ "$status" -ne 0 ]; then
-            grep -E '\[FAIL\]|Failed |失败 ' dotnet-tests.log | head -30 | while IFS= read -r line; do
-              echo "::error title=dotnet test::$line"
-            done
-          fi
-          exit "$status"
+      - name: Install Tauri GUI dependencies
+        working-directory: gui
+        run: npm ci
+      - name: Tauri GUI tests
+        working-directory: gui
+        run: npm test
+      - name: Tauri GUI build
+        working-directory: gui
+        run: npm run build
+      - name: Tauri backend tests
+        run: cargo test --manifest-path gui/src-tauri/Cargo.toml

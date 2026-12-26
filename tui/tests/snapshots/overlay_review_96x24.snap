@@ -1,0 +1,28 @@
+scenario: review
+size: 96x24
+style_fnv64: bb1f2470ceaa1766
+frame:
+  KL  /  Review                                                                                 
+                                                                                                
+    high · parser.rs:42  Potential panic on truncate │parser.rs:42                              
+  › medium · render.rs:118  Overlay state is not res │Potential panic when slicing at a non-UT  
+                                                     │Use char_indices or a checked boundary h  
+                                                     │                                          
+                                                     │                                          
+                                                     │                                          
+                                                     │                                          
+                                                     │                                          
+                                                     │                                          
+                                                     │                                          
+                                                     │                                          
+                                                     │                                          
+                                                     │                                          
+                                                     │                                          
+                                                     │                                          
+                                                     │                                          
+                                                     │                                          
+                                                     │                                          
+                                                     │                                          
+                                                     │                                          
+                                                     │                                          
+  ↑↓ choose · enter inspect · r review · esc close                                              

@@ -1,8 +1,9 @@
 use crate::{
-    CancellationToken, ChatEvent, ChatOutcome, ChatRequest, FinishReason, Protocol,
+    CancellationToken, ChatEvent, ChatOutcome, ChatRequest, ContentPart, FinishReason, Protocol,
     ProtocolAdapter, ProviderError, ProviderErrorKind, Role, ToolCall, Usage, http_post_stream,
     read_sse,
 };
+use base64::Engine as _;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::io::{BufRead, BufReader};
@@ -65,26 +66,36 @@ impl OpenAiResponsesAdapter {
                 }
                 "response.output_item.added" => {
                     if let Some(item) = value.get("item") {
-                        if item.get("type").and_then(Value::as_str) == Some("function_call") {
-                            let index = output_index(&value);
-                            let partial = tool_calls.entry(index).or_default();
-                            if let Some(id) = item.get("call_id").or_else(|| item.get("id")) {
-                                if let Some(id) = id.as_str() {
-                                    partial.id = id.to_owned();
+                        match item.get("type").and_then(Value::as_str) {
+                            Some("function_call") => {
+                                let index = output_index(&value);
+                                let partial = tool_calls.entry(index).or_default();
+                                if let Some(id) = item.get("call_id").or_else(|| item.get("id")) {
+                                    if let Some(id) = id.as_str() {
+                                        partial.id = id.to_owned();
+                                    }
+                                }
+                                if let Some(name) = item.get("name").and_then(Value::as_str) {
+                                    partial.name = name.to_owned();
+                                }
+                                if let Some(arguments) =
+                                    item.get("arguments").and_then(Value::as_str)
+                                {
+                                    partial.arguments.push_str(arguments);
+                                }
+                                on_event(ChatEvent::ToolCallDelta {
+                                    index,
+                                    id: Some(partial.id.clone()),
+                                    name: Some(partial.name.clone()),
+                                    arguments: None,
+                                });
+                            }
+                            Some("web_search_call") => {
+                                if let Some(event) = web_search_event(item, "in_progress") {
+                                    on_event(event);
                                 }
                             }
-                            if let Some(name) = item.get("name").and_then(Value::as_str) {
-                                partial.name = name.to_owned();
-                            }
-                            if let Some(arguments) = item.get("arguments").and_then(Value::as_str) {
-                                partial.arguments.push_str(arguments);
-                            }
-                            on_event(ChatEvent::ToolCallDelta {
-                                index,
-                                id: Some(partial.id.clone()),
-                                name: Some(partial.name.clone()),
-                                arguments: None,
-                            });
+                            _ => {}
                         }
                     }
                 }
@@ -114,20 +125,30 @@ impl OpenAiResponsesAdapter {
                 }
                 "response.output_item.done" => {
                     if let Some(item) = value.get("item") {
-                        if item.get("type").and_then(Value::as_str) == Some("function_call") {
-                            let index = output_index(&value);
-                            let partial = tool_calls.entry(index).or_default();
-                            if let Some(id) = item.get("call_id").or_else(|| item.get("id")) {
-                                if let Some(id) = id.as_str() {
-                                    partial.id = id.to_owned();
+                        match item.get("type").and_then(Value::as_str) {
+                            Some("function_call") => {
+                                let index = output_index(&value);
+                                let partial = tool_calls.entry(index).or_default();
+                                if let Some(id) = item.get("call_id").or_else(|| item.get("id")) {
+                                    if let Some(id) = id.as_str() {
+                                        partial.id = id.to_owned();
+                                    }
+                                }
+                                if let Some(name) = item.get("name").and_then(Value::as_str) {
+                                    partial.name = name.to_owned();
+                                }
+                                if let Some(arguments) =
+                                    item.get("arguments").and_then(Value::as_str)
+                                {
+                                    partial.arguments = arguments.to_owned();
                                 }
                             }
-                            if let Some(name) = item.get("name").and_then(Value::as_str) {
-                                partial.name = name.to_owned();
+                            Some("web_search_call") => {
+                                if let Some(event) = web_search_event(item, "completed") {
+                                    on_event(event);
+                                }
                             }
-                            if let Some(arguments) = item.get("arguments").and_then(Value::as_str) {
-                                partial.arguments = arguments.to_owned();
-                            }
+                            _ => {}
                         }
                     }
                 }
@@ -234,6 +255,56 @@ struct PartialToolCall {
     arguments: String,
 }
 
+fn web_search_event(item: &Value, default_status: &str) -> Option<ChatEvent> {
+    let call_id = item
+        .get("id")
+        .or_else(|| item.get("call_id"))
+        .and_then(Value::as_str)
+        .filter(|id| !id.is_empty())?;
+    let status = item
+        .get("status")
+        .and_then(Value::as_str)
+        .unwrap_or(default_status);
+    Some(ChatEvent::WebSearch {
+        call_id: call_id.to_owned(),
+        status: status.to_owned(),
+        query: web_search_query(item),
+    })
+}
+
+fn web_search_query(item: &Value) -> Option<String> {
+    let action = item.get("action")?;
+    match action.get("type").and_then(Value::as_str) {
+        Some("search") => action
+            .get("query")
+            .and_then(Value::as_str)
+            .filter(|query| !query.trim().is_empty())
+            .map(str::to_owned)
+            .or_else(|| {
+                let queries = action.get("queries")?.as_array()?;
+                let queries = queries
+                    .iter()
+                    .filter_map(Value::as_str)
+                    .filter(|query| !query.trim().is_empty())
+                    .collect::<Vec<_>>();
+                (!queries.is_empty()).then(|| queries.join("; "))
+            }),
+        Some("open_page") => action.get("url").and_then(Value::as_str).map(str::to_owned),
+        Some("find_in_page") => {
+            let url = action
+                .get("url")
+                .and_then(Value::as_str)
+                .unwrap_or_default();
+            let pattern = action
+                .get("pattern")
+                .and_then(Value::as_str)
+                .unwrap_or_default();
+            (!url.is_empty()).then(|| format!("{url}: {pattern}"))
+        }
+        _ => None,
+    }
+}
+
 fn output_index(value: &Value) -> usize {
     value
         .get("output_index")
@@ -274,11 +345,45 @@ pub fn responses_body(request: &ChatRequest) -> Value {
                 "role": "system",
                 "content": [{"type": "input_text", "text": message.text()}],
             })),
-            Role::User => input.push(json!({
-                "type": "message",
-                "role": "user",
-                "content": [{"type": "input_text", "text": message.text()}],
-            })),
+            Role::User => {
+                let content = if message
+                    .content
+                    .iter()
+                    .any(|part| matches!(part, ContentPart::Image(_)))
+                {
+                    message
+                        .content
+                        .iter()
+                        .map(|part| match part {
+                            ContentPart::Text(text) => json!({"type": "input_text", "text": text}),
+                            ContentPart::Image(image) => request
+                                .images
+                                .get(&image.attachment_id)
+                                .map(|data| {
+                                    json!({
+                                        "type": "input_image",
+                                        "image_url": format!(
+                                            "data:{};base64,{}",
+                                            data.media_type,
+                                            base64::engine::general_purpose::STANDARD.encode(&data.bytes)
+                                        )
+                                    })
+                                })
+                                .unwrap_or_else(|| json!({
+                                    "type": "input_text",
+                                    "text": format!("[Image unavailable: {}]", image.name)
+                                })),
+                        })
+                        .collect::<Vec<_>>()
+                } else {
+                    vec![json!({"type": "input_text", "text": message.text()})]
+                };
+                input.push(json!({
+                    "type": "message",
+                    "role": "user",
+                    "content": content,
+                }));
+            }
             Role::Assistant => {
                 if !message.text().is_empty() {
                     input.push(json!({
@@ -296,11 +401,50 @@ pub fn responses_body(request: &ChatRequest) -> Value {
                     }));
                 }
             }
-            Role::Tool => input.push(json!({
-                "type": "function_call_output",
-                "call_id": message.tool_call_id,
-                "output": message.text(),
-            })),
+            Role::Tool => {
+                let has_images = message
+                    .content
+                    .iter()
+                    .any(|part| matches!(part, ContentPart::Image(_)));
+                if has_images {
+                    let mut output = Vec::new();
+                    let text = message.text();
+                    if !text.is_empty() {
+                        output.push(json!({"type": "input_text", "text": text}));
+                    }
+                    for part in &message.content {
+                        let ContentPart::Image(image) = part else {
+                            continue;
+                        };
+                        if let Some(data) = request.images.get(&image.attachment_id) {
+                            output.push(json!({
+                                "type": "input_image",
+                                "image_url": format!(
+                                    "data:{};base64,{}",
+                                    data.media_type,
+                                    base64::engine::general_purpose::STANDARD.encode(&data.bytes)
+                                )
+                            }));
+                        } else {
+                            output.push(json!({
+                                "type": "input_text",
+                                "text": format!("[Image unavailable: {}]", image.name)
+                            }));
+                        }
+                    }
+                    input.push(json!({
+                        "type": "function_call_output",
+                        "call_id": message.tool_call_id,
+                        "output": output,
+                    }));
+                } else {
+                    input.push(json!({
+                        "type": "function_call_output",
+                        "call_id": message.tool_call_id,
+                        "output": message.text(),
+                    }));
+                }
+            }
         }
     }
 
@@ -311,24 +455,63 @@ pub fn responses_body(request: &ChatRequest) -> Value {
         "max_output_tokens": request.max_tokens,
         "temperature": request.temperature,
     });
-    if let Some(effort) = &request.reasoning_effort {
-        body["reasoning"] = json!({"effort": effort});
+    if request.reasoning_effort.is_some() || request.reasoning_summary.is_some() {
+        let mut reasoning = serde_json::Map::new();
+        if let Some(effort) = &request.reasoning_effort {
+            reasoning.insert(
+                "effort".to_owned(),
+                json!(crate::wire_reasoning_effort(effort)),
+            );
+        }
+        if let Some(summary) = &request.reasoning_summary {
+            reasoning.insert("summary".to_owned(), json!(summary));
+        }
+        body["reasoning"] = Value::Object(reasoning);
     }
-    if !request.tools.is_empty() {
-        body["tools"] = Value::Array(
-            request
-                .tools
-                .iter()
-                .map(|tool| {
-                    json!({
-                        "type": "function",
-                        "name": tool.name,
-                        "description": tool.description,
-                        "parameters": tool.parameters,
-                    })
-                })
-                .collect(),
-        );
+    if let Some(key) = &request.prompt_cache_key {
+        body["prompt_cache_key"] = json!(key);
+    }
+    if let Some(ttl) = &request.prompt_cache_ttl {
+        body["prompt_cache_options"] = json!({"ttl": ttl});
+    }
+    if request.output_verbosity.is_some() || request.output_schema.is_some() {
+        let mut text = serde_json::Map::new();
+        if let Some(verbosity) = &request.output_verbosity {
+            text.insert("verbosity".to_owned(), json!(verbosity));
+        }
+        if let Some(schema) = &request.output_schema {
+            text.insert(
+                "format".to_owned(),
+                json!({
+                    "type": "json_schema",
+                    "name": "kl_output_schema",
+                    "strict": true,
+                    "schema": schema,
+                }),
+            );
+        }
+        body["text"] = Value::Object(text);
+    }
+    let mut tools = request
+        .tools
+        .iter()
+        .map(|tool| {
+            json!({
+                "type": "function",
+                "name": tool.name,
+                "description": tool.description,
+                "parameters": tool.parameters,
+            })
+        })
+        .collect::<Vec<_>>();
+    if request.web_search {
+        tools.push(json!({
+            "type": "web_search",
+            "external_web_access": true,
+        }));
+    }
+    if !tools.is_empty() {
+        body["tools"] = Value::Array(tools);
     }
     body
 }

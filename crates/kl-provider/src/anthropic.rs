@@ -3,6 +3,7 @@ use crate::{
     ProtocolAdapter, ProviderError, ProviderErrorKind, Role, ToolCall, Usage, http_post_stream,
     read_sse,
 };
+use base64::Engine as _;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::io::{BufRead, BufReader};
@@ -212,6 +213,31 @@ impl ProtocolAdapter for AnthropicAdapter {
         cancel: &CancellationToken,
         on_event: &mut dyn FnMut(ChatEvent),
     ) -> Result<ChatOutcome, ProviderError> {
+        if request.output_schema.is_some() {
+            return Err(ProviderError::config(
+                "Anthropic adapter does not support native structured output",
+            ));
+        }
+        if request.prompt_cache_key.is_some() {
+            return Err(ProviderError::config(
+                "Anthropic adapter does not support prompt cache keys",
+            ));
+        }
+        if request.prompt_cache_ttl.is_some() {
+            return Err(ProviderError::config(
+                "Anthropic adapter does not support prompt cache TTL",
+            ));
+        }
+        if request.reasoning_summary.is_some() || request.output_verbosity.is_some() {
+            return Err(ProviderError::config(
+                "Anthropic adapter does not support reasoning summary or output verbosity controls",
+            ));
+        }
+        if request.web_search {
+            return Err(ProviderError::config(
+                "Anthropic adapter does not support hosted web search",
+            ));
+        }
         let Some(api_key) = &self.api_key else {
             return Err(ProviderError::config("Anthropic API key is not configured"));
         };
@@ -268,23 +294,83 @@ fn anthropic_messages(request: &ChatRequest) -> Vec<Value> {
             Role::System => continue,
             Role::User => (
                 "user",
-                vec![json!({"type": "text", "text": message.text()})],
+                message
+                    .content
+                    .iter()
+                    .map(|part| match part {
+                        ContentPart::Text(text) => json!({"type": "text", "text": text}),
+                        ContentPart::Image(image) => request
+                            .images
+                            .get(&image.attachment_id)
+                            .map(|data| {
+                                json!({
+                                    "type": "image",
+                                    "source": {
+                                        "type": "base64",
+                                        "media_type": data.media_type,
+                                        "data": base64::engine::general_purpose::STANDARD.encode(&data.bytes)
+                                    }
+                                })
+                            })
+                            .unwrap_or_else(|| json!({
+                                "type": "text",
+                                "text": format!("[Image unavailable: {}]", image.name)
+                            })),
+                    })
+                    .collect::<Vec<_>>(),
             ),
-            Role::Tool => (
-                "user",
-                vec![json!({
-                    "type": "tool_result",
-                    "tool_use_id": message.tool_call_id,
-                    "content": message.text(),
-                })],
-            ),
+            Role::Tool => {
+                let has_images = message
+                    .content
+                    .iter()
+                    .any(|part| matches!(part, ContentPart::Image(_)));
+                let content = if has_images {
+                    let mut content = Vec::new();
+                    let text = message.text();
+                    if !text.is_empty() {
+                        content.push(json!({"type": "text", "text": text}));
+                    }
+                    for part in &message.content {
+                        let ContentPart::Image(image) = part else {
+                            continue;
+                        };
+                        if let Some(data) = request.images.get(&image.attachment_id) {
+                            content.push(json!({
+                                "type": "image",
+                                "source": {
+                                    "type": "base64",
+                                    "media_type": data.media_type,
+                                    "data": base64::engine::general_purpose::STANDARD.encode(&data.bytes)
+                                }
+                            }));
+                        } else {
+                            content.push(json!({
+                                "type": "text",
+                                "text": format!("[Image unavailable: {}]", image.name)
+                            }));
+                        }
+                    }
+                    Value::Array(content)
+                } else {
+                    Value::String(message.text())
+                };
+                (
+                    "user",
+                    vec![json!({
+                        "type": "tool_result",
+                        "tool_use_id": message.tool_call_id,
+                        "content": content,
+                    })],
+                )
+            }
             Role::Assistant => {
                 let mut blocks = Vec::new();
                 let text = message
                     .content
                     .iter()
-                    .map(|part| match part {
-                        ContentPart::Text(text) => text.as_str(),
+                    .filter_map(|part| match part {
+                        ContentPart::Text(text) => Some(text.as_str()),
+                        ContentPart::Image(_) => None,
                     })
                     .collect::<Vec<_>>()
                     .join("");

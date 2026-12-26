@@ -9,6 +9,14 @@ fn tool_with_provider(
     dir: &Path,
     provider: ScriptedProvider,
 ) -> (Arc<SubagentTool>, Arc<AuditLog>, Arc<ToolRegistry>) {
+    tool_with_provider_hooks(dir, provider, None)
+}
+
+fn tool_with_provider_hooks(
+    dir: &Path,
+    provider: ScriptedProvider,
+    hooks: Option<Arc<HookRunner>>,
+) -> (Arc<SubagentTool>, Arc<AuditLog>, Arc<ToolRegistry>) {
     let metadata = ModelMetadata::new(
         "scripted",
         "scripted",
@@ -26,13 +34,16 @@ fn tool_with_provider(
     let tools = Arc::new(ToolRegistry::empty());
     tools.register(Arc::new(ReadFileTool));
     let audit = Arc::new(AuditLog::open(dir.join("audit"), 1024 * 1024, 2).unwrap());
-    let tool = Arc::new(SubagentTool::new(
-        router,
-        tools.clone(),
-        Arc::new(SandboxManager::policy_only()),
-        audit.clone(),
-        AgentConfig::default(),
-    ));
+    let tool = Arc::new(
+        SubagentTool::new(
+            router,
+            tools.clone(),
+            Arc::new(SandboxManager::policy_only()),
+            audit.clone(),
+            AgentConfig::default(),
+        )
+        .with_hooks(hooks),
+    );
     tools.register(tool.clone());
     (tool, audit, tools)
 }
@@ -88,6 +99,12 @@ fn child_runs_read_only_and_records_child_audit() {
         sandbox: Arc::new(SandboxManager::policy_only()),
         timeout: Duration::from_secs(20),
         max_output_bytes: 64 * 1024,
+        turn_id: "turn-1",
+        call_id: "call-1",
+        session_id: "session-1",
+        prompt_cache_key: None,
+        input: None,
+        permissions: None,
     };
 
     let outcome = tool
@@ -101,4 +118,66 @@ fn child_runs_read_only_and_records_child_audit() {
     assert_eq!(records[0]["session_id"].as_str(), Some("subagent"));
     assert_eq!(records[0]["tool"].as_str(), Some("read_file"));
     assert_eq!(records[0]["ok"].as_bool(), Some(true));
+}
+
+#[test]
+fn subagent_stop_hook_context_is_returned_with_the_child_result() {
+    let temp = tempfile::tempdir().unwrap();
+    let script_dir = temp.path().join("scripts");
+    std::fs::create_dir_all(&script_dir).unwrap();
+    #[cfg(windows)]
+    let script = {
+        let path = script_dir.join("stop.cmd");
+        std::fs::write(
+            &path,
+            "@echo off\r\necho {\"additionalContext\":\"subagent note\"}\r\n",
+        )
+        .unwrap();
+        format!("call \"{}\"", path.display())
+    };
+    #[cfg(not(windows))]
+    let script = {
+        use std::os::unix::fs::PermissionsExt;
+        let path = script_dir.join("stop.sh");
+        std::fs::write(
+            &path,
+            "#!/bin/sh\nprintf '%s\\n' '{\"additionalContext\":\"subagent note\"}'\n",
+        )
+        .unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+        format!("\"{}\"", path.display())
+    };
+    let runner = Arc::new(HookRunner::new(crate::hooks::HookConfig {
+        hooks: crate::hooks::HookSet {
+            subagent_stop: vec![script],
+            ..Default::default()
+        },
+    }));
+    let provider = ScriptedProvider::from_json("scripted", r#"[{"text":"child answer"}]"#).unwrap();
+    let (tool, _, _) = tool_with_provider_hooks(temp.path(), provider, Some(runner));
+    let policy = PolicyEngine::new(temp.path(), PolicyConfig::default()).unwrap();
+    let cancel = AtomicBool::new(false);
+    let context = ToolContext {
+        policy: &policy,
+        cancel: &cancel,
+        sandbox: Arc::new(SandboxManager::policy_only()),
+        timeout: Duration::from_secs(20),
+        max_output_bytes: 64 * 1024,
+        turn_id: "turn-1",
+        call_id: "call-1",
+        session_id: "session-1",
+        prompt_cache_key: None,
+        input: None,
+        permissions: None,
+    };
+
+    let outcome = tool
+        .execute(&context, &json!({"prompt": "inspect"}))
+        .unwrap();
+    assert!(outcome.output.contains("child answer"));
+    assert!(
+        outcome
+            .output
+            .contains("<hook_context>\nsubagent note\n</hook_context>")
+    );
 }

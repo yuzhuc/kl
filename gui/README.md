@@ -1,57 +1,68 @@
-# KL GUI
+# KL Tauri GUI
 
-`Kl.Gui` is the Avalonia 12 desktop client for local KL sessions. It is a
-`Kl.Client` protocol client: the GUI opens and resumes sessions through
-`KlSessionClient` and renders Core events. Sessions, provider calls, tool
-execution, policy, sandboxing, approvals and audit stay inside Rust `kl-core`;
-the GUI never calls a provider or executes a tool directly.
+Official desktop client for KL, built with Tauri 3, React and Vite. Its Rust
+backend in `src-tauri/` connects to `kl-core` through the Rust `kl-sdk` crate in
+`../sdk/`; session state, provider calls, tools, policy, sandboxing and audit
+remain inside Core.
 
-The right-hand panel is a Codex-style mixed browser/terminal panel. Browser
-tabs use the Microsoft Edge WebView2 Runtime (preinstalled on Windows 11) and
-keep their profile under `~/.kl/gui/webview2`, separate from the user's Edge
-profile; terminal tabs keep the local ConPTY lifecycle. See
-[`Kl.Gui/README.md`](Kl.Gui/README.md) for the architecture, feature list and
-UI notes.
+The app runs on Tauri 3's bundled Chromium Embedded Framework runtime
+(`tauri-runtime-cef`) instead of the system WebView. The main UI and the
+embedded browser tab are separate CEF webviews; the browser child uses Alloy
+style so Chromium's Chrome command bindings do not take over app shortcuts.
 
-## Build, test, run
+## Development
+
+Rust 1.95+ (edition 2024), Node.js 22+, CMake, Ninja and a C++ toolchain are
+required. On Windows, build from a Visual Studio Developer PowerShell so
+`cl.exe`, CMake and Ninja are available to the CEF wrapper build. The first
+Cargo build downloads the pinned CEF binary distribution (several hundred MB)
+into `$CEF_PATH` when set, otherwise the per-user cache (`tauri-cef`).
 
 ```powershell
-dotnet build gui/Kl.Gui/Kl.Gui.csproj
-dotnet test gui/Kl.Gui.Tests/Kl.Gui.Tests.csproj
-dotnet test gui/Kl.Gui.HeadlessTests/Kl.Gui.HeadlessTests.csproj
-
-python scripts/build.py                  # publish bin/gui and bin/tui with Core binaries
-python scripts/build.py --skip-checks    # faster packaging loop
-python scripts/smoke_gui.py --rid win-x64 --output bin
+npm ci
+npm test
+npm run build
+npm run dev          # Vite frontend on port 1420
+npm run tauri -- dev
 ```
 
-`python scripts/build.py` stages `kl-core.exe` and `kl-sandbox-runner.exe` next
-to each client; start the packaged app with `D:\kl\bin\run-gui.vbs` (no console window; `run-gui.bat` flashes one). When
-running a component build, put `kl-core` in `target/{debug,release}` or set
-`KL_CORE_PATH`.
+Run the Tauri backend tests separately because `src-tauri/` is its own Cargo
+workspace:
 
-## Background core
+```powershell
+cargo test --manifest-path src-tauri/Cargo.toml
+```
 
-The GUI runs the local `kl-core` as a detached background process (one per KL
-home) and only keeps a client connection to it. Closing the window hides it to
-the tray; **Quit KL background** in the tray menu stops the core. Other GUI or
-TUI clients in the same home reuse that core, with one writer lease per session.
-`kl-core --shutdown --home <home>` stops it from a terminal.
+Set `CEF_PATH` to keep the CEF cache inside the workspace or a shared folder.
+It may point either at the cache root (`<root>\<version>\cef_windows_x86_64`)
+or directly at the extracted `cef_windows_x86_64` directory:
 
-## Data
+```powershell
+$env:CEF_PATH = "D:\kl\gui\.cef"
+```
 
-- `~/.kl/gui/` — GUI state: workspaces, layout, automations and per-model
-  reasoning effort (`state.json`). No API keys are stored here.
-- `~/.kl/gui/webview2/` — WebView2 profile for the built-in browser; safe to
-  delete and rebuilt on launch.
-- `~/.kl/sessions/` — sessions, messages and events, owned by Core.
+For diagnostics, set `KL_GUI_CEF_DEBUG_PORT` to a port >= 1024 before launch to
+opt into Chromium DevTools Protocol on localhost; it is disabled by default.
+`KL_HOME` and `KL_GUI_CEF_CACHE` override the KL profile and CEF profile paths
+when running against an isolated test profile:
 
-Configuration (`~/.kl/config.toml`, `~/.kl/providers/`,
-`~/.kl/credentials/`) belongs to Core. The GUI shows whether a provider key is
-configured and never reads `credentials/*.key`.
+```powershell
+$env:KL_HOME = "D:\kl\tmp-npm\parity-home"
+$env:KL_GUI_CEF_CACHE = "D:\kl\tmp-npm\cef-profile"
+$env:KL_GUI_CEF_DEBUG_PORT = "9235"
+.\src-tauri\target\release\kl-gui-tauri.exe
+```
 
-## Related
+## Build
 
-- [`Kl.Gui/README.md`](Kl.Gui/README.md) — architecture, features, UI details
-- [`../docs/gui/mvp-spec.md`](../docs/gui/mvp-spec.md) — GUI specification and release checks
-- [`../README.md`](../README.md) — project overview
+```powershell
+npm run tauri -- build --no-bundle
+```
+
+`scripts/build.py` and `scripts/package.py --gui` prepare the
+`src-tauri/binaries/kl-core-<target>` sidecar, build this app, stage the CEF
+runtime next to the Tauri executable on Windows/Linux (or inside `kl.app` on
+macOS), and stage `kl-core` and `kl-sandbox-runner`.
+
+The legacy Avalonia client in `../gui/` is kept as a reference project and is
+not part of the official build.

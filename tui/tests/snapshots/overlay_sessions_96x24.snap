@@ -1,0 +1,28 @@
+scenario: sessions
+size: 96x24
+style_fnv64: b5c4b3c59d0b2957
+frame:
+  KL  /  Sessions                                                                               
+  focus: list  ·  sort: updated  ·  scope: active  ·  workspace: all  ·  2 loaded               
+  Search:                                                                                       
+                                                                                                
+    Ship release notes  D:\project · 12 messages · updated now                                  
+  › Fix parser regression  D:\project · 4 messages · updated yesterday                          
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+  ↑↓ choose · enter switch · esc close                                                          

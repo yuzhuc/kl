@@ -1,0 +1,28 @@
+scenario: permissions
+size: 96x24
+style_fnv64: 41cb2edcd4a8dc30
+frame:
+  KL  /  Permissions                                                                            
+  Choose the approval mode used for subsequent turns.                                           
+                                                                                                
+  › ■ ask  approval mode for subsequent turns        │ask  prompt before commands and writes    
+    □ accept_edits  approval mode for subsequent tur │accept_edits  auto-allow file edits       
+    □ auto  approval mode for subsequent turns       │auto  allow sandboxed commands            
+    □ read_only  approval mode for subsequent turns  │read_only  deny commands and writes       
+                                                     │                                          
+                                                     │                                          
+                                                     │                                          
+                                                     │                                          
+                                                     │                                          
+                                                     │                                          
+                                                     │                                          
+                                                     │                                          
+                                                     │                                          
+                                                     │                                          
+                                                     │                                          
+                                                     │                                          
+                                                     │                                          
+                                                     │                                          
+                                                     │                                          
+                                                     │                                          
+  ↑↓ choose · enter apply · esc close                                                           

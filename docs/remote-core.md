@@ -1,9 +1,10 @@
 # Remote Core over TCP
 
-KL normally lets the GUI/TUI start a private `kl-core` child over stdio, or
-connect to a local named pipe / Unix socket. `kl-core --serve --listen` serves
-the same JSON-RPC protocol over TCP, so the agent can run on one machine while
-the GUI, TUI or CLI run somewhere else.
+KL normally lets a client start a private `kl-core` child over stdio, or connect
+to a local named pipe / Unix socket. `kl-core --serve --listen` serves the same
+JSON-RPC protocol over TCP, so the agent can run on one machine while an SDK,
+TUI or CLI client runs somewhere else. The Tauri GUI currently uses local stdio;
+remote Core UI wiring is still pending port from the legacy reference.
 
 ## Server
 
@@ -53,7 +54,7 @@ be PEM or DER.
 
 ## Clients
 
-Every `Kl.Client`-based client honours three environment variables:
+The Rust `kl-sdk` (used directly by the TUI and available to the Tauri backend) honors these environment variables:
 
 ```powershell
 $env:KL_CORE_ENDPOINT = "tls://build-box:8787"
@@ -62,7 +63,6 @@ $env:KL_CORE_TLS_FINGERPRINT = "9546C9C10A006F9C...DCBD"
 
 kl chat --workspace .          # TUI
 kl run "fix the failing test"  # TUI one-shot
-bin\run-gui.bat                # GUI
 ```
 
 `KL_CORE_ENDPOINT` may be `tcp://host:port`, `tls://host:port` or a bare
@@ -74,22 +74,20 @@ are reported instead of falling back to a local core. Only a stale local
 pipe/socket `server.json` falls back to stdio, so a typo or an unreachable
 build box cannot run the agent on the wrong machine.
 
-The GUI also has a saved setting: 设置 → 连接 → 控制其他设备 → 远程 KL Core.
-Fill in the address, token and (for `tls://`) the fingerprint and press 保存;
-the endpoint and fingerprint are stored in `gui/state.json`, the token in
-`credentials/core.token`. 测试连接 checks the draft without saving it, 保存
-applies on the next launch, and 清除 returns the GUI to a local core.
+The removed Avalonia GUI reference kept a saved remote-Core setting; that UI has
+not
+yet been ported to `gui/`.
 
-Programmatic clients set the same values on `KlClientOptions`:
+The Rust SDK uses `endpoint`, `token` and `tls_fingerprint` on
+`kl_sdk::client::ClientOptions`:
 
-```csharp
-var options = new KlClientOptions
-{
-    Endpoint = "tls://192.168.1.20:8787",
-    Token = Environment.GetEnvironmentVariable("KL_CORE_TOKEN"),
-    TlsFingerprint = Environment.GetEnvironmentVariable("KL_CORE_TLS_FINGERPRINT")
+```rust
+let options = ClientOptions {
+    endpoint: Some("tls://192.168.1.20:8787".into()),
+    token: std::env::var("KL_CORE_TOKEN").ok(),
+    tls_fingerprint: std::env::var("KL_CORE_TLS_FINGERPRINT").ok(),
+    ..ClientOptions::default()
 };
-await using var client = await KlCoreClient.ConnectOrStartAsync(options);
 ```
 
 ## Security
@@ -103,9 +101,9 @@ await using var client = await KlCoreClient.ConnectOrStartAsync(options);
   a mismatch is a hard failure.
 - The core runs tools with the account and sandbox policy of the server
   process. Treat remote access as shell access to that machine.
-- Workspace paths are resolved on the server. A GUI running elsewhere can open
-  and edit only workspaces that exist there; attachments are read by the GUI
-  and sent inside the prompt, so local files still work.
+- Workspace paths are resolved on the server. A client running elsewhere can
+  open and edit only workspaces that exist there; attachments are read by the
+  client and sent inside the prompt, so local files still work.
 - Keep the token out of shell history and logs; rotate it by restarting the
   server with a new value.
 
@@ -122,7 +120,7 @@ await using var client = await KlCoreClient.ConnectOrStartAsync(options);
   session store.
 - `kl.shutdown` is accepted only on the local named pipe / UDS; TCP and TLS
   clients cannot stop a remote core.
-- The saved GUI endpoint applies after a restart; 重连 re-runs the saved
-  connection. Environment variables still win for one-off sessions.
+- The legacy GUI's saved endpoint applied after a restart; the Tauri GUI has
+  not yet adopted that persisted connection flow.
 - The remote endpoint is not advertised to other machines; clients need the
   address out of band.

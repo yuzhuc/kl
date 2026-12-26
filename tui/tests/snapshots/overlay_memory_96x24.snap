@@ -1,0 +1,28 @@
+scenario: memory
+size: 96x24
+style_fnv64: dbcbd1d48136b248
+frame:
+  KL  /  Memory                                                                                 
+                                                                                                
+    project  3 entries · workspace-scoped            │project: prefer failing tests first       
+  › global  8 entries · user-scoped                  │global: keep commits small                
+                                                     │                                          
+                                                     │                                          
+                                                     │                                          
+                                                     │                                          
+                                                     │                                          
+                                                     │                                          
+                                                     │                                          
+                                                     │                                          
+                                                     │                                          
+                                                     │                                          
+                                                     │                                          
+                                                     │                                          
+                                                     │                                          
+                                                     │                                          
+                                                     │                                          
+                                                     │                                          
+                                                     │                                          
+                                                     │                                          
+                                                     │                                          
+  ↑↓ choose · enter inspect · w write · d delete · esc close                                    

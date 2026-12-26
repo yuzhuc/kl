@@ -593,6 +593,9 @@ impl PluginHost {
                 .get("diff")
                 .and_then(Value::as_str)
                 .map(str::to_owned),
+            images: Vec::new(),
+            plan_update: None,
+            hook_prompts: Vec::new(),
         })
     }
 

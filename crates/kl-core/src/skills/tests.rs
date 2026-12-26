@@ -91,6 +91,7 @@ fn summary_excludes_body_and_path_and_is_bounded() {
         name: "alpha".to_owned(),
         description: "x".repeat(SUMMARY_MAX_BYTES + 100),
         path: PathBuf::from("C:/secret/path/SKILL.md"),
+        enabled: true,
     };
     let summary = summary_prompt(&[skill]);
     assert!(summary.len() <= SUMMARY_MAX_BYTES);
@@ -106,6 +107,12 @@ fn context<'a>(policy: &'a PolicyEngine, cancel: &'a AtomicBool) -> ToolContext<
         sandbox: Arc::new(SandboxManager::policy_only()),
         timeout: Duration::from_secs(5),
         max_output_bytes: 64 * 1024,
+        turn_id: "turn-1",
+        call_id: "call-1",
+        session_id: "session-1",
+        prompt_cache_key: None,
+        input: None,
+        permissions: None,
     }
 }
 
@@ -201,6 +208,78 @@ fn skill_tool_loads_home_skill_body() {
         .execute(&context(&policy, &cancel), &json!({"name": "alpha"}))
         .unwrap();
     assert!(outcome.output.contains("HOME BODY"));
+}
+
+#[test]
+fn disabling_a_skill_hides_it_from_the_model_but_keeps_it_inspectable() {
+    let home = tempfile::tempdir().unwrap();
+    let workspace = tempfile::tempdir().unwrap();
+    write_skill(
+        &home.path().join("skills"),
+        "alpha",
+        &skill_content("alpha", "Alpha description", "ALPHA BODY"),
+    );
+
+    let disabled = set_enabled(home.path(), workspace.path(), "alpha", false).unwrap();
+    assert!(!disabled.enabled);
+    assert!(discover(home.path(), workspace.path()).is_empty());
+    let all = discover_all(home.path(), workspace.path());
+    assert_eq!(all.len(), 1);
+    assert!(!all[0].enabled);
+    assert_eq!(
+        read_body(home.path(), workspace.path(), "alpha").unwrap(),
+        "ALPHA BODY"
+    );
+    assert!(
+        load_body(home.path(), workspace.path(), "alpha")
+            .unwrap_err()
+            .to_string()
+            .contains("disabled")
+    );
+
+    assert!(
+        set_enabled(home.path(), workspace.path(), "alpha", true)
+            .unwrap()
+            .enabled
+    );
+    assert_eq!(discover(home.path(), workspace.path()).len(), 1);
+    assert!(
+        set_enabled(home.path(), workspace.path(), "missing", false)
+            .unwrap_err()
+            .to_string()
+            .contains("unknown skill")
+    );
+}
+
+#[test]
+fn extra_skill_roots_load_and_override_earlier_discovery() {
+    let home = tempfile::tempdir().unwrap();
+    let workspace = tempfile::tempdir().unwrap();
+    write_skill(
+        &home.path().join("skills"),
+        "alpha",
+        &skill_content("alpha", "home alpha", "HOME"),
+    );
+    let root = tempfile::tempdir().unwrap();
+    write_skill(
+        root.path(),
+        "alpha",
+        &skill_content("alpha", "extra alpha", "EXTRA"),
+    );
+    let root_text = root.path().to_string_lossy().replace('\\', "/");
+    fs::write(
+        home.path().join(SETTINGS_FILE),
+        format!("extra_roots = [\"{root_text}\"]\n"),
+    )
+    .unwrap();
+
+    let skills = discover(home.path(), workspace.path());
+    assert_eq!(skills.len(), 1);
+    assert_eq!(skills[0].description, "extra alpha");
+    assert_eq!(
+        load_body(home.path(), workspace.path(), "alpha").unwrap(),
+        "EXTRA"
+    );
 }
 
 #[test]

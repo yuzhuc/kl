@@ -1,6 +1,6 @@
 ---
 title: 架构
-description: KL 如何隔离 Rust Core、C# 客户端和模型提供商。
+description: KL 如何隔离 Rust Core、SDK 客户端和模型提供商。
 sidebar:
   order: 1
 ---
@@ -8,20 +8,25 @@ sidebar:
 ## 进程模型
 
 ```text
-TUI（C#）       GUI（C#）       无界面 / CI
-    \              |              /
-     +--------- Kl.Client -------+
+TUI (tui/)       GUI (gui/)       Headless / CI
+    \                  /                      |
+     +-------- kl-sdk (Rust) -----------------+
                     |
-        JSON-RPC 2.0 / stdio 或本地套接字
+        JSON-RPC 2.0 over stdio or local socket
+          (optional TCP/TLS remote Core)
                     |
-              Rust Core（kl-core）
-   会话 / 代理 / 工具 / 策略 / 沙箱 / 审计
+              Rust Core (kl-core)
+   sessions / agent / tools / policy / sandbox / audit
                     |
-        模型 API、MCP 服务器和插件
+       provider APIs, MCP servers and plugins
 ```
 
 Rust Core 是可信执行边界。对于协议客户端，只有 Core 会执行工具、调用模型、写入
-会话或评估策略。C# TUI、GUI 和无界面客户端通过 `Kl.Client` 发起请求并渲染事件。
+会话或评估策略。原生 Rust TUI 和 Tauri GUI 的 Rust 后端都使用 `kl-sdk`；无界面
+客户端也可以直接使用 `kl-sdk` 发起请求并渲染事件。
+
+正式桌面客户端是 `gui/` 中的 Tauri 2 应用：前端使用 React/Vite，Rust 后端通过
+`kl-sdk` 连接 Core。旧版 Avalonia 实现保留在 `gui/`，仅作为参考，不参与正式构建和发布。
 
 GUI 的内置终端是例外：它是客户端直接启动的用户交互式 Shell，不受 KL 沙箱、
 审批或审计保护。
@@ -43,13 +48,17 @@ GUI 的内置终端是例外：它是客户端直接启动的用户交互式 She
 | `kl-exec` | 工具使用的命令规格与执行后端 |
 | `kl-review` | 审查模式、严重级别与发现项 |
 | `kl-index` | 仓库符号索引与索引文件 |
+| `sdk/` (`kl-sdk`) | Rust 传输、握手、会话生命周期、重连和 C ABI |
+| `kl-tui` | 基于 `kl-sdk` 的原生 Ratatui 终端界面 |
 
-## C# 客户端
+## 客户端
 
-- `Kl.Client` 提供传输、请求/响应、会话状态和事件流。
-- `Kl.Tui` 提供 Terminal.Gui v2 聊天界面、审批和斜杠命令。
-- `Kl.Gui` 是 Avalonia 桌面客户端，提供会话、工具活动、模型控制、设置、
-  浏览器面板和本地终端标签页。
+- `kl-sdk` 提供原生 Rust 传输、请求/响应、会话状态和事件流，源码拆分为
+  `client`、`session`、`protocol` 和 `ffi` 模块。
+- `kl-tui` 提供 Ratatui 终端聊天界面、审批和斜杠命令。
+- `gui/` 是正式 Tauri 2 + React/Vite 桌面客户端；`gui/src-tauri/src/`
+  中的 Rust 后端通过 `kl-sdk` 连接 Core，并向 React 前端发送事件。
+- `gui/` 是旧版 Avalonia + C# 桥接参考项目。
 
 ## 协议与会话
 

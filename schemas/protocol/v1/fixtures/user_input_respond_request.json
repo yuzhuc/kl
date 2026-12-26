@@ -1,0 +1,16 @@
+{
+  "jsonrpc": "2.0",
+  "kl_protocol": 1,
+  "id": 12,
+  "method": "user.input.respond",
+  "params": {
+    "session_id": "session-1",
+    "request_id": "turn-1:call-1:input",
+    "action": "submit",
+    "answers": {
+      "name": "Ada",
+      "confirm": true,
+      "tags": ["one", "two"]
+    }
+  }
+}

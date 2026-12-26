@@ -1,10 +1,10 @@
+use crate::permissions::sandbox_policy;
 use crate::{
     PolicyRequest, Tool, ToolContext, ToolError, ToolOutcome, optional_bool, optional_string,
     optional_usize, pty, string_arg, truncate_text,
 };
 use kl_exec::{CommandOutput, CommandSpec};
 use kl_policy::{Action, Effect};
-use kl_sandbox::SandboxPolicy;
 use serde_json::{Value, json};
 use std::path::PathBuf;
 use std::time::Duration;
@@ -66,7 +66,7 @@ impl Tool for ShellTool {
         spec.max_output_bytes = context.max_output_bytes;
         apply_env_policy(context.policy, &mut spec);
         apply_safe_git_env(&mut spec);
-        let policy = SandboxPolicy::workspace(context.policy.workspace());
+        let policy = sandbox_policy(context.policy);
         if optional_bool(args, "tty") {
             let launcher =
                 context
@@ -145,7 +145,7 @@ impl Tool for GitTool {
         spec.max_output_bytes = context.max_output_bytes;
         apply_env_policy(context.policy, &mut spec);
         apply_safe_git_env(&mut spec);
-        let policy = SandboxPolicy::workspace(context.policy.workspace());
+        let policy = sandbox_policy(context.policy);
         let output = context
             .sandbox
             .run(&spec, context.cancel, &policy)
@@ -193,7 +193,7 @@ fn git_args(args: &Value) -> Result<Vec<String>, ToolError> {
     }
 }
 
-fn apply_safe_git_env(spec: &mut CommandSpec) {
+pub(crate) fn apply_safe_git_env(spec: &mut CommandSpec) {
     let no_hooks = if cfg!(windows) { "NUL" } else { "/dev/null" };
     let overrides = [
         ("core.fsmonitor", "false"),
@@ -287,6 +287,9 @@ pub(crate) fn describe_output(output: CommandOutput, limit: usize) -> ToolOutcom
         summary,
         output: truncate_text(&text, limit),
         diff: None,
+        images: Vec::new(),
+        plan_update: None,
+        hook_prompts: Vec::new(),
     }
 }
 
@@ -326,6 +329,12 @@ mod tests {
             sandbox: Arc::new(manager),
             timeout: Duration::from_secs(20),
             max_output_bytes: 64 * 1024,
+            turn_id: "turn-1",
+            call_id: "call-1",
+            session_id: "session-1",
+            prompt_cache_key: None,
+            input: None,
+            permissions: None,
         };
         let outcome = ShellTool
             .execute(&context, &json!({"command": "exit /b 0", "tty": true}))
@@ -358,6 +367,12 @@ mod tests {
             sandbox: Arc::new(manager),
             timeout: Duration::from_secs(20),
             max_output_bytes: 64 * 1024,
+            turn_id: "turn-1",
+            call_id: "call-1",
+            session_id: "session-1",
+            prompt_cache_key: None,
+            input: None,
+            permissions: None,
         };
         let outcome = ShellTool
             .execute(&context, &json!({"command": "echo hello>a.txt"}))

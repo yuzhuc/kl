@@ -1,7 +1,10 @@
+# Use the LLD linker bundled with Rust to reduce Windows link time.
 # Link the MSVC CRT statically so kl-core and kl-sandbox-runner do not
 # require VCRUNTIME140.dll on a clean Windows install.
 [target.x86_64-pc-windows-msvc]
+linker = "rust-lld"
 rustflags = ["-C", "target-feature=+crt-static"]
 
 [target.aarch64-pc-windows-msvc]
+linker = "rust-lld"
 rustflags = ["-C", "target-feature=+crt-static"]

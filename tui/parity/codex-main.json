@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "repository": "https://github.com/openai/codex",
+  "reference_commit": "45b87b451a4770c15f586c16b14eadedf3765913",
+  "reference_commit_date": "2026-12-16",
+  "reference_subject": "Gate Windows sandbox profile listing on read access (#68448)",
+  "codex_tui_tree": "63700f69997afb9d134e06b2556288fddce77d29",
+  "contract": {
+    "target_frame_interval_ns": 8333334,
+    "loading_frame_interval_ms": 100,
+    "activity_blink_interval_ms": 600,
+    "shimmer_period_ms": 2000,
+    "shimmer_padding": 10,
+    "shimmer_band_half_width": 5,
+    "logo_fade_ms": 400,
+    "logo_loop_ms": 7200,
+    "logo_static_opacity_permille": 180,
+    "empty_state_frame_interval_ms": 50,
+    "empty_state_spin_duration_ms": 10800,
+    "empty_state_replay_spin_ms": 7200,
+    "empty_state_settled_phase_permille": 500,
+    "empty_state_stage_rows": 21,
+    "empty_state_min_stage_rows": 14,
+    "empty_state_max_columns": 60,
+    "empty_state_max_rows": 24
+  },
+  "sources": [
+    "codex-rs/tui/src/tui/frame_rate_limiter.rs",
+    "codex-rs/tui/src/tui/frame_requester.rs",
+    "codex-rs/tui/src/motion.rs",
+    "codex-rs/tui/src/shimmer.rs",
+    "codex-rs/tui/src/empty_state_animation.rs",
+    "codex-rs/tui/src/empty_state_animation/geometry.rs",
+    "codex-rs/tui/src/empty_state_animation/lighting.rs",
+    "codex-rs/tui/src/empty_state_animation/sequence.rs",
+    "codex-rs/tui/src/empty_state_animation/renderer.rs",
+    "codex-rs/tui/src/keymap/bindings.rs",
+    "codex-rs/tui/src/keymap/chords.rs",
+    "codex-rs/tui/src/bottom_pane/textarea.rs",
+    "codex-rs/tui/src/pager_overlay.rs"
+  ]
+}

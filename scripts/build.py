@@ -8,7 +8,8 @@ import shutil
 import subprocess
 import sys
 
-from package_format import is_diagnostic_file
+from package_format import is_diagnostic_file, layout_for
+from tauri_gui import NPM, build as build_tauri_gui, host_rust_target, prepare_sidecar, stage_gui
 
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -27,10 +28,14 @@ def host_runtime() -> str:
     raise SystemExit(f"unsupported host platform: {sys.platform} ({machine})")
 
 
-def run(command: list[str], env: dict[str, str] | None = None) -> None:
+def run(
+    command: list[str],
+    env: dict[str, str] | None = None,
+    cwd: Path = ROOT,
+) -> None:
     print(f"\n== {' '.join(command)} ==")
     try:
-        result = subprocess.run(command, cwd=ROOT, env=env or os.environ.copy())
+        result = subprocess.run(command, cwd=cwd, env=env or os.environ.copy())
     except OSError as error:
         raise SystemExit(f"{command[0]} could not start: {error}") from error
     if result.returncode != 0:
@@ -44,8 +49,6 @@ def build_env() -> dict[str, str]:
 
 
 def clean_directory(path: Path) -> None:
-    # Keep the directory itself: on Windows a shell cd'd into it locks the
-    # directory handle, but its contents can still be replaced.
     path.mkdir(parents=True, exist_ok=True)
     for child in path.iterdir():
         try:
@@ -66,41 +69,51 @@ def remove_diagnostics(path: Path) -> None:
 
 
 def stop_running_apps() -> None:
-    # Best effort: a running kl, kl-core or kl-sandbox-runner from a previous
-    # publish locks the output files on Windows, so stop them first.
-    # Missing tools or nothing running is fine, the build goes on.
-    if os.name == 'nt':
-        names = ['kl.exe', 'kl-core.exe', 'kl-sandbox-runner.exe']
+    if os.name == "nt":
+        names = ["kl.exe", "kl-core.exe", "kl-sandbox-runner.exe"]
     else:
-        names = ['kl', 'kl-core', 'kl-sandbox-runner']
+        names = ["kl", "kl-core", "kl-sandbox-runner"]
     stopped = False
     try:
-        if os.name == 'nt':
-            stopped = subprocess.run(['taskkill', '/F', '/IM', names[0], '/IM', names[1], '/IM', names[2]], capture_output=True).returncode == 0
+        if os.name == "nt":
+            stopped = subprocess.run(
+                ["taskkill", "/F", *[arg for name in names for arg in ("/IM", name)]],
+                capture_output=True,
+            ).returncode == 0
         else:
             for name in names:
-                if subprocess.run(['pkill', '-x', name], capture_output=True).returncode == 0:
+                if subprocess.run(["pkill", "-x", name], capture_output=True).returncode == 0:
                     stopped = True
     except OSError as error:
-        print('warning: could not stop running apps: ' + str(error))
+        print("warning: could not stop running apps: " + str(error))
         return
     if stopped:
-        print('stopped running kl apps before publish')
+        print("stopped running kl apps before publish")
 
 
 def publish_apps(
     configuration: str,
     runtime: str,
+    rust_target: str,
     output: Path,
     env: dict[str, str],
-    self_contained: bool,
-    single_file: bool,
 ) -> Path:
-    cargo_profile = "release" if configuration.lower() == "release" else "debug"
-    core_name = "kl-core.exe" if runtime.startswith("win") else "kl-core"
+    release = configuration.lower() == "release"
+    cargo_profile = "release" if release else "debug"
+    layout = layout_for(runtime)
+    exe_name = str(layout["exe"])
+    core_name = str(layout["core"])
     runner_name = "kl-sandbox-runner.exe" if runtime.startswith("win") else "kl-sandbox-runner"
     core = ROOT / "target" / cargo_profile / core_name
     runner = ROOT / "target" / cargo_profile / runner_name
+    tui = ROOT / "target" / cargo_profile / exe_name
+
+    if not core.is_file():
+        raise SystemExit(f"core binary not found: {core}")
+    if not runner.is_file():
+        raise SystemExit(f"sandbox runner binary not found: {runner}")
+    if not tui.is_file():
+        raise SystemExit(f"TUI binary not found: {tui}")
 
     gui_output = output / "gui"
     tui_output = output / "tui"
@@ -108,32 +121,12 @@ def publish_apps(
     clean_directory(gui_output)
     clean_directory(tui_output)
 
-    common = [
-        "-c",
-        configuration,
-        "-r",
-        runtime,
-        "--self-contained",
-        "true" if self_contained else "false",
-        "-p:DebugType=None",
-        "-p:PublishReadyToRun=true",
-        "-p:DebugSymbols=false",
-    ]
-    if single_file:
-        common.extend([
-            "-p:PublishSingleFile=true",
-            "-p:IncludeNativeLibrariesForSelfExtract=true",
-        ])
-    run(["dotnet", "publish", "gui/Kl.Gui/Kl.Gui.csproj", *common, "-o", str(gui_output)], env)
-    run(["dotnet", "publish", "tui/Kl.Tui/Kl.Tui.csproj", *common, "-o", str(tui_output)], env)
-
-    if not core.is_file():
-        raise SystemExit(f"core binary not found: {core}")
-    if not runner.is_file():
-        raise SystemExit(f"sandbox runner binary not found: {runner}")
-    for app_output in (gui_output, tui_output):
-        shutil.copy2(core, app_output / core_name)
-        shutil.copy2(runner, app_output / runner_name)
+    prepare_sidecar(core, rust_target)
+    gui_binary = build_tauri_gui(rust_target, release, env)
+    stage_gui(gui_binary, gui_output, rust_target, exe_name, core_name, runner_name, core, runner)
+    shutil.copy2(tui, tui_output / exe_name)
+    shutil.copy2(core, tui_output / core_name)
+    shutil.copy2(runner, tui_output / runner_name)
 
     remove_diagnostics(gui_output)
     remove_diagnostics(tui_output)
@@ -144,8 +137,6 @@ def publish_apps(
             encoding="utf-8",
             newline="\r\n",
         )
-        # Silent launcher: double-clicking the .bat still flashes a console
-        # window, while the .vbs starts kl.exe (WinExe) with no window at all.
         (output / "run-gui.vbs").write_text(
             'Dim shell, folder\n'
             'Set shell = CreateObject("Wscript.Shell")\n'
@@ -160,10 +151,28 @@ def publish_apps(
             newline="\r\n",
         )
     else:
+        gui_executable = (
+            gui_output / "kl.app" / "Contents" / "MacOS" / "kl-gui-tauri"
+            if runtime.startswith("osx")
+            else gui_output / exe_name
+        )
+        for executable in (
+            gui_executable,
+            tui_output / exe_name,
+            tui_output / core_name,
+            tui_output / runner_name,
+        ):
+            executable.chmod(executable.stat().st_mode | 0o111)
+        gui_launcher_target = (
+            "$SCRIPT_DIR/gui/kl.app/Contents/MacOS/kl-gui-tauri"
+            if runtime.startswith("osx")
+            else "$SCRIPT_DIR/gui/kl"
+        )
         gui_launcher = output / "run-gui.sh"
         tui_launcher = output / "run-tui.sh"
         gui_launcher.write_text(
-            '#!/usr/bin/env sh\nSCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)\nexec "$SCRIPT_DIR/gui/kl" "$@"\n',
+            '#!/usr/bin/env sh\nSCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)\n'
+            f'exec "{gui_launcher_target}" "$@"\n',
             encoding="utf-8",
             newline="\n",
         )
@@ -178,24 +187,13 @@ def publish_apps(
 
 
 def parse_args() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="Build KL, keep caches in the repository, and stage final files in bin.")
+    parser = argparse.ArgumentParser(
+        description="Build KL, keep caches in the repository, and stage final files in bin."
+    )
     parser.add_argument("--configuration", choices=("Debug", "Release"), default="Release")
-    parser.add_argument("--runtime", default=host_runtime(), help="dotnet publish runtime identifier")
+    parser.add_argument("--runtime", default=host_runtime(), help="target runtime identifier")
     parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT)
     parser.add_argument("--skip-checks", action="store_true")
-    deployment = parser.add_mutually_exclusive_group()
-    deployment.add_argument(
-        "--self-contained", dest="self_contained", action="store_true", default=True,
-        help="include the .NET runtime in bin/gui and bin/tui (default)",
-    )
-    deployment.add_argument(
-        "--framework-dependent", dest="self_contained", action="store_false",
-        help="omit the .NET runtime for a smaller output",
-    )
-    deployment.add_argument(
-        "--single-file", action="store_true",
-        help="bundle the app, dependencies and runtime into one executable",
-    )
     return parser.parse_args()
 
 
@@ -210,32 +208,26 @@ def main() -> int:
     env = build_env()
     output = args.output.resolve()
     output.mkdir(parents=True, exist_ok=True)
+    rust_target = host_rust_target()
 
     if not args.skip_checks:
         run(["cargo", "fmt", "--all", "--", "--check"], env)
         run(["cargo", "clippy", "--workspace", "--all-targets", "--", "-D", "warnings"], env)
         run(["cargo", "test", "--workspace"], env)
-        run(["dotnet", "test", "kl.sln", "-c", args.configuration], env)
+        run([NPM, "test"], env, cwd=ROOT / "gui")
+        run(["cargo", "test", "--manifest-path", "gui/src-tauri/Cargo.toml"])
 
     profile = ["--release"] if args.configuration.lower() == "release" else []
     run(["cargo", "build", "-p", "kl-core", *profile], env)
     run(["cargo", "build", "-p", "kl-sandbox", "--bin", "kl-sandbox-runner", *profile], env)
+    run(["cargo", "build", "-p", "kl-tui", *profile], env)
 
-    core = publish_apps(
-        args.configuration, args.runtime, output, env, args.self_contained, args.single_file,
-    )
+    core = publish_apps(args.configuration, args.runtime, rust_target, output, env)
     print(f"\nCaches: {ROOT / 'target'}")
     print(f"Final outputs: {output}")
     print(f"GUI: {output / 'gui'}")
     print(f"TUI: {output / 'tui'}")
     print(f"Core source: {core}")
-    if args.single_file:
-        deployment = "self-contained single-file"
-    elif args.self_contained:
-        deployment = "self-contained"
-    else:
-        deployment = "framework-dependent (lean local build)"
-    print(f"Deployment: {deployment}")
     return 0
 
 

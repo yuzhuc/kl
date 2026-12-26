@@ -1,0 +1,28 @@
+scenario: recap
+size: 96x24
+style_fnv64: 559158f76c4af170
+frame:
+  KL  /  Session recap   6 lines                                                                
+  Session recap                                                                                 
+                                                                                                
+  Implemented all overlay snapshot fixtures and preserved reduced motion.                       
+  Remaining follow-up: real terminal image protocol rendering.                                  
+                                                                                                
+  Tests: cargo test -p kl-tui --test ui_snapshots                                               
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+  / overlay  1/1                                                                                
+  ↑↓ move · m table/markdown · v select · y copy · / find · esc close                           

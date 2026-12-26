@@ -49,7 +49,7 @@ def cargo_target_directory() -> Path:
 
 def tui_cli() -> Path:
     name = "kl.exe" if sys.platform.startswith("win") else "kl"
-    return ROOT / "tui/Kl.Tui/bin/Debug/net10.0" / name
+    return cargo_target_directory() / "debug" / name
 
 
 def write_text(path: Path, text: str) -> None:
@@ -115,7 +115,6 @@ def fake_plugin_name() -> str:
 
 def main() -> None:
     run(["cargo", "build", "--workspace"])
-    run(["dotnet", "build", "kl.sln"])
 
     target = cargo_target_directory()
     base = (target / "plugin-demo").resolve()

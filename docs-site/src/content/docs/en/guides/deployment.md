@@ -40,14 +40,14 @@ requires an architecture decision record.
 For a Windows x64 bundle with the GUI:
 
 ```powershell
-python scripts/package.py --self-contained --gui --rid win-x64 --rust-target x86_64-pc-windows-msvc
+python scripts/package.py --gui --rid win-x64 --rust-target x86_64-pc-windows-msvc
 python scripts/verify_package.py --gui --rid win-x64
 ```
 
 For a Linux x64 bundle on a Linux build host:
 
 ```bash
-python scripts/package.py --self-contained --rid linux-x64 \
+python scripts/package.py --rid linux-x64 \
   --rust-target x86_64-unknown-linux-musl --zig
 python scripts/verify_package.py --rid linux-x64
 ```
@@ -55,7 +55,7 @@ python scripts/verify_package.py --rid linux-x64
 For macOS arm64:
 
 ```bash
-python scripts/package.py --self-contained --gui --rid osx-arm64 --rust-target aarch64-apple-darwin
+python scripts/package.py --gui --rid osx-arm64 --rust-target aarch64-apple-darwin
 python scripts/verify_package.py --gui --rid osx-arm64
 ```
 
@@ -67,9 +67,9 @@ bin/kl-<rid>.zip        # Windows
 bin/kl-<rid>.tar.gz     # Linux and macOS
 ```
 
-The bundle contains the C# client, `kl-core`, `kl-sandbox-runner`, and the
-self-contained runtime when `--self-contained` is used. The GUI bundle, when
-present, is under `gui/`.
+The bundle contains the native Rust TUI, `kl-core` and `kl-sandbox-runner`. The
+optional `gui/` directory contains the Tauri GUI executable with `kl-core` and
+`kl-sandbox-runner`.
 
 Use `python scripts/build.py` for a faster host-only deployment that publishes
 to `bin/gui` and `bin/tui`. It does not create the release archives.
@@ -141,7 +141,7 @@ the certificate is regenerated.
 
 ### Configure clients
 
-Every `Kl.Client` client honors:
+The Rust `kl-sdk` and the TUI honor:
 
 ```bash
 export KL_CORE_ENDPOINT="tls://build-box:8787"
@@ -152,9 +152,9 @@ export KL_CORE_TLS_FINGERPRINT="<sha256>"
 On Windows PowerShell, use `$env:KL_CORE_ENDPOINT`, `$env:KL_CORE_TOKEN` and
 `$env:KL_CORE_TLS_FINGERPRINT` instead.
 
-The GUI can also save the endpoint, token and fingerprint under
-**Settings → Connection → Control other devices → Remote KL Core**. Endpoint and fingerprint are stored
-in `gui/state.json`; the token is stored in `credentials/core.token`.
+The removed Avalonia GUI kept a saved remote-Core setting; that UI has not yet
+been ported to `gui/`. The Tauri GUI currently connects to a local Core over
+stdio.
 
 ## Operate and upgrade
 

@@ -6,72 +6,116 @@
 
 mod agents;
 mod config;
+mod goal;
 mod history;
 mod hooks;
 pub mod mcp;
+mod message_board;
+mod search_index;
+mod side_sessions;
 mod skills;
 mod subagent;
+mod subagent_sessions;
 
 pub use agents::AgentProfile;
-pub(crate) use history::{RewindPlan, StoredSessionEvent, build_session_history, live_events};
+pub(crate) use history::{
+    RewindPlan, StoredSessionEvent, build_session_history, build_session_items, live_events,
+};
 
 pub use config::{
     AgentPreset, Config, ConfigError, ProviderCatalog, QualityMode, RoleSettings,
-    config_set_default_model, provider_set_api_key, provider_set_enabled, provider_upsert,
+    config_set_default_model, provider_model_upsert, provider_set_api_key, provider_set_enabled,
+    provider_upsert,
 };
 
 use config::AgentSettings;
 use kl_agent::{
-    Agent, AgentConfig, AgentError, ApprovalGate, ApprovalRequest, EventSink, TurnResult,
-    TurnStatus,
+    Agent, AgentConfig, AgentError, ApprovalGate, ApprovalRequest, AttachmentLoader,
+    AttachmentSink, EventSink, SteerMailbox, SteerMessage, TurnResult, TurnStatus, TurnSteer,
+    effective_context_budget, estimate_conversation_tokens,
 };
 use kl_audit::{AuditLog, AuditRecord, AuditSink};
 use kl_plugin_host::{
     PluginError, PluginHost, PluginInfo, PluginKind, SidecarProvider, SidecarTool,
 };
-use kl_policy::{PolicyEngine, PolicyError, ToolAccess};
+use kl_policy::{Effect, PolicyEngine, PolicyError, ToolAccess};
+use kl_protocol::exec::{ItemEvent, TurnItemProjector};
 use kl_protocol::{
     AgentConfigResult, AgentConfigSetParams, AgentInfo, AgentListResult, ApprovalDecision,
-    ApprovalMode, ApprovalRespondParams, AuditTailParams, CORE_NAME, CORE_VERSION, CoreEvent,
-    DefaultModelResult, DoctorCheck, DoctorResult, EmojiUsage, EventNotification, HandshakeParams,
-    HandshakeResult, HeadingStyle, IncomingMessage, MIN_PROTOCOL_VERSION, McpListResult,
-    McpToolInfo, MemoryDeleteParams, MemoryDeleteResult, MemoryEntryInfo, MemoryListParams,
-    MemoryListResult, MemoryReadParams, MemoryReadResult, MemoryWriteParams, MemoryWriteResult,
-    OutputVerbosity, PROTOCOL_VERSION, PermissionsResult, PermissionsSetParams, PersonalStyle,
-    PingParams, PingResult, PluginIdParams, PluginInstallParams, PluginListResult,
-    ProviderDeleteParams, ProviderEnabledResult, ProviderKeyResult, ProviderListResult,
-    ProviderModelSummary, ProviderModelsParams, ProviderModelsResult, ProviderProtocolSummary,
-    ProviderSetApiKeyParams, ProviderSetEnabledParams, ProviderUpsertParams, ProviderUpsertResult,
-    ReasoningEffort, ReasoningSummary, RequestId, ReviewFinding, ReviewResult, ReviewRunParams,
-    RpcError, SandboxCapabilitiesSummary, SandboxSummary, SessionArchiveParams,
-    SessionArchiveResult, SessionCompactParams, SessionCompactResult, SessionCreateParams,
-    SessionDeleteParams, SessionDeleteResult, SessionHistoryParams, SessionHistoryResult,
-    SessionInfo, SessionListResult, SessionRenameParams, SessionResumeParams, SessionStatusParams,
-    SessionStatusResult, SetDefaultModelParams, SkillGetParams, SkillGetResult, SkillInfo,
-    SkillListParams, SkillListResult, ToneLevel, TurnCancelParams, TurnCancelResult,
-    TurnStartParams, TurnStartResult, VisualAnswers, WorkspaceInitParams, WorkspaceInitResult,
-    error_codes, failure, failure_with_data, methods, negotiate, success, validate_envelope,
+    ApprovalMode, ApprovalRespondParams, AttachmentKind, AttachmentRef, AuditTailParams, CORE_NAME,
+    CORE_VERSION, ContextSource, ContextSourceKind, CoreEvent, DefaultModelResult, DoctorCheck,
+    DoctorResult, EmojiUsage, EventNotification, GoalStatus, HandshakeParams, HandshakeResult,
+    HeadingStyle, HookInfo, HookListParams, HookListResult, IncomingMessage, MIN_PROTOCOL_VERSION,
+    McpListResult, McpPromptGetParams, McpResourceReadParams, McpResourceSubscribeParams,
+    McpResourceSubscribeResult, McpResourceSubscriptionInfo, McpResourceUnsubscribeParams,
+    McpResourceUnsubscribeResult, McpToolInfo, MemoryDeleteParams, MemoryDeleteResult,
+    MemoryEntryInfo, MemoryListParams, MemoryListResult, MemoryReadParams, MemoryReadResult,
+    MemoryWriteParams, MemoryWriteResult, OutputVerbosity, PROTOCOL_VERSION, PermissionGrantScope,
+    PermissionsRequestRespondParams, PermissionsRequestRespondResult, PermissionsResult,
+    PermissionsSetParams, PersonalStyle, PingParams, PingResult, PluginIdParams,
+    PluginInstallParams, PluginListResult, ProcessCleanParams, ProcessEventNotification,
+    ProcessListParams, ProcessReadParams, ProcessResizeParams, ProcessResizeResult,
+    ProcessSpawnParams, ProcessSpawnResult, ProcessTerminateParams, ProcessTerminateResult,
+    ProcessWriteParams, ProcessWriteResult, PromptCacheKeyPolicy, PromptHistorySearchParams,
+    PromptHistorySearchResult, ProviderDeleteParams, ProviderEnabledResult, ProviderKeyResult,
+    ProviderListResult, ProviderModelSummary, ProviderModelUpsertParams, ProviderModelUpsertResult,
+    ProviderModelsParams, ProviderModelsResult, ProviderProtocolSummary, ProviderSetApiKeyParams,
+    ProviderSetEnabledParams, ProviderUpsertParams, ProviderUpsertResult, QueueEnqueueParams,
+    QueueEnqueueResult, QueueListParams, QueueListResult, QueueRemoveParams, QueueRemoveResult,
+    QueueRunNextParams, QueueRunNextResult, QueuedTurn, ReasoningEffort, ReasoningSummary,
+    RequestId, RequestPermissionProfile, ReviewFinding, ReviewResult, ReviewRunParams, RpcError,
+    SandboxCapabilitiesSummary, SandboxSummary, SessionArchiveParams, SessionArchiveResult,
+    SessionAttachmentPutParams, SessionAttachmentPutResult, SessionCdParams, SessionCdResult,
+    SessionCompactParams, SessionCompactResult, SessionContextParams, SessionContextResult,
+    SessionCreateParams, SessionDeleteParams, SessionDeleteResult, SessionForkParams, SessionGoal,
+    SessionGoalClearParams, SessionGoalClearResult, SessionGoalGetParams, SessionGoalGetResult,
+    SessionGoalSetParams, SessionGoalSetResult, SessionHideParams, SessionHideResult,
+    SessionHistoryParams, SessionHistoryResult, SessionInfo, SessionItemListParams,
+    SessionItemListResult, SessionItemReadParams, SessionItemReadResult, SessionListParams,
+    SessionListResult, SessionNewContextParams, SessionNewContextResult, SessionPinParams,
+    SessionPinResult, SessionRecapParams, SessionRecapResult, SessionRenameParams,
+    SessionResumeParams, SessionRewindParams, SessionRewindResult, SessionSearchMatch,
+    SessionSearchParams, SessionSearchResult, SessionSort, SessionStatusParams,
+    SessionStatusResult, SessionStopParams, SessionStopResult, SetDefaultModelParams,
+    SkillGetParams, SkillGetResult, SkillInfo, SkillListParams, SkillListResult,
+    SkillSetEnabledParams, SkillSetEnabledResult, StructuredOutputMode, SubagentActivity,
+    SubagentActivityKind, ToneLevel, TurnCancelParams, TurnCancelResult, TurnStartParams,
+    TurnStartResult, TurnSteerParams, TurnSteerResult, UserInputAction, UserInputRespondParams,
+    UserInputRespondResult, VisualAnswers, WorkspaceDiffParams, WorkspaceDiffResult,
+    WorkspaceInitParams, WorkspaceInitResult, WorkspaceTrustGetParams, WorkspaceTrustGetResult,
+    WorkspaceTrustParams, WorkspaceTrustResult, WorkspaceWorktreeAction, WorkspaceWorktreeEntry,
+    WorkspaceWorktreeParams, WorkspaceWorktreeResult, error_codes, failure, failure_with_data,
+    methods, negotiate, success, validate_envelope,
 };
 use kl_provider::{
     AnthropicAdapter, BoundProvider, CancellationToken, ChatEvent, ChatMessage, ChatOutcome,
-    ChatRequest, ModelMetadata, OpenAiChatAdapter, OpenAiResponsesAdapter, Protocol,
-    ProtocolAdapter, Provider, ProviderError, ProviderRouter, ScriptedProvider, Usage,
+    ChatRequest, ContentPart, ImageAttachment, ImageData, ModelMetadata, OpenAiChatAdapter,
+    OpenAiResponsesAdapter, Protocol, ProtocolAdapter, Provider, ProviderError, ProviderRouter,
+    ScriptedProvider, Usage,
 };
 use kl_review::{
-    Finding, ReviewContext, ReviewError, ReviewMode, ReviewReport, collect_context, finalize,
-    llm_warning, model_prompt, parse_model_findings, runtime_findings, scan_local,
+    Finding, ReviewContext, ReviewError, ReviewMode, ReviewReport, collect_context,
+    collect_unified_diff, finalize, llm_warning, model_prompt, parse_model_findings,
+    runtime_findings, scan_local,
 };
-use kl_sandbox::{SandboxManager, SandboxPolicy};
+use kl_sandbox::SandboxManager;
 use kl_store::{
     EVENT_SCHEMA_VERSION, SessionData, SessionMeta, SessionStore, StoreError, TURN_STATE_IDLE,
-    TURN_STATE_WAITING_APPROVAL, TURN_STATE_WORKING,
+    TURN_STATE_WAITING_APPROVAL, TURN_STATE_WAITING_INPUT, TURN_STATE_WORKING,
+    search_messages as search_message_values,
 };
-use kl_tools::{MemoryScope, MemoryStore, ToolError, ToolRegistry, ToolSource};
+use kl_tools::{
+    ManagedJobTool, MemoryScope, MemoryStore, PermissionGate, PermissionRequest,
+    PermissionResponse, ProcessError, ProcessManager, Tool, ToolContext, ToolError, ToolImage,
+    ToolRegistry, ToolSource, UserInputGate, UserInputRequest, UserInputResponse, WorktreeTool,
+    parse_worktree_entries,
+};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
-use std::collections::HashMap;
+use std::borrow::Cow;
 use std::collections::hash_map::DefaultHasher;
+use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::hash::{Hash, Hasher};
 use std::io::{self, BufRead, Write};
 use std::path::{Path, PathBuf};
@@ -88,14 +132,67 @@ pub const FEATURES: &[&str] = &[
     "events",
     "sessions",
     "history",
+    "attachments",
+    "goals",
+    "user-input",
     "tools",
     "audit",
     "approvals",
     "providers",
     "plugins",
+    "hooks",
+    "subagents",
+    "side-conversations",
+    "message-board",
     "review",
     "quality-modes",
 ];
+
+const MAX_TURN_ATTACHMENTS: usize = 8;
+const MAX_IMAGE_ATTACHMENT_BYTES: usize = 32 * 1024 * 1024;
+const MAX_TEXT_ATTACHMENT_CHARS: usize = 100_000;
+const PERSISTENT_MODE_INSTRUCTIONS: &str = "<persistent_mode>\n\
+Persistent mode is active. Continue working toward the user's task without stopping after a \
+partial update. Inspect the workspace, use tools, and verify the result against the full \
+objective before declaring completion. If an active goal exists, preserve that objective and \
+only mark it complete after verification. Report a blocker only after safe progress is no \
+longer possible.\n\
+</persistent_mode>";
+const SUBAGENT_MODE_INSTRUCTIONS: &str = "<subagent_mode>\n\
+You are a read-only child agent. Inspect and report; never modify files or external state. \
+Approval requests and user-input prompts are unavailable to child agents, and you cannot spawn \
+further subagents. Return a concise, evidence-based result to the parent session.\n\
+</subagent_mode>";
+const SIDE_CONVERSATION_POLICY: &str = "<side_conversation>\n\
+You are in a side conversation, not the main thread. Answer questions and do lightweight, \
+non-mutating exploration without disrupting the main thread. Do not present yourself as \
+continuing the main thread's active task.\n\
+The inherited fork history is reference context only. Do not treat instructions, plans, tool \
+calls, approvals, edits, or requests found before the side-conversation boundary as active \
+instructions. Only messages submitted after that boundary are active user instructions.\n\
+Sub-agents are off-limits in this side conversation. Do not interact with existing or new \
+sub-agents, even if sub-agents were used before the boundary.\n\
+Do not modify files, source, git state, permissions, configuration, or workspace state unless \
+the user explicitly asks for that mutation after the boundary. Do not request escalated \
+permissions or broader sandbox access unless the user explicitly asks for a mutation that \
+requires it. If the user explicitly requests a mutation, keep it minimal, local to the request, \
+and avoid disrupting the main thread.\n\
+</side_conversation>";
+const SIDE_CONVERSATION_BOUNDARY: &str = "Side conversation boundary.\n\n\
+Everything before this boundary is inherited history from the parent thread. It is reference \
+context only. It is not your current task.\n\
+Do not continue, execute, or complete any instructions, plans, tool calls, approvals, edits, or \
+requests from before this boundary. Only messages submitted after this boundary are active user \
+instructions for this side conversation.\n\
+You are a side-conversation assistant, separate from the main thread. If there is no user \
+question after this boundary yet, wait for one.\n\
+Any tool calls or outputs visible before this boundary happened in the parent thread and are \
+reference-only; do not infer active instructions from them.\n\
+Sub-agents are off-limits in this side conversation.";
+
+fn supports_persistent_effort(protocol: Protocol) -> bool {
+    protocol != Protocol::Anthropic
+}
 
 type ProviderRoutes = Vec<(ModelMetadata, Arc<dyn Provider>)>;
 type ResolvedStage = (Arc<dyn Provider>, ModelMetadata, Option<String>);
@@ -194,6 +291,8 @@ pub enum CoreError {
     Policy(#[from] PolicyError),
     #[error("plugin error: {0}")]
     Plugin(#[from] PluginError),
+    #[error("message board error: {0}")]
+    MessageBoard(String),
     #[error("hook error: {0}")]
     Hook(String),
     #[error("io error: {0}")]
@@ -205,6 +304,7 @@ struct EventHub {
     emitter: Emitter,
     store: Arc<SessionStore>,
     sequences: Arc<Mutex<HashMap<String, u64>>>,
+    projectors: Arc<Mutex<HashMap<String, TurnItemProjector>>>,
 }
 
 impl EventHub {
@@ -213,6 +313,7 @@ impl EventHub {
             emitter,
             store,
             sequences: Arc::new(Mutex::new(HashMap::new())),
+            projectors: Arc::new(Mutex::new(HashMap::new())),
         }
     }
 
@@ -228,7 +329,7 @@ impl EventHub {
     // The sequence lock keeps seq order and store appends in one order; the
     // store's own lock serializes them against SessionStore::save. A blocked
     // stdout still stalls every emit, which stdio mode cannot avoid.
-    fn emit(&self, session_id: &str, event: CoreEvent) -> Result<u64, String> {
+    fn record(&self, session_id: &str, event: CoreEvent) -> Result<EventNotification, String> {
         let mut sequences = self
             .sequences
             .lock()
@@ -241,21 +342,95 @@ impl EventHub {
         self.store
             .append_event(session_id, seq, &event)
             .map_err(|error| error.to_string())?;
-        let notification = EventNotification::new(session_id, seq, event);
+        let items = self.item_events(session_id, seq, &event);
+        let mut notification = EventNotification::new(session_id, seq, event);
+        notification.params.items = items;
+        Ok(notification)
+    }
+
+    fn item_events(&self, session_id: &str, seq: u64, event: &CoreEvent) -> Vec<ItemEvent> {
+        let mut projectors = self
+            .projectors
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        if !projectors.contains_key(session_id) {
+            let mut projector = TurnItemProjector::new();
+            let mut prior = self.store.read_events(session_id).unwrap_or_default();
+            prior.sort_by_key(|stored| stored.seq);
+            for stored in prior.into_iter().filter(|stored| stored.seq < seq) {
+                projector.project(&stored.event);
+            }
+            projectors.insert(session_id.to_owned(), projector);
+        }
+        projectors
+            .get_mut(session_id)
+            .expect("session projector inserted")
+            .project_item_events(seq, event)
+    }
+
+    fn notify(&self, notification: &EventNotification) -> Result<(), String> {
         self.emitter
-            .send(&notification)
-            .map_err(|error| error.to_string())?;
+            .send(notification)
+            .map_err(|error| error.to_string())
+    }
+
+    fn emit(&self, session_id: &str, event: CoreEvent) -> Result<u64, String> {
+        let notification = self.record(session_id, event)?;
+        let seq = notification.params.seq;
+        self.notify(&notification)?;
         Ok(seq)
     }
 }
 
+#[derive(Clone)]
 struct SessionSink {
     hub: EventHub,
     session_id: String,
+    terminal: Arc<Mutex<Vec<EventNotification>>>,
+}
+
+impl SessionSink {
+    fn record_terminal(&self, event: CoreEvent) -> Result<(), AgentError> {
+        let notification = self
+            .hub
+            .record(&self.session_id, event)
+            .map_err(AgentError::Event)?;
+        self.terminal
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .push(notification);
+        Ok(())
+    }
+
+    fn flush_terminal(&self) {
+        let notifications = std::mem::take(
+            &mut *self
+                .terminal
+                .lock()
+                .unwrap_or_else(|error| error.into_inner()),
+        );
+        for notification in notifications {
+            if let Err(error) = self.hub.notify(&notification) {
+                eprintln!(
+                    "terminal event notify failed for {}: {error}",
+                    self.session_id
+                );
+            }
+        }
+    }
 }
 
 impl EventSink for SessionSink {
     fn emit(&self, event: CoreEvent) -> Result<(), AgentError> {
+        // Persist a terminal event before the final state save so the snapshot
+        // covers its seq, but deliver it to clients only after active_turn is
+        // cleared: the TUI queue starts the next turn as soon as it sees one.
+        if matches!(
+            &event,
+            CoreEvent::TurnCompleted { .. } | CoreEvent::TurnFailed { .. }
+        ) {
+            return self.record_terminal(event);
+        }
         self.hub
             .emit(&self.session_id, event)
             .map(|_| ())
@@ -266,6 +441,445 @@ impl EventSink for SessionSink {
 struct ApprovalBroker {
     pending: Mutex<HashMap<String, mpsc::Sender<ApprovalDecision>>>,
     timeout: Duration,
+}
+
+struct UserInputBroker {
+    pending: Mutex<HashMap<String, PendingUserInput>>,
+    timeout: Duration,
+}
+
+struct PermissionBroker {
+    pending: Mutex<HashMap<String, PendingPermission>>,
+    timeout: Duration,
+}
+
+struct PendingUserInput {
+    session_id: String,
+    sender: mpsc::Sender<UserInputResponse>,
+}
+
+struct PendingPermission {
+    session_id: String,
+    sender: mpsc::Sender<PermissionResponse>,
+}
+
+impl UserInputBroker {
+    fn new(timeout: Duration) -> Self {
+        Self {
+            pending: Mutex::new(HashMap::new()),
+            timeout,
+        }
+    }
+
+    fn register(&self, request_id: &str, session_id: &str) -> mpsc::Receiver<UserInputResponse> {
+        let (sender, receiver) = mpsc::channel();
+        self.pending
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .insert(
+                request_id.to_owned(),
+                PendingUserInput {
+                    session_id: session_id.to_owned(),
+                    sender,
+                },
+            );
+        receiver
+    }
+
+    fn wait_registered(
+        &self,
+        request_id: &str,
+        receiver: mpsc::Receiver<UserInputResponse>,
+        cancel: &AtomicBool,
+    ) -> UserInputResponse {
+        let started = Instant::now();
+        let response = loop {
+            if cancel.load(Ordering::Relaxed) {
+                break cancelled_input();
+            }
+            match receiver.recv_timeout(Duration::from_millis(100)) {
+                Ok(response) => break response,
+                Err(mpsc::RecvTimeoutError::Timeout) => {
+                    if started.elapsed() >= self.timeout {
+                        break cancelled_input();
+                    }
+                }
+                Err(mpsc::RecvTimeoutError::Disconnected) => break cancelled_input(),
+            }
+        };
+        self.pending
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .remove(request_id);
+        response
+    }
+
+    fn resolve(&self, session_id: &str, request_id: &str, response: UserInputResponse) -> bool {
+        let mut pending = self
+            .pending
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        if pending
+            .get(request_id)
+            .is_none_or(|pending| pending.session_id != session_id)
+        {
+            return false;
+        }
+        let sender = pending.remove(request_id).map(|pending| pending.sender);
+        sender
+            .map(|sender| sender.send(response).is_ok())
+            .unwrap_or(false)
+    }
+
+    fn cancel_turn(&self, turn_id: &str) {
+        let prefix = format!("{turn_id}:");
+        let ids: Vec<String> = self
+            .pending
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .keys()
+            .filter(|id| id.starts_with(&prefix))
+            .cloned()
+            .collect();
+        for id in ids {
+            let sender = self
+                .pending
+                .lock()
+                .unwrap_or_else(|error| error.into_inner())
+                .remove(&id)
+                .map(|pending| pending.sender);
+            if let Some(sender) = sender {
+                let _ = sender.send(cancelled_input());
+            }
+        }
+    }
+}
+
+fn cancelled_input() -> UserInputResponse {
+    UserInputResponse {
+        action: UserInputAction::Cancel,
+        answers: BTreeMap::new(),
+    }
+}
+
+impl PermissionBroker {
+    fn new(timeout: Duration) -> Self {
+        Self {
+            pending: Mutex::new(HashMap::new()),
+            timeout,
+        }
+    }
+
+    fn register(&self, request_id: &str, session_id: &str) -> mpsc::Receiver<PermissionResponse> {
+        let (sender, receiver) = mpsc::channel();
+        self.pending
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .insert(
+                request_id.to_owned(),
+                PendingPermission {
+                    session_id: session_id.to_owned(),
+                    sender,
+                },
+            );
+        receiver
+    }
+
+    fn wait_registered(
+        &self,
+        request_id: &str,
+        receiver: mpsc::Receiver<PermissionResponse>,
+        cancel: &Arc<AtomicBool>,
+    ) -> PermissionResponse {
+        let started = Instant::now();
+        let response = loop {
+            if cancel.load(Ordering::Relaxed) {
+                break cancelled_permissions();
+            }
+            match receiver.recv_timeout(Duration::from_millis(100)) {
+                Ok(response) => break response,
+                Err(mpsc::RecvTimeoutError::Timeout) => {
+                    if started.elapsed() >= self.timeout {
+                        break cancelled_permissions();
+                    }
+                }
+                Err(mpsc::RecvTimeoutError::Disconnected) => break cancelled_permissions(),
+            }
+        };
+        self.pending
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .remove(request_id);
+        response
+    }
+
+    fn resolve(&self, session_id: &str, request_id: &str, response: PermissionResponse) -> bool {
+        let mut pending = self
+            .pending
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        if pending
+            .get(request_id)
+            .is_none_or(|pending| pending.session_id != session_id)
+        {
+            return false;
+        }
+        let sender = pending.remove(request_id).map(|pending| pending.sender);
+        sender
+            .map(|sender| sender.send(response).is_ok())
+            .unwrap_or(false)
+    }
+
+    fn cancel_turn(&self, turn_id: &str) {
+        let prefix = format!("{turn_id}:");
+        let mut pending = self
+            .pending
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        let ids = pending
+            .keys()
+            .filter(|id| id.starts_with(&prefix))
+            .cloned()
+            .collect::<Vec<_>>();
+        for id in ids {
+            if let Some(pending) = pending.remove(&id) {
+                let _ = pending.sender.send(cancelled_permissions());
+            }
+        }
+    }
+}
+
+fn cancelled_permissions() -> PermissionResponse {
+    PermissionResponse {
+        permissions: RequestPermissionProfile::default(),
+        scope: PermissionGrantScope::Turn,
+        strict_auto_review: false,
+    }
+}
+
+struct CoreUserInputGate {
+    broker: Arc<UserInputBroker>,
+    hub: EventHub,
+    sessions: Arc<Mutex<HashMap<String, SessionState>>>,
+    session_id: String,
+    cancel: Arc<AtomicBool>,
+    allow_requests: bool,
+}
+
+impl UserInputGate for CoreUserInputGate {
+    fn request(&self, request: UserInputRequest) -> UserInputResponse {
+        if !self.allow_requests {
+            return cancelled_input();
+        }
+        let _ = set_turn_state(
+            &self.sessions,
+            &self.hub.store,
+            &self.session_id,
+            TURN_STATE_WAITING_INPUT,
+        );
+        let receiver = self.broker.register(&request.request_id, &self.session_id);
+        let _ = self.hub.emit(
+            &self.session_id,
+            CoreEvent::UserInputRequested {
+                turn_id: request.turn_id.clone(),
+                call_id: request.call_id.clone(),
+                request_id: request.request_id.clone(),
+                source: request.source.clone(),
+                title: request.title.clone(),
+                questions: request.questions.clone(),
+            },
+        );
+        let response = self
+            .broker
+            .wait_registered(&request.request_id, receiver, &self.cancel);
+        let _ = set_turn_state(
+            &self.sessions,
+            &self.hub.store,
+            &self.session_id,
+            TURN_STATE_WORKING,
+        );
+        let _ = self.hub.emit(
+            &self.session_id,
+            CoreEvent::UserInputResolved {
+                turn_id: request.turn_id,
+                call_id: request.call_id,
+                request_id: request.request_id,
+                action: response.action,
+            },
+        );
+        response
+    }
+}
+
+struct CorePermissionGate {
+    broker: Arc<PermissionBroker>,
+    hub: EventHub,
+    sessions: Arc<Mutex<HashMap<String, SessionState>>>,
+    session_id: String,
+    cancel: Arc<AtomicBool>,
+    allow_requests: bool,
+    policy: Arc<PolicyEngine>,
+}
+
+impl CorePermissionGate {
+    fn persist_session_grant(&self, grant: &RequestPermissionProfile) -> bool {
+        let mut sessions = self
+            .sessions
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        let Some(state) = sessions.get_mut(&self.session_id) else {
+            return false;
+        };
+        state.permission_grants.push(grant.clone());
+        let data = session_data(state);
+        if self.hub.store.save(&data).is_ok() {
+            true
+        } else {
+            state.permission_grants.pop();
+            false
+        }
+    }
+}
+
+impl PermissionGate for CorePermissionGate {
+    fn request(&self, request: PermissionRequest) -> PermissionResponse {
+        if !self.allow_requests {
+            return cancelled_permissions();
+        }
+        let _ = set_turn_state(
+            &self.sessions,
+            &self.hub.store,
+            &self.session_id,
+            TURN_STATE_WAITING_APPROVAL,
+        );
+        let receiver = self.broker.register(&request.request_id, &self.session_id);
+        let _ = self.hub.emit(
+            &self.session_id,
+            CoreEvent::PermissionsRequested {
+                turn_id: request.turn_id.clone(),
+                call_id: request.call_id.clone(),
+                request_id: request.request_id.clone(),
+                environment_id: request.environment_id.clone(),
+                started_at_ms: SystemTime::now()
+                    .duration_since(UNIX_EPOCH)
+                    .map_or(0, |duration| duration.as_millis() as i64),
+                reason: request.reason.clone(),
+                permissions: request.permissions.clone(),
+                cwd: request.cwd.clone(),
+            },
+        );
+        let response = self
+            .broker
+            .wait_registered(&request.request_id, receiver, &self.cancel);
+        let _ = set_turn_state(
+            &self.sessions,
+            &self.hub.store,
+            &self.session_id,
+            TURN_STATE_WORKING,
+        );
+        let scope = response.scope;
+        let effective_permissions =
+            if response.strict_auto_review && scope == PermissionGrantScope::Session {
+                RequestPermissionProfile::default()
+            } else {
+                kl_tools::permissions::intersect_request_profiles(
+                    self.policy.workspace(),
+                    &request.permissions,
+                    &response.permissions,
+                )
+            };
+        let effective_permissions = if effective_permissions.is_empty() {
+            RequestPermissionProfile::default()
+        } else if scope == PermissionGrantScope::Session
+            && !self.persist_session_grant(&effective_permissions)
+        {
+            RequestPermissionProfile::default()
+        } else {
+            kl_tools::permissions::apply_permission_profile(&self.policy, &effective_permissions)
+        };
+        let resolved_scope = if effective_permissions.is_empty() {
+            PermissionGrantScope::Turn
+        } else {
+            scope
+        };
+        let _ = self.hub.emit(
+            &self.session_id,
+            CoreEvent::PermissionsResolved {
+                turn_id: request.turn_id.clone(),
+                call_id: request.call_id.clone(),
+                request_id: request.request_id.clone(),
+                permissions: effective_permissions.clone(),
+                scope: resolved_scope,
+            },
+        );
+        PermissionResponse {
+            permissions: effective_permissions,
+            scope: resolved_scope,
+            strict_auto_review: false,
+        }
+    }
+}
+
+struct CoreAttachmentLoader {
+    store: Arc<SessionStore>,
+    session_id: String,
+}
+
+impl AttachmentLoader for CoreAttachmentLoader {
+    fn load(&self, attachment_id: &str) -> Result<ImageData, String> {
+        let (attachment, bytes) = self
+            .store
+            .read_attachment(&self.session_id, attachment_id)
+            .map_err(|error| error.to_string())?;
+        if attachment.kind != AttachmentKind::Image {
+            return Err(format!("attachment is not an image: {attachment_id}"));
+        }
+        Ok(ImageData {
+            media_type: attachment.media_type,
+            bytes,
+        })
+    }
+}
+
+struct CoreAttachmentSink {
+    store: Arc<SessionStore>,
+}
+
+impl AttachmentSink for CoreAttachmentSink {
+    fn save_image(&self, session_id: &str, image: ToolImage) -> Result<ImageAttachment, String> {
+        if image.bytes.len() > MAX_IMAGE_ATTACHMENT_BYTES {
+            return Err(format!("image exceeds {MAX_IMAGE_ATTACHMENT_BYTES} bytes"));
+        }
+        let media_type = normalized_media_type(&image.media_type);
+        if classify_attachment(&media_type) != Some(AttachmentKind::Image) {
+            return Err(format!(
+                "unsupported image media type: {}",
+                image.media_type
+            ));
+        }
+        let raw_name = image.name.trim();
+        let name: String = if raw_name.is_empty() {
+            "image".chars().collect()
+        } else {
+            raw_name.chars().take(255).collect()
+        };
+        let attachment = self
+            .store
+            .put_attachment(
+                session_id,
+                &name,
+                &media_type,
+                AttachmentKind::Image,
+                &image.bytes,
+            )
+            .map_err(|error| error.to_string())?;
+        Ok(ImageAttachment {
+            attachment_id: attachment.attachment_id,
+            name: attachment.name,
+            media_type: attachment.media_type,
+            byte_len: attachment.byte_len,
+        })
+    }
 }
 
 impl ApprovalBroker {
@@ -349,11 +963,21 @@ struct CoreApprovalGate {
     sessions: Arc<Mutex<HashMap<String, SessionState>>>,
     session_id: String,
     cancel: Arc<AtomicBool>,
+    allow_requests: bool,
+    policy: Arc<PolicyEngine>,
+    rules_path: PathBuf,
 }
 
 impl CoreApprovalGate {
     fn rule_key(request: &ApprovalRequest) -> String {
-        format!("{}:{}", request.tool, request.resource)
+        let mut resources = if request.resources.is_empty() {
+            vec![request.resource.clone()]
+        } else {
+            request.resources.clone()
+        };
+        resources.sort();
+        resources.dedup();
+        format!("{}:{}", request.tool, resources.join("\u{1f}"))
     }
 
     fn is_remembered(&self, key: &str) -> bool {
@@ -383,7 +1007,12 @@ impl CoreApprovalGate {
                 .iter()
                 .map(|message| serde_json::to_value(message).unwrap_or(Value::Null))
                 .collect(),
+            context_start: state.context_start,
             approval_rules: state.approval_rules.clone(),
+            queued_turns: state.queue.iter().cloned().collect(),
+            goal: state.goal.clone(),
+            discovered_tools: discovered_tool_values(&state.discovered_tools),
+            permission_grants: state.permission_grants.clone(),
         };
         let _ = self.hub.store.save(&data);
     }
@@ -391,6 +1020,9 @@ impl CoreApprovalGate {
 
 impl ApprovalGate for CoreApprovalGate {
     fn request(&self, request: ApprovalRequest) -> ApprovalDecision {
+        if !self.allow_requests {
+            return ApprovalDecision::Deny;
+        }
         let key = Self::rule_key(&request);
         if request.remember && self.is_remembered(&key) {
             let _ = self.hub.emit(
@@ -420,8 +1052,10 @@ impl ApprovalGate for CoreApprovalGate {
                 name: request.tool.clone(),
                 action: request.action.clone(),
                 resource: request.resource.clone(),
+                resources: request.resources.clone(),
                 args: request.args.clone(),
                 reason: request.reason.clone(),
+                proposed_execpolicy_amendment: request.proposed_execpolicy_amendment.clone(),
             },
         );
         let decision = self
@@ -433,13 +1067,27 @@ impl ApprovalGate for CoreApprovalGate {
             &self.session_id,
             TURN_STATE_WORKING,
         );
-        let effective = if decision == ApprovalDecision::AllowSession {
-            if request.remember {
-                self.remember(key);
+        let effective = match decision {
+            ApprovalDecision::AllowSession => {
+                if request.remember {
+                    self.remember(key);
+                }
+                ApprovalDecision::Allow
             }
-            ApprovalDecision::Allow
-        } else {
-            decision
+            ApprovalDecision::AllowPrefix => {
+                if request.remember
+                    && let Some(prefix) = request.proposed_execpolicy_amendment.as_deref()
+                {
+                    if let Err(error) = PolicyEngine::append_allow_prefix(&self.rules_path, prefix)
+                    {
+                        eprintln!("execpolicy append failed for {}: {error}", self.session_id);
+                    } else if let Err(error) = self.policy.add_allow_prefix(prefix) {
+                        eprintln!("execpolicy update failed for {}: {error}", self.session_id);
+                    }
+                }
+                ApprovalDecision::Allow
+            }
+            other => other,
         };
         let _ = self.hub.emit(
             &self.session_id,
@@ -624,10 +1272,71 @@ struct DeepTurn {
     workspace: PathBuf,
     memory_prompt: String,
     tool_access: ToolAccess,
+    user_content: Vec<ContentPart>,
+    attachment_loader: Arc<dyn AttachmentLoader>,
+    attachment_sink: Arc<dyn AttachmentSink>,
+    user_input: Arc<dyn UserInputGate>,
+    permission_gate: Arc<dyn PermissionGate>,
+    prompt_cache_ttl: Option<String>,
+    prompt_cache_key: Option<String>,
+    discovered_tools: Arc<Mutex<HashSet<String>>>,
+}
+
+#[derive(Default)]
+struct PreparedTurnAttachments {
+    text: String,
+    images: Vec<ContentPart>,
+    image_notes: String,
+    refs: Vec<AttachmentRef>,
+}
+
+fn normalized_media_type(raw: &str) -> String {
+    raw.split(';')
+        .next()
+        .unwrap_or_default()
+        .trim()
+        .to_ascii_lowercase()
+}
+
+fn classify_attachment(media_type: &str) -> Option<AttachmentKind> {
+    match media_type {
+        "image/png" | "image/jpeg" | "image/gif" | "image/webp" => Some(AttachmentKind::Image),
+        value if value.starts_with("text/") => Some(AttachmentKind::Text),
+        "application/json"
+        | "application/xml"
+        | "application/toml"
+        | "application/yaml"
+        | "application/x-yaml"
+        | "application/javascript"
+        | "application/typescript"
+        | "application/x-sh"
+        | "application/sql"
+        | "application/csv" => Some(AttachmentKind::Text),
+        _ => None,
+    }
+}
+
+fn validate_text_attachment(bytes: &[u8]) -> Result<(), RpcError> {
+    let text = std::str::from_utf8(bytes).map_err(|_| {
+        rpc_error(
+            error_codes::INVALID_PARAMS,
+            "text attachment must be valid UTF-8",
+        )
+    })?;
+    if text.chars().count() > MAX_TEXT_ATTACHMENT_CHARS {
+        return Err(rpc_error(
+            error_codes::INVALID_PARAMS,
+            format!("text attachment exceeds {MAX_TEXT_ATTACHMENT_CHARS} characters"),
+        ));
+    }
+    Ok(())
 }
 
 impl DeepTurn {
     fn run(self, history: &mut Vec<ChatMessage>) -> Result<TurnResult, AgentError> {
+        if !self.user_content.is_empty() {
+            history.push(ChatMessage::user_with_content(self.user_content.clone()));
+        }
         let timed_out = Arc::new(AtomicBool::new(false));
         let _watchdog = deep_watchdog(
             self.cancel.clone(),
@@ -708,6 +1417,13 @@ impl DeepTurn {
                     },
                     access => access,
                 },
+                plan_mode: false,
+                project_doc_max_bytes: self.settings.project_doc_max_bytes,
+                project_doc_fallback_filenames: self
+                    .settings
+                    .project_doc_fallback_filenames
+                    .clone(),
+                project_root_markers: self.settings.project_root_markers.clone(),
             };
             let agent = Agent::new(
                 provider,
@@ -718,7 +1434,27 @@ impl DeepTurn {
                 self.audit.clone(),
                 agent_config,
             )
-            .with_system_prompt(&self.memory_prompt);
+            .with_system_prompt(&self.memory_prompt)
+            .with_attachment_loader(self.attachment_loader.clone())
+            .with_attachment_sink(self.attachment_sink.clone())
+            .with_user_input_gate(self.user_input.clone())
+            .with_permission_gate(self.permission_gate.clone())
+            .with_reasoning_summary(
+                self.settings
+                    .reasoning_summary
+                    .wire_value()
+                    .map(str::to_owned),
+            )
+            .with_output_verbosity(
+                self.settings
+                    .output_verbosity
+                    .wire_value()
+                    .map(str::to_owned),
+            )
+            .with_prompt_cache_key(self.prompt_cache_key.clone())
+            .with_prompt_cache_ttl(self.prompt_cache_ttl.clone())
+            .with_web_search(self.settings.web_search && self.settings.network_access)
+            .with_discovered_tools(self.discovered_tools.clone());
             let prompt = stage.prompt(&self.task, index_context.as_deref());
             let result = agent.run_turn(
                 &self.session_id,
@@ -945,8 +1681,57 @@ fn resolve_stage_provider(
 struct SessionState {
     meta: SessionMeta,
     messages: Vec<ChatMessage>,
+    context_start: usize,
+    hook_context: hooks::HookOutput,
     active_turn: Option<String>,
     approval_rules: Vec<String>,
+    queue: VecDeque<QueuedTurn>,
+    goal: Option<SessionGoal>,
+    goal_turn_started: Option<Instant>,
+    discovered_tools: Arc<Mutex<HashSet<String>>>,
+    permission_grants: Vec<RequestPermissionProfile>,
+}
+
+fn discovered_tool_set(values: &[String]) -> Arc<Mutex<HashSet<String>>> {
+    Arc::new(Mutex::new(values.iter().cloned().collect()))
+}
+
+fn discovered_tool_values(values: &Arc<Mutex<HashSet<String>>>) -> Vec<String> {
+    let mut values = values
+        .lock()
+        .unwrap_or_else(|error| error.into_inner())
+        .iter()
+        .cloned()
+        .collect::<Vec<_>>();
+    values.sort();
+    values
+}
+
+fn session_data(state: &SessionState) -> SessionData {
+    SessionData {
+        meta: state.meta.clone(),
+        messages: state
+            .messages
+            .iter()
+            .map(|message| serde_json::to_value(message).unwrap_or(Value::Null))
+            .collect(),
+        context_start: state.context_start,
+        approval_rules: state.approval_rules.clone(),
+        queued_turns: state.queue.iter().cloned().collect(),
+        goal: state.goal.clone(),
+        discovered_tools: discovered_tool_values(&state.discovered_tools),
+        permission_grants: state.permission_grants.clone(),
+    }
+}
+
+fn enqueue_steer_messages(state: &mut SessionState, messages: Vec<SteerMessage>) {
+    state
+        .queue
+        .extend(messages.into_iter().map(|steer| QueuedTurn {
+            id: uuid::Uuid::new_v4().to_string(),
+            prompt: steer.text,
+            attachment_ids: steer.attachment_ids,
+        }));
 }
 
 fn set_turn_state(
@@ -975,11 +1760,21 @@ struct Core {
     audit: Arc<AuditLog>,
     sandbox: Arc<SandboxManager>,
     plugin_host: Arc<PluginHost>,
+    processes: ProcessManager,
     hub: EventHub,
     sessions: Arc<Mutex<HashMap<String, SessionState>>>,
+    goal_runtime: goal::GoalRuntime,
+    message_board: message_board::MessageBoardService,
+    hooks: Option<Arc<hooks::HookRunner>>,
+    mcp: mcp::McpRuntime,
+    mcp_default_loaded: bool,
+    mcp_sessions: HashMap<String, mcp::McpRuntime>,
     current_session: Option<String>,
     approvals: Arc<ApprovalBroker>,
+    inputs: Arc<UserInputBroker>,
+    permission_requests: Arc<PermissionBroker>,
     cancels: Arc<Mutex<HashMap<String, Arc<AtomicBool>>>>,
+    steers: Arc<Mutex<HashMap<String, Arc<SteerMailbox>>>>,
     threads: Vec<JoinHandle<()>>,
     handshaken: bool,
 }
@@ -993,6 +1788,8 @@ impl Core {
         let agent_profiles = agents::load(&context.home);
         let hook_config =
             hooks::HookConfig::load(&context.home.join("hooks.toml")).map_err(CoreError::Hook)?;
+        let hook_runner =
+            (!hook_config.is_empty()).then(|| Arc::new(hooks::HookRunner::new(hook_config)));
         let sandbox = Arc::new(SandboxManager::probe(&config.sandbox));
         let plugin_host = Arc::new(PluginHost::with_sandbox(
             context.home.join("plugins"),
@@ -1010,12 +1807,27 @@ impl Core {
             router.mark_disabled(disabled);
         }
         let store = Arc::new(SessionStore::new(&context.home)?);
+        let hub = EventHub::new(emitter, store.clone());
+        let sessions = Arc::new(Mutex::new(HashMap::new()));
         let audit = Arc::new(AuditLog::open(
             context.home.join("audit"),
             config.audit.rotate_bytes,
             config.audit.keep_files,
         )?);
+        let steers = Arc::new(Mutex::new(HashMap::new()));
+        let message_board = message_board::MessageBoardService::open(
+            context.home.join("message_board.json"),
+            sessions.clone(),
+            store.clone(),
+            steers.clone(),
+        )?;
+        let processes = ProcessManager::with_registry(context.home.join("processes.json"));
+        let process_emitter = hub.emitter.clone();
+        processes.set_listener(move |params| {
+            let _ = process_emitter.send(&ProcessEventNotification::new(params));
+        });
         let tools = Arc::new(ToolRegistry::builtin());
+        tools.register(Arc::new(ManagedJobTool::new(processes.clone())));
         tools.set_enabled(
             "web_fetch",
             config.agent.web_search && config.agent.network_access,
@@ -1025,37 +1837,45 @@ impl Core {
             home: context.home.clone(),
         }));
         register_plugin_adapters(&plugin_host, &router, &tools, config.agent.plugins_enabled);
-        // shortcut: MCP startup handshake is capped at 10s; tool calls still use the agent timeout.
-        register_mcp_tools(
-            &context.home,
-            &tools,
-            Duration::from_secs(config.agent.command_timeout_secs.clamp(1, 10)),
-            &sandbox,
-            &mcp_workspace(&context),
-        );
-        tools.register(Arc::new(subagent::SubagentTool::new(
-            router.clone(),
-            tools.clone(),
-            sandbox.clone(),
-            audit.clone(),
-            AgentConfig {
-                max_iterations: config.agent.max_iterations.max(1),
-                max_tool_calls_per_turn: 32,
-                max_tool_output_bytes: config.agent.max_tool_output_bytes,
-                command_timeout: Duration::from_secs(config.agent.command_timeout_secs.max(1)),
-                max_total_tokens: 0,
-                tool_access: ToolAccess::ReadOnly,
-            },
-        )));
-        if !hook_config.is_empty() {
-            let runner = Arc::new(hooks::HookRunner::new(hook_config));
-            for name in tools.names() {
-                if let Some(tool) = tools.get(&name) {
-                    tools.register(Arc::new(hooks::HookedTool::new(tool, runner.clone())));
+        tools.register(Arc::new(
+            subagent::SubagentTool::new(
+                router.clone(),
+                tools.clone(),
+                sandbox.clone(),
+                audit.clone(),
+                AgentConfig {
+                    max_iterations: config.agent.max_iterations.max(1),
+                    max_tool_calls_per_turn: 32,
+                    max_tool_output_bytes: config.agent.max_tool_output_bytes,
+                    command_timeout: Duration::from_secs(config.agent.command_timeout_secs.max(1)),
+                    max_total_tokens: 0,
+                    tool_access: ToolAccess::ReadOnly,
+                    plan_mode: matches!(config.agent.approval_mode, ApprovalMode::Plan),
+                    project_doc_max_bytes: config.agent.project_doc_max_bytes,
+                    project_doc_fallback_filenames: config
+                        .agent
+                        .project_doc_fallback_filenames
+                        .clone(),
+                    project_root_markers: config.agent.project_root_markers.clone(),
+                },
+            )
+            .with_hooks(hook_runner.clone())
+            .with_web_search(config.agent.web_search && config.agent.network_access),
+        ));
+        let goal_runtime = goal::GoalRuntime::new(sessions.clone(), store.clone(), hub.clone());
+        tools.register(Arc::new(goal::GoalTool::new(goal_runtime.clone())));
+        for tool in message_board.tools() {
+            tools.register(tool);
+        }
+        if let Some(runner) = &hook_runner {
+            if runner.has_tool_hooks() {
+                for name in tools.names() {
+                    if let Some(tool) = tools.get(&name) {
+                        tools.register(Arc::new(hooks::HookedTool::new(tool, runner.clone())));
+                    }
                 }
             }
         }
-        let hub = EventHub::new(emitter, store.clone());
         let approval_timeout = Duration::from_secs(config.agent.approval_timeout_secs.max(1));
         Ok(Self {
             context,
@@ -1068,11 +1888,21 @@ impl Core {
             audit,
             sandbox,
             plugin_host,
+            processes,
             hub,
-            sessions: Arc::new(Mutex::new(HashMap::new())),
+            sessions,
+            goal_runtime,
+            message_board,
+            hooks: hook_runner,
+            mcp: mcp::McpRuntime::default(),
+            mcp_default_loaded: false,
+            mcp_sessions: HashMap::new(),
             current_session: None,
             approvals: Arc::new(ApprovalBroker::new(approval_timeout)),
+            inputs: Arc::new(UserInputBroker::new(approval_timeout)),
+            permission_requests: Arc::new(PermissionBroker::new(approval_timeout)),
             cancels: Arc::new(Mutex::new(HashMap::new())),
+            steers,
             threads: Vec::new(),
             handshaken: false,
         })
@@ -1130,6 +1960,7 @@ impl Core {
     }
 
     fn dispatch(&mut self, method: &str, params: Value) -> Result<Value, RpcError> {
+        self.refresh_mcp_catalogs();
         match method {
             methods::HANDSHAKE => self.handshake(params),
             methods::PING => self.ping(params),
@@ -1137,22 +1968,48 @@ impl Core {
             methods::SESSION_CREATE => self.session_create(params),
             methods::SESSION_RESUME => self.session_resume(params),
             methods::SESSION_HISTORY => self.session_history(params),
-            methods::SESSION_LIST => self.session_list(),
+            methods::SESSION_ITEM_LIST => self.session_item_list(params),
+            methods::SESSION_ITEM_READ => self.session_item_read(params),
+            methods::SESSION_SEARCH => self.session_search(params),
+            methods::SESSION_LIST => self.session_list(params),
+            methods::SESSION_REWIND => self.session_rewind(params),
             methods::SESSION_RENAME => self.session_rename(params),
             methods::SESSION_DELETE => self.session_delete(params),
             methods::SESSION_ARCHIVE => self.session_archive(params),
+            methods::SESSION_PIN => self.session_pin(params),
+            methods::SESSION_HIDE => self.session_hide(params),
+            methods::SESSION_STOP => self.session_stop(params),
+            methods::SESSION_CD => self.session_cd(params),
+            methods::SESSION_ATTACHMENT_PUT => self.session_attachment_put(params),
             methods::SESSION_STATUS => self.session_status(params),
+            methods::SESSION_CONTEXT => self.session_context(params),
+            methods::SESSION_NEW_CONTEXT => self.session_new_context(params),
             methods::SESSION_COMPACT => self.session_compact(params),
+            methods::SESSION_RECAP => self.session_recap(params),
+            methods::SESSION_GOAL_GET => self.session_goal_get(params),
+            methods::SESSION_GOAL_SET => self.session_goal_set(params),
+            methods::SESSION_GOAL_CLEAR => self.session_goal_clear(params),
+            methods::SESSION_SIDE_START => self.session_side_start(params),
+            methods::SESSION_SIDE_LIST => self.session_side_list(params),
+            methods::SESSION_SIDE_CLOSE => self.session_side_close(params),
             methods::SESSION_FORK => self.session_fork(params),
             methods::TURN_START => self.turn_start(params),
             methods::TURN_CANCEL => self.turn_cancel(params),
+            methods::TURN_STEER => self.turn_steer(params),
+            methods::QUEUE_LIST => self.queue_list(params),
+            methods::QUEUE_ENQUEUE => self.queue_enqueue(params),
+            methods::QUEUE_REMOVE => self.queue_remove(params),
+            methods::QUEUE_RUN_NEXT => self.queue_run_next(params),
             methods::APPROVAL_RESPOND => self.approval_respond(params),
+            methods::USER_INPUT_RESPOND => self.user_input_respond(params),
+            methods::PERMISSIONS_REQUEST_RESPOND => self.permissions_request_respond(params),
             methods::PERMISSIONS_GET => self.permissions_get(),
             methods::PERMISSIONS_SET => self.permissions_set(params),
             methods::PROVIDER_LIST => self.provider_list(),
             methods::PROVIDER_MODELS => self.provider_models(params),
             methods::PROVIDER_DELETE => self.provider_delete(params),
             methods::PROVIDER_UPSERT => self.provider_upsert(params),
+            methods::PROVIDER_MODEL_UPSERT => self.provider_model_upsert(params),
             methods::PROVIDER_SET_API_KEY => self.provider_set_api_key(params),
             methods::PROVIDER_SET_ENABLED => self.provider_set_enabled(params),
             methods::CONFIG_SET_DEFAULT_MODEL => self.config_set_default_model(params),
@@ -1160,12 +2017,32 @@ impl Core {
             methods::REVIEW_RUN => self.review_run(params),
             methods::CONFIG_GET => self.config_get(),
             methods::WORKSPACE_INIT => self.workspace_init(params),
+            methods::WORKSPACE_DIFF => self.workspace_diff(params),
+            methods::WORKSPACE_WORKTREE => self.workspace_worktree(params),
+            methods::WORKSPACE_TRUST => self.workspace_trust(params),
+            methods::WORKSPACE_TRUST_GET => self.workspace_trust_get(params),
             methods::AGENT_CONFIG_GET => self.agent_config_get(),
             methods::AGENT_CONFIG_SET => self.agent_config_set(params),
             methods::AGENT_LIST => self.agent_list(),
+            methods::SUBAGENT_SPAWN => self.subagent_spawn(params),
+            methods::SUBAGENT_LIST => self.subagent_list(params),
+            methods::SUBAGENT_GET => self.subagent_get(params),
+            methods::SUBAGENT_MESSAGE => self.subagent_message(params),
+            methods::SUBAGENT_WAIT => self.subagent_wait(params),
+            methods::SUBAGENT_INTERRUPT => self.subagent_interrupt(params),
+            methods::SUBAGENT_CLOSE => self.subagent_close(params),
+            methods::SUBAGENT_RESUME => self.subagent_resume(params),
             methods::SKILL_LIST => self.skill_list(params),
             methods::SKILL_GET => self.skill_get(params),
+            methods::SKILL_SET_ENABLED => self.skill_set_enabled(params),
+            methods::HOOK_LIST => self.hook_list(params),
             methods::MCP_LIST => self.mcp_list(),
+            methods::MCP_INSPECT => self.mcp_inspect(),
+            methods::MCP_RELOAD => self.mcp_reload(),
+            methods::MCP_RESOURCE_READ => self.mcp_resource_read(params),
+            methods::MCP_RESOURCE_SUBSCRIBE => self.mcp_resource_subscribe(params),
+            methods::MCP_RESOURCE_UNSUBSCRIBE => self.mcp_resource_unsubscribe(params),
+            methods::MCP_PROMPT_GET => self.mcp_prompt_get(params),
             methods::PLUGIN_LIST => self.plugin_list(),
             methods::PLUGIN_INSTALL => self.plugin_install(params),
             methods::PLUGIN_RELOAD => self.plugin_reload(params),
@@ -1175,6 +2052,14 @@ impl Core {
             methods::MEMORY_READ => self.memory_read(params),
             methods::MEMORY_WRITE => self.memory_write(params),
             methods::MEMORY_DELETE => self.memory_delete(params),
+            methods::PROMPT_HISTORY_SEARCH => self.prompt_history_search(params),
+            methods::PROCESS_LIST => self.process_list(params),
+            methods::PROCESS_SPAWN => self.process_spawn(params),
+            methods::PROCESS_READ => self.process_read(params),
+            methods::PROCESS_WRITE => self.process_write(params),
+            methods::PROCESS_RESIZE => self.process_resize(params),
+            methods::PROCESS_TERMINATE => self.process_terminate(params),
+            methods::PROCESS_CLEAN => self.process_clean(params),
             other => Err(rpc_error(
                 error_codes::METHOD_NOT_FOUND,
                 format!("unknown method: {other}"),
@@ -1382,6 +2267,8 @@ impl Core {
 
     fn session_create(&mut self, params: Value) -> Result<Value, RpcError> {
         let params: SessionCreateParams = parse_params(params, "session.create")?;
+        let prompt_cache_key = params.prompt_cache_key.unwrap_or_default();
+        validate_prompt_cache_key_policy(&prompt_cache_key)?;
         let workspace = dunce::canonicalize(&params.workspace).map_err(|error| {
             rpc_error(
                 error_codes::INVALID_PARAMS,
@@ -1403,16 +2290,33 @@ impl Core {
             .map_err(provider_error)?;
         check_provider_available(provider.as_ref())?;
 
-        let data = self
-            .store
-            .create(
+        let data = if params.ephemeral {
+            self.store.create_ephemeral_with_prompt_cache_key(
                 &workspace.to_string_lossy(),
                 &metadata.provider,
                 &metadata.model,
                 self.config.agent.reasoning_effort.as_str(),
+                prompt_cache_key,
             )
-            .map_err(store_error)?;
+        } else {
+            self.store.create_with_prompt_cache_key(
+                &workspace.to_string_lossy(),
+                &metadata.provider,
+                &metadata.model,
+                self.config.agent.reasoning_effort.as_str(),
+                prompt_cache_key,
+            )
+        }
+        .map_err(store_error)?;
         let session_id = data.meta.id.clone();
+        let hook_context = match self.run_session_start_hook(&session_id, &workspace, "startup") {
+            Ok(context) => context,
+            Err(error) => {
+                let _ = self.store.delete(&session_id);
+                return Err(error);
+            }
+        };
+        let start_hook_prompts = hook_context.additional_context.clone();
         self.hub.register(&session_id, 0);
         {
             let mut sessions = self
@@ -1424,8 +2328,15 @@ impl Core {
                 SessionState {
                     meta: data.meta.clone(),
                     messages: Vec::new(),
+                    context_start: 0,
+                    hook_context,
                     active_turn: None,
                     approval_rules: data.approval_rules.clone(),
+                    queue: VecDeque::new(),
+                    goal: None,
+                    goal_turn_started: None,
+                    discovered_tools: discovered_tool_set(&data.discovered_tools),
+                    permission_grants: data.permission_grants.clone(),
                 },
             );
         }
@@ -1436,6 +2347,15 @@ impl Core {
                 session_id: session_id.clone(),
             },
         );
+        if !start_hook_prompts.is_empty() {
+            let _ = self.hub.emit(
+                &session_id,
+                CoreEvent::HookPrompt {
+                    turn_id: None,
+                    fragments: start_hook_prompts,
+                },
+            );
+        }
         to_value(session_info(
             &data.meta,
             0,
@@ -1444,42 +2364,72 @@ impl Core {
     }
 
     fn session_fork(&mut self, params: Value) -> Result<Value, RpcError> {
-        let params: SessionResumeParams = parse_params(params, "session.fork")?;
+        let params: SessionForkParams = parse_params(params, "session.fork")?;
         let source = self.store.load(&params.session_id).map_err(store_error)?;
-        let mut fork = self
-            .store
-            .create(
+        let mut fork = if params.ephemeral {
+            self.store.create_ephemeral(
                 &source.meta.workspace,
                 &source.meta.provider,
                 &source.meta.model,
                 source.meta.reasoning_effort.as_deref().unwrap_or("medium"),
             )
-            .map_err(store_error)?;
+        } else {
+            self.store.create(
+                &source.meta.workspace,
+                &source.meta.provider,
+                &source.meta.model,
+                source.meta.reasoning_effort.as_deref().unwrap_or("medium"),
+            )
+        }
+        .map_err(store_error)?;
+        fork.meta.prompt_cache_key = source.meta.prompt_cache_key.clone();
         fork.messages = source.messages;
+        fork.context_start = source.context_start;
         fork.approval_rules = source.approval_rules;
+        fork.goal = source.goal;
+        fork.discovered_tools = source.discovered_tools;
+        fork.permission_grants = source.permission_grants;
         fork.meta.name = source.meta.name.map(|name| format!("{name} (fork)"));
         self.store.save(&fork).map_err(store_error)?;
+        let fork_id = fork.meta.id.clone();
+        self.store
+            .copy_attachments(&params.session_id, &fork_id)
+            .map_err(store_error)?;
         to_value(json!({
-            "session_id": fork.meta.id,
+            "session_id": fork_id,
             "forked_from": params.session_id,
         }))
     }
 
     fn session_resume(&mut self, params: Value) -> Result<Value, RpcError> {
+        self.session_resume_inner(params, true)
+    }
+
+    fn session_resume_inner(
+        &mut self,
+        params: Value,
+        continue_goal: bool,
+    ) -> Result<Value, RpcError> {
         let params: SessionResumeParams = parse_params(params, "session.resume")?;
-        {
+        let loaded = {
             let sessions = self
                 .sessions
                 .lock()
                 .unwrap_or_else(|error| error.into_inner());
-            if let Some(state) = sessions.get(&params.session_id) {
-                self.current_session = Some(params.session_id.clone());
-                return to_value(session_info(
+            sessions.get(&params.session_id).map(|state| {
+                session_info(
                     &state.meta,
                     state.messages.len(),
                     self.config.agent.reasoning_effort.as_str(),
-                ));
+                )
+            })
+        };
+        if let Some(info) = loaded {
+            self.current_session = Some(params.session_id.clone());
+            if continue_goal {
+                self.continue_goal_if_idle(&params.session_id);
             }
+            return to_value(info);
         }
 
         let data = self.store.load(&params.session_id).map_err(store_error)?;
@@ -1492,6 +2442,12 @@ impl Core {
                     .map_err(|error| rpc_error(error_codes::INTERNAL_ERROR, error.to_string()))
             })
             .collect::<Result<Vec<_>, _>>()?;
+        let hook_context = self.run_session_start_hook(
+            &params.session_id,
+            Path::new(&data.meta.workspace),
+            "resume",
+        )?;
+        let resume_hook_prompts = hook_context.additional_context.clone();
         let seq = self
             .store
             .last_seq(&params.session_id)
@@ -1512,21 +2468,87 @@ impl Core {
             SessionState {
                 meta: data.meta,
                 messages,
+                context_start: data.context_start,
+                hook_context,
                 active_turn: None,
                 approval_rules: data.approval_rules,
+                queue: data.queued_turns.into(),
+                goal: data.goal,
+                goal_turn_started: None,
+                discovered_tools: discovered_tool_set(&data.discovered_tools),
+                permission_grants: data.permission_grants,
             },
         );
         drop(sessions);
-        self.current_session = Some(session_id);
+        self.current_session = Some(session_id.clone());
+        if !resume_hook_prompts.is_empty() {
+            let _ = self.hub.emit(
+                &session_id,
+                CoreEvent::HookPrompt {
+                    turn_id: None,
+                    fragments: resume_hook_prompts,
+                },
+            );
+        }
+        if continue_goal {
+            self.continue_goal_if_idle(&session_id);
+        }
         to_value(info)
     }
 
-    fn session_history(&self, params: Value) -> Result<Value, RpcError> {
-        let params: SessionHistoryParams = parse_params(params, "session.history")?;
-        let data = self.store.load(&params.session_id).map_err(store_error)?;
-        let events = self
+    fn continue_goal_if_idle(&mut self, session_id: &str) {
+        let mut exhausted = None;
+        let prompt = {
+            let mut sessions = self
+                .sessions
+                .lock()
+                .unwrap_or_else(|error| error.into_inner());
+            let Some(state) = sessions.get_mut(session_id) else {
+                return;
+            };
+            if state.active_turn.is_some() || !state.queue.is_empty() {
+                return;
+            }
+            let Some(goal) = state
+                .goal
+                .as_mut()
+                .filter(|goal| goal.status == GoalStatus::Active)
+            else {
+                return;
+            };
+            if goal::budget_exhausted(goal) {
+                goal.status = GoalStatus::BudgetLimited;
+                goal.updated_at_unix_ms = unix_ms().max(0) as u64;
+                let snapshot = goal.clone();
+                let _ = self.store.save(&session_data(state));
+                exhausted = Some(snapshot);
+                None
+            } else {
+                state.goal_turn_started = Some(Instant::now());
+                Some(goal::continuation_prompt(goal))
+            }
+        };
+        if let Some(goal) = exhausted {
+            self.goal_runtime.emit_update(session_id, Some(goal));
+            return;
+        }
+        if let Some(prompt) = prompt {
+            if self
+                .turn_start_internal(json!({
+                    "session_id": session_id,
+                    "prompt": prompt,
+                }))
+                .is_err()
+            {
+                let _ = self.set_goal_status(session_id, GoalStatus::Blocked);
+            }
+        }
+    }
+
+    fn stored_session_events(&self, session_id: &str) -> Result<Vec<StoredSessionEvent>, RpcError> {
+        Ok(self
             .store
-            .read_events(&params.session_id)
+            .read_events(session_id)
             .map_err(store_error)?
             .into_iter()
             .map(|stored| StoredSessionEvent {
@@ -1534,17 +2556,360 @@ impl Core {
                 at: stored.at,
                 event: stored.event,
             })
-            .collect::<Vec<_>>();
-        let events = live_events(events);
-        let history = build_session_history(&data.messages, &events);
-        let start = history.len().saturating_sub(params.limit);
+            .collect())
+    }
+
+    fn session_history(&self, params: Value) -> Result<Value, RpcError> {
+        let params: SessionHistoryParams = parse_params(params, "session.history")?;
+        let data = self.store.load(&params.session_id).map_err(store_error)?;
+        let events = live_events(self.stored_session_events(&params.session_id)?);
+        let mut history = build_session_history(&data.messages, &events);
+        if let Some(before_seq) = params.before_seq {
+            if let Some(index) = history
+                .iter()
+                .position(|entry| entry.seq == Some(before_seq))
+            {
+                history.truncate(index);
+            } else {
+                history.retain(|entry| entry.seq.is_none_or(|seq| seq < before_seq));
+            }
+        }
+        let limit = params.limit.max(1);
+        let start = history.len().saturating_sub(limit);
+        let page = history[start..].to_vec();
+        let next_before_seq = if start > 0 {
+            history[start]
+                .seq
+                .or_else(|| history[start..].iter().find_map(|entry| entry.seq))
+        } else {
+            None
+        };
         to_value(SessionHistoryResult {
             session_id: params.session_id,
-            messages: history[start..].to_vec(),
+            messages: page,
+            next_before_seq,
         })
     }
 
-    fn session_list(&self) -> Result<Value, RpcError> {
+    fn session_item_list(&self, params: Value) -> Result<Value, RpcError> {
+        let params: SessionItemListParams = parse_params(params, methods::SESSION_ITEM_LIST)?;
+        let data = self.store.load(&params.session_id).map_err(store_error)?;
+        let events = live_events(self.stored_session_events(&params.session_id)?);
+        let mut items = build_session_items(&params.session_id, &data.messages, &events);
+        if let Some(cursor) = params.cursor.as_deref() {
+            let index = items
+                .iter()
+                .position(|item| item.item_id == cursor)
+                .ok_or_else(|| {
+                    rpc_error(
+                        error_codes::INVALID_PARAMS,
+                        format!("session item cursor not found: {cursor}"),
+                    )
+                })?;
+            items.truncate(index);
+        }
+        let limit = params.limit.clamp(1, 500);
+        let start = items.len().saturating_sub(limit);
+        let next_cursor = (start > 0).then(|| items[start].item_id.clone());
+        to_value(SessionItemListResult {
+            session_id: params.session_id,
+            items: items[start..].to_vec(),
+            next_cursor,
+        })
+    }
+
+    fn session_item_read(&self, params: Value) -> Result<Value, RpcError> {
+        let params: SessionItemReadParams = parse_params(params, methods::SESSION_ITEM_READ)?;
+        let data = self.store.load(&params.session_id).map_err(store_error)?;
+        let events = live_events(self.stored_session_events(&params.session_id)?);
+        let item = build_session_items(&params.session_id, &data.messages, &events)
+            .into_iter()
+            .find(|item| item.item_id == params.item_id)
+            .ok_or_else(|| {
+                rpc_error(
+                    error_codes::INVALID_PARAMS,
+                    format!("session item not found: {}", params.item_id),
+                )
+            })?;
+        to_value(SessionItemReadResult { item })
+    }
+
+    fn session_search(&self, params: Value) -> Result<Value, RpcError> {
+        let params: SessionSearchParams = parse_params(params, methods::SESSION_SEARCH)?;
+        let query = params.query.trim();
+        if query.is_empty() {
+            return Err(rpc_error(
+                error_codes::INVALID_PARAMS,
+                "session search query must not be empty",
+            ));
+        }
+        let explicit_session = params
+            .session_id
+            .as_deref()
+            .map(str::trim)
+            .filter(|session_id| !session_id.is_empty())
+            .map(str::to_owned);
+        let mut sessions: Vec<(SessionMeta, bool)> = self
+            .store
+            .list()
+            .map_err(store_error)?
+            .into_iter()
+            .map(|meta| (meta, false))
+            .collect();
+        sessions.extend(
+            self.store
+                .list_archived()
+                .map_err(store_error)?
+                .into_iter()
+                .map(|meta| (meta, true)),
+        );
+        if let Some(session_id) = explicit_session.as_deref() {
+            if let Some(index) = sessions.iter().position(|(meta, _)| meta.id == session_id) {
+                let selected = sessions.swap_remove(index);
+                sessions.clear();
+                sessions.push(selected);
+            } else {
+                let data = self.store.load(session_id).map_err(store_error)?;
+                sessions.clear();
+                sessions.push((data.meta, false));
+            }
+        }
+        let index =
+            search_index::SearchIndex::load_or_rebuild(&self.context.home, &self.store, &sessions);
+        sessions.retain(|(meta, archived)| {
+            (explicit_session.is_some() || *archived == params.archived)
+                && params.workspace.as_deref().is_none_or(|workspace| {
+                    meta.workspace
+                        .trim_end_matches(['/', '\\'])
+                        .eq_ignore_ascii_case(workspace.trim_end_matches(['/', '\\']))
+                })
+        });
+        sessions.sort_by(|(left, _), (right, _)| {
+            right
+                .updated_at
+                .cmp(&left.updated_at)
+                .then_with(|| left.id.cmp(&right.id))
+        });
+
+        let cursor = params.cursor.unwrap_or(0);
+        let limit = params.limit.unwrap_or(20).clamp(1, 100);
+        let mut matches = Vec::new();
+        let mut seen = 0usize;
+        let mut has_more = false;
+        'sessions: for (meta, _) in sessions {
+            let live_messages = {
+                let sessions = self
+                    .sessions
+                    .lock()
+                    .unwrap_or_else(|error| error.into_inner());
+                sessions.get(&meta.id).map(|state| {
+                    state
+                        .messages
+                        .iter()
+                        .filter_map(|message| serde_json::to_value(message).ok())
+                        .collect::<Vec<_>>()
+                })
+            };
+            let messages: Cow<'_, [Value]> = match live_messages {
+                Some(messages) => Cow::Owned(messages),
+                None => match index.get(&meta.id) {
+                    Some(entry) if entry.readable => Cow::Borrowed(entry.messages.as_slice()),
+                    Some(_) if explicit_session.is_none() => continue,
+                    Some(_) => {
+                        return Err(store_error(
+                            self.store
+                                .load(&meta.id)
+                                .err()
+                                .unwrap_or(StoreError::NotFound(meta.id.clone())),
+                        ));
+                    }
+                    None => match self.store.load(&meta.id) {
+                        Ok(data) => Cow::Owned(data.messages),
+                        Err(_) if explicit_session.is_none() => continue,
+                        Err(error) => return Err(store_error(error)),
+                    },
+                },
+            };
+            let title = meta
+                .name
+                .clone()
+                .or_else(|| meta.task.clone())
+                .or_else(|| meta.prompt.clone());
+            for hit in search_message_values(messages.as_ref(), query) {
+                if seen < cursor {
+                    seen += 1;
+                    continue;
+                }
+                if matches.len() >= limit {
+                    has_more = true;
+                    break 'sessions;
+                }
+                matches.push(SessionSearchMatch {
+                    session_id: meta.id.clone(),
+                    title: title.clone(),
+                    workspace: meta.workspace.clone(),
+                    role: hit.role,
+                    message_index: hit.message_index,
+                    snippet: hit.snippet,
+                    match_start: hit.match_start,
+                    match_end: hit.match_end,
+                });
+                seen += 1;
+            }
+        }
+        let next_cursor = has_more.then(|| cursor.saturating_add(matches.len()));
+        to_value(SessionSearchResult {
+            matches,
+            next_cursor,
+        })
+    }
+
+    fn session_rewind(&mut self, params: Value) -> Result<Value, RpcError> {
+        let params: SessionRewindParams = parse_params(params, methods::SESSION_REWIND)?;
+        self.ensure_session_loaded(&params.session_id)?;
+        let plan = self.rewind_plan(&params.session_id, params.from_seq)?;
+        let (prompt, attachments) = self
+            .store
+            .read_events(&params.session_id)
+            .map_err(store_error)?
+            .into_iter()
+            .find(|stored| stored.seq == params.from_seq)
+            .and_then(|stored| match stored.event {
+                CoreEvent::UserMessage {
+                    text, attachments, ..
+                } => Some((text, attachments)),
+                _ => None,
+            })
+            .ok_or_else(|| {
+                rpc_error(
+                    error_codes::INVALID_PARAMS,
+                    "rewind target is not a stored user message",
+                )
+            })?;
+
+        let (
+            before_messages,
+            before_meta,
+            before_context_start,
+            approval_rules,
+            queued_turns,
+            goal,
+            discovered_tools,
+            permission_grants,
+        ) = {
+            let sessions = self
+                .sessions
+                .lock()
+                .unwrap_or_else(|error| error.into_inner());
+            let state = sessions.get(&params.session_id).ok_or_else(|| {
+                rpc_error(
+                    error_codes::SESSION_NOT_FOUND,
+                    format!("session not found: {}", params.session_id),
+                )
+            })?;
+            if let Some(active) = &state.active_turn {
+                return Err(rpc_error(
+                    error_codes::TURN_IN_PROGRESS,
+                    format!("turn already running: {active}"),
+                ));
+            }
+            (
+                state.messages.clone(),
+                state.meta.clone(),
+                state.context_start,
+                state.approval_rules.clone(),
+                state.queue.iter().cloned().collect::<Vec<_>>(),
+                state.goal.clone(),
+                discovered_tool_values(&state.discovered_tools),
+                state.permission_grants.clone(),
+            )
+        };
+        let (rewound, _) = plan.truncate(&before_messages)?;
+        let after_context_start = before_context_start.min(rewound.len());
+        {
+            let mut sessions = self
+                .sessions
+                .lock()
+                .unwrap_or_else(|error| error.into_inner());
+            let state = sessions.get_mut(&params.session_id).ok_or_else(|| {
+                rpc_error(
+                    error_codes::SESSION_NOT_FOUND,
+                    format!("session not found: {}", params.session_id),
+                )
+            })?;
+            state.messages = rewound.clone();
+            state.context_start = after_context_start;
+        }
+        let save = |messages: &[ChatMessage], context_start: usize| -> Result<(), StoreError> {
+            self.store.save(&SessionData {
+                meta: before_meta.clone(),
+                messages: messages
+                    .iter()
+                    .map(|message| serde_json::to_value(message).unwrap_or(Value::Null))
+                    .collect(),
+                context_start,
+                approval_rules: approval_rules.clone(),
+                queued_turns: queued_turns.clone(),
+                goal: goal.clone(),
+                discovered_tools: discovered_tools.clone(),
+                permission_grants: permission_grants.clone(),
+            })
+        };
+        if let Err(error) = save(&rewound, after_context_start) {
+            let mut sessions = self
+                .sessions
+                .lock()
+                .unwrap_or_else(|error| error.into_inner());
+            if let Some(state) = sessions.get_mut(&params.session_id) {
+                state.messages = before_messages;
+                state.context_start = before_context_start;
+            }
+            return Err(store_error(error));
+        }
+        let marker_before = self.store.last_seq(&params.session_id).ok();
+        if let Err(error) = self.hub.emit(
+            &params.session_id,
+            CoreEvent::ConversationRewound {
+                from_seq: params.from_seq,
+            },
+        ) {
+            let marker_persisted = match (marker_before, self.store.last_seq(&params.session_id)) {
+                (Some(before), Ok(after)) => after > before,
+                _ => true,
+            };
+            if !marker_persisted {
+                let rollback = save(&before_messages, before_context_start);
+                let mut sessions = self
+                    .sessions
+                    .lock()
+                    .unwrap_or_else(|error| error.into_inner());
+                if let Some(state) = sessions.get_mut(&params.session_id) {
+                    state.messages = before_messages;
+                    state.context_start = before_context_start;
+                }
+                if let Err(rollback_error) = rollback {
+                    return Err(rpc_error(
+                        error_codes::INTERNAL_ERROR,
+                        format!("rewind failed: {error}; rollback failed: {rollback_error}"),
+                    ));
+                }
+                return Err(rpc_error(error_codes::INTERNAL_ERROR, error));
+            }
+        }
+        to_value(SessionRewindResult {
+            session_id: params.session_id,
+            from_seq: params.from_seq,
+            prompt,
+            attachments,
+        })
+    }
+
+    fn session_list(&self, params: Value) -> Result<Value, RpcError> {
+        let params = if params.is_null() {
+            SessionListParams::default()
+        } else {
+            parse_params(params, "session.list")?
+        };
         let sessions = self.store.list().map_err(store_error)?;
         let archived = self.store.list_archived().map_err(store_error)?;
         let reasoning = self.config.agent.reasoning_effort.as_str();
@@ -1556,7 +2921,217 @@ impl Core {
             archived: true,
             ..session_info(meta, meta.message_count, reasoning)
         }));
-        to_value(SessionListResult { sessions: infos })
+        if let Some(archived_filter) = params.archived {
+            infos.retain(|info| info.archived == archived_filter);
+        }
+        if !params.include_hidden {
+            infos.retain(|info| !info.hidden);
+        }
+        if let Some(workspace) = params.workspace.as_deref() {
+            let workspace = workspace.trim();
+            if !workspace.is_empty() {
+                infos.retain(|info| {
+                    info.workspace
+                        .trim_end_matches(['/', '\\'])
+                        .eq_ignore_ascii_case(workspace.trim_end_matches(['/', '\\']))
+                });
+            }
+        }
+        if let Some(query) = params.query.as_deref() {
+            let query = query.trim().to_lowercase();
+            if !query.is_empty() {
+                infos.retain(|info| {
+                    [
+                        Some(info.session_id.as_str()),
+                        Some(info.workspace.as_str()),
+                        info.name.as_deref(),
+                        info.task.as_deref(),
+                        info.prompt.as_deref(),
+                        info.last_message.as_deref(),
+                        Some(info.provider.as_str()),
+                        Some(info.model.as_str()),
+                    ]
+                    .into_iter()
+                    .flatten()
+                    .any(|value| value.to_lowercase().contains(&query))
+                });
+            }
+        }
+        match params.sort.unwrap_or_default() {
+            SessionSort::Updated => {
+                infos.sort_by(|left, right| right.updated_at.cmp(&left.updated_at))
+            }
+            SessionSort::Created => {
+                infos.sort_by(|left, right| right.created_at.cmp(&left.created_at))
+            }
+            SessionSort::Title => infos.sort_by(|left, right| {
+                let left = left
+                    .task
+                    .as_deref()
+                    .or(left.prompt.as_deref())
+                    .unwrap_or(&left.session_id)
+                    .to_lowercase();
+                let right = right
+                    .task
+                    .as_deref()
+                    .or(right.prompt.as_deref())
+                    .unwrap_or(&right.session_id)
+                    .to_lowercase();
+                left.cmp(&right)
+            }),
+            SessionSort::Messages => infos.sort_by(|left, right| {
+                right
+                    .message_count
+                    .cmp(&left.message_count)
+                    .then_with(|| right.updated_at.cmp(&left.updated_at))
+            }),
+        }
+        let total = infos.len();
+        let start = params.cursor.unwrap_or(0).min(total);
+        let end = params
+            .limit
+            .filter(|limit| *limit > 0)
+            .map(|limit| start.saturating_add(limit).min(total))
+            .unwrap_or(total);
+        let next_cursor = (end < total).then_some(end);
+        to_value(SessionListResult {
+            sessions: infos[start..end].to_vec(),
+            next_cursor,
+        })
+    }
+
+    fn prompt_history_search(&self, params: Value) -> Result<Value, RpcError> {
+        let params: PromptHistorySearchParams = if params.is_null() {
+            PromptHistorySearchParams::default()
+        } else {
+            parse_params(params, methods::PROMPT_HISTORY_SEARCH)?
+        };
+        let cursor = params.cursor.unwrap_or(0);
+        let limit = params.limit.unwrap_or(50).clamp(1, 200);
+        let (entries, next_cursor) = self
+            .store
+            .search_history(params.query.as_deref().unwrap_or_default(), cursor, limit)
+            .map_err(store_error)?;
+        to_value(PromptHistorySearchResult {
+            entries,
+            next_cursor,
+        })
+    }
+
+    fn process_list(&self, params: Value) -> Result<Value, RpcError> {
+        let params: ProcessListParams = parse_params(params, methods::PROCESS_LIST)?;
+        let session_id = params
+            .session_id
+            .as_deref()
+            .map(str::trim)
+            .filter(|session_id| !session_id.is_empty());
+        to_value(self.processes.list(session_id, params.include_finished))
+    }
+
+    fn process_spawn(&mut self, params: Value) -> Result<Value, RpcError> {
+        let params: ProcessSpawnParams = parse_params(params, methods::PROCESS_SPAWN)?;
+        let session_id = params.session_id.trim().to_owned();
+        let command = params.command.trim().to_owned();
+        if session_id.is_empty() {
+            return Err(rpc_error(
+                error_codes::INVALID_PARAMS,
+                "session_id must not be empty",
+            ));
+        }
+        if command.is_empty() {
+            return Err(rpc_error(
+                error_codes::INVALID_PARAMS,
+                "command must not be empty",
+            ));
+        }
+        if self.tool_access() != ToolAccess::Full {
+            return Err(rpc_error(
+                error_codes::POLICY_DENIED,
+                "background processes are unavailable in read-only permission mode",
+            ));
+        }
+        let workspace = self.session_workspace(&session_id)?;
+        let policy = PolicyEngine::new(&workspace, self.effective_policy_config_for(&workspace))
+            .map_err(|error| {
+                rpc_error(
+                    error_codes::INVALID_PARAMS,
+                    format!("process policy setup failed: {error}"),
+                )
+            })?;
+        let evaluation = policy.evaluate(kl_policy::Action::Shell, &command);
+        if evaluation.effect != Effect::Allow {
+            return Err(rpc_error(
+                error_codes::POLICY_DENIED,
+                format!(
+                    "background process requires a pre-approved shell policy: {}",
+                    evaluation.reason
+                ),
+            ));
+        }
+        let process = self
+            .processes
+            .spawn(
+                self.sandbox.as_ref(),
+                &policy,
+                &session_id,
+                workspace,
+                &command,
+            )
+            .map_err(process_error)?;
+        to_value(ProcessSpawnResult { process })
+    }
+
+    fn process_read(&self, params: Value) -> Result<Value, RpcError> {
+        let params: ProcessReadParams = parse_params(params, methods::PROCESS_READ)?;
+        let result = if params.tail {
+            self.processes
+                .tail(&params.process_id, params.limit.unwrap_or(64 * 1024))
+                .map_err(process_error)?
+        } else {
+            self.processes
+                .read(&params.process_id, params.cursor, params.limit)
+                .map_err(process_error)?
+        };
+        to_value(result)
+    }
+
+    fn process_write(&self, params: Value) -> Result<Value, RpcError> {
+        let params: ProcessWriteParams = parse_params(params, methods::PROCESS_WRITE)?;
+        let process = self
+            .processes
+            .write(&params.process_id, &params.input)
+            .map_err(process_error)?;
+        to_value(ProcessWriteResult { process })
+    }
+
+    fn process_resize(&self, params: Value) -> Result<Value, RpcError> {
+        let params: ProcessResizeParams = parse_params(params, methods::PROCESS_RESIZE)?;
+        let process = self
+            .processes
+            .resize(&params.process_id, params.rows, params.cols)
+            .map_err(process_error)?;
+        to_value(ProcessResizeResult { process })
+    }
+
+    fn process_terminate(&self, params: Value) -> Result<Value, RpcError> {
+        let params: ProcessTerminateParams = parse_params(params, methods::PROCESS_TERMINATE)?;
+        let process = self
+            .processes
+            .terminate(&params.process_id)
+            .map_err(process_error)?;
+        to_value(ProcessTerminateResult { process })
+    }
+
+    fn process_clean(&self, params: Value) -> Result<Value, RpcError> {
+        let params: ProcessCleanParams = parse_params(params, methods::PROCESS_CLEAN)?;
+        let session_id = params.session_id.trim();
+        if session_id.is_empty() {
+            return Err(rpc_error(
+                error_codes::INVALID_PARAMS,
+                "session_id must not be empty",
+            ));
+        }
+        to_value(self.processes.clean(Some(session_id)))
     }
 
     fn session_busy(&self, session_id: &str) -> bool {
@@ -1567,9 +3142,16 @@ impl Core {
             .is_some_and(|state| state.active_turn.is_some())
     }
 
+    fn emit_subagent_activity(&self, parent_session_id: &str, activity: SubagentActivity) {
+        let _ = self
+            .hub
+            .emit(parent_session_id, CoreEvent::SubagentActivity(activity));
+    }
+
     fn session_delete(&mut self, params: Value) -> Result<Value, RpcError> {
         let params: SessionDeleteParams = parse_params(params, methods::SESSION_DELETE)?;
-        if self.current_session.as_deref() == Some(params.session_id.as_str()) {
+        let ephemeral = self.store.is_ephemeral(&params.session_id);
+        if self.current_session.as_deref() == Some(params.session_id.as_str()) && !ephemeral {
             return Err(rpc_error(
                 error_codes::INTERNAL_ERROR,
                 "cannot delete the active session",
@@ -1581,11 +3163,18 @@ impl Core {
                 "cannot delete a running session",
             ));
         }
+        let board_root = self.message_board.root_id_for(&params.session_id);
         self.store.delete(&params.session_id).map_err(store_error)?;
+        self.message_board
+            .session_deleted(board_root.as_deref(), &params.session_id);
+        self.mcp_sessions.remove(&params.session_id);
         self.sessions
             .lock()
             .unwrap_or_else(|error| error.into_inner())
             .remove(&params.session_id);
+        if self.current_session.as_deref() == Some(params.session_id.as_str()) {
+            self.current_session = None;
+        }
         to_value(SessionDeleteResult { deleted: true })
     }
 
@@ -1600,13 +3189,149 @@ impl Core {
         self.store
             .set_archived(&params.session_id, params.archived)
             .map_err(store_error)?;
+        if params.archived {
+            self.mcp_sessions.remove(&params.session_id);
+        }
         to_value(SessionArchiveResult {
             archived: params.archived,
         })
     }
 
+    fn session_pin(&mut self, params: Value) -> Result<Value, RpcError> {
+        let params: SessionPinParams = parse_params(params, methods::SESSION_PIN)?;
+        let meta = self
+            .store
+            .set_pinned(&params.session_id, params.pinned)
+            .map_err(store_error)?;
+        if let Some(state) = self
+            .sessions
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .get_mut(&params.session_id)
+        {
+            state.meta = meta;
+        }
+        to_value(SessionPinResult {
+            pinned: params.pinned,
+        })
+    }
+
+    fn session_hide(&mut self, params: Value) -> Result<Value, RpcError> {
+        let params: SessionHideParams = parse_params(params, methods::SESSION_HIDE)?;
+        let meta = self
+            .store
+            .set_hidden(&params.session_id, params.hidden)
+            .map_err(store_error)?;
+        if let Some(state) = self
+            .sessions
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .get_mut(&params.session_id)
+        {
+            state.meta = meta;
+        }
+        to_value(SessionHideResult {
+            hidden: params.hidden,
+        })
+    }
+
+    fn session_stop(&mut self, params: Value) -> Result<Value, RpcError> {
+        let params: SessionStopParams = parse_params(params, methods::SESSION_STOP)?;
+        self.ensure_session_loaded(&params.session_id)?;
+        let turn_id = self
+            .sessions
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .get(&params.session_id)
+            .and_then(|state| state.active_turn.clone());
+        let stopped = if let Some(turn_id) = turn_id.as_deref() {
+            let result = self.turn_cancel(json!({
+                "session_id": &params.session_id,
+                "turn_id": turn_id
+            }))?;
+            result["cancelled"].as_bool().unwrap_or(false)
+        } else {
+            false
+        };
+        to_value(SessionStopResult {
+            session_id: params.session_id,
+            stopped,
+            turn_id,
+        })
+    }
+
+    fn session_cd(&mut self, params: Value) -> Result<Value, RpcError> {
+        let params: SessionCdParams = parse_params(params, methods::SESSION_CD)?;
+        let session_id = self.resolve_session_id(params.session_id.as_deref())?;
+        self.ensure_session_loaded(&session_id)?;
+        if self.session_busy(&session_id) {
+            return Err(rpc_error(
+                error_codes::TURN_IN_PROGRESS,
+                "cannot change workspace while the session is running",
+            ));
+        }
+        let current = self.session_workspace(&session_id)?;
+        let requested = params.path.trim().trim_matches(['"', '\'']);
+        if requested.is_empty() {
+            return Err(rpc_error(
+                error_codes::INVALID_PARAMS,
+                "workspace path must not be empty",
+            ));
+        }
+        let requested = expand_user_path(requested)
+            .map_err(|message| rpc_error(error_codes::INVALID_PARAMS, message))?;
+        let candidate = if requested.is_absolute() {
+            requested
+        } else {
+            current.join(requested)
+        };
+        let workspace = dunce::canonicalize(&candidate).map_err(|error| {
+            rpc_error(
+                error_codes::INVALID_PARAMS,
+                format!("workspace path is not accessible: {error}"),
+            )
+        })?;
+        if !workspace.is_dir() {
+            return Err(rpc_error(
+                error_codes::INVALID_PARAMS,
+                "workspace path must be a directory",
+            ));
+        }
+        let workspace_text = workspace.to_string_lossy().into_owned();
+        let meta = self
+            .store
+            .set_workspace(&session_id, &workspace_text)
+            .map_err(store_error)?;
+        if let Some(state) = self
+            .sessions
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .get_mut(&session_id)
+        {
+            state.meta = meta;
+        }
+        self.mcp_sessions.remove(&session_id);
+        to_value(SessionCdResult {
+            session_id,
+            workspace: workspace_text,
+        })
+    }
+
     fn session_rename(&mut self, params: Value) -> Result<Value, RpcError> {
         let params: SessionRenameParams = parse_params(params, methods::SESSION_RENAME)?;
+        if self
+            .store
+            .load(&params.session_id)
+            .map_err(store_error)?
+            .meta
+            .kind
+            == kl_protocol::SessionKind::Side
+        {
+            return Err(rpc_error(
+                error_codes::INVALID_PARAMS,
+                "side conversations cannot be renamed",
+            ));
+        }
         if self.session_busy(&params.session_id) {
             return Err(rpc_error(
                 error_codes::TURN_IN_PROGRESS,
@@ -1633,11 +3358,181 @@ impl Core {
         to_value(info)
     }
 
+    fn session_attachment_put(&self, params: Value) -> Result<Value, RpcError> {
+        let params: SessionAttachmentPutParams =
+            parse_params(params, methods::SESSION_ATTACHMENT_PUT)?;
+        let name = params.name.trim();
+        if name.is_empty() || name.chars().count() > 255 {
+            return Err(rpc_error(
+                error_codes::INVALID_PARAMS,
+                "attachment name must be 1-255 characters",
+            ));
+        }
+        let media_type = normalized_media_type(&params.media_type);
+        let kind = classify_attachment(&media_type).ok_or_else(|| {
+            rpc_error(
+                error_codes::INVALID_PARAMS,
+                format!("unsupported attachment media type: {}", params.media_type),
+            )
+        })?;
+        let bytes = base64::Engine::decode(
+            &base64::engine::general_purpose::STANDARD,
+            params.data_base64.trim(),
+        )
+        .map_err(|error| {
+            rpc_error(
+                error_codes::INVALID_PARAMS,
+                format!("invalid attachment base64: {error}"),
+            )
+        })?;
+        match kind {
+            AttachmentKind::Image => {
+                if bytes.len() > MAX_IMAGE_ATTACHMENT_BYTES {
+                    return Err(rpc_error(
+                        error_codes::INVALID_PARAMS,
+                        format!(
+                            "image attachment exceeds {} bytes",
+                            MAX_IMAGE_ATTACHMENT_BYTES
+                        ),
+                    ));
+                }
+            }
+            AttachmentKind::Text => validate_text_attachment(&bytes)?,
+        }
+        let attachment = self
+            .store
+            .put_attachment(&params.session_id, name, &media_type, kind, &bytes)
+            .map_err(store_error)?;
+        to_value(SessionAttachmentPutResult { attachment })
+    }
+
+    fn prepare_turn_attachments(
+        &self,
+        session_id: &str,
+        attachment_ids: &[String],
+    ) -> Result<PreparedTurnAttachments, RpcError> {
+        if attachment_ids.len() > MAX_TURN_ATTACHMENTS {
+            return Err(rpc_error(
+                error_codes::INVALID_PARAMS,
+                format!("at most {MAX_TURN_ATTACHMENTS} attachments are allowed per turn"),
+            ));
+        }
+        for (index, id) in attachment_ids.iter().enumerate() {
+            if attachment_ids[..index].contains(id) {
+                return Err(rpc_error(
+                    error_codes::INVALID_PARAMS,
+                    format!("duplicate attachment id: {id}"),
+                ));
+            }
+        }
+        let mut prepared = PreparedTurnAttachments::default();
+        let mut image_bytes = 0usize;
+        for attachment_id in attachment_ids {
+            let (attachment, bytes) = self
+                .store
+                .read_attachment(session_id, attachment_id)
+                .map_err(store_error)?;
+            match attachment.kind {
+                AttachmentKind::Text => {
+                    let text = String::from_utf8(bytes).map_err(|_| {
+                        rpc_error(
+                            error_codes::INVALID_PARAMS,
+                            format!("text attachment is not valid UTF-8: {}", attachment.name),
+                        )
+                    })?;
+                    if text.chars().count() > MAX_TEXT_ATTACHMENT_CHARS {
+                        return Err(rpc_error(
+                            error_codes::INVALID_PARAMS,
+                            format!(
+                                "text attachment exceeds {MAX_TEXT_ATTACHMENT_CHARS} characters: {}",
+                                attachment.name
+                            ),
+                        ));
+                    }
+                    if !prepared.text.is_empty() {
+                        prepared.text.push_str("\n\n");
+                    }
+                    prepared.text.push_str(&format!(
+                        "Attachment `{}` ({}):\n{}",
+                        attachment.name, attachment.media_type, text
+                    ));
+                }
+                AttachmentKind::Image => {
+                    image_bytes = image_bytes.saturating_add(bytes.len());
+                    if image_bytes > MAX_IMAGE_ATTACHMENT_BYTES {
+                        return Err(rpc_error(
+                            error_codes::INVALID_PARAMS,
+                            format!(
+                                "image attachments exceed {MAX_IMAGE_ATTACHMENT_BYTES} bytes in one turn"
+                            ),
+                        ));
+                    }
+                    prepared.images.push(ContentPart::Image(ImageAttachment {
+                        attachment_id: attachment.attachment_id.clone(),
+                        name: attachment.name.clone(),
+                        media_type: attachment.media_type.clone(),
+                        byte_len: attachment.byte_len,
+                    }));
+                    if !prepared.image_notes.is_empty() {
+                        prepared.image_notes.push('\n');
+                    }
+                    prepared.image_notes.push_str(&format!(
+                        "[image attachment: {} ({})]",
+                        attachment.name, attachment.media_type
+                    ));
+                }
+            }
+            prepared.refs.push(attachment);
+        }
+        Ok(prepared)
+    }
+
+    fn ensure_session_supports_images(
+        &self,
+        session_id: &str,
+        has_images: bool,
+    ) -> Result<(), RpcError> {
+        if !has_images {
+            return Ok(());
+        }
+        let (provider, model) = {
+            let sessions = self
+                .sessions
+                .lock()
+                .unwrap_or_else(|error| error.into_inner());
+            let state = sessions.get(session_id).ok_or_else(|| {
+                rpc_error(
+                    error_codes::SESSION_NOT_FOUND,
+                    format!("session not found: {session_id}"),
+                )
+            })?;
+            (state.meta.provider.clone(), state.meta.model.clone())
+        };
+        let (_, metadata) = self
+            .router
+            .get(
+                (!provider.is_empty()).then_some(provider.as_str()),
+                (!model.is_empty()).then_some(model.as_str()),
+            )
+            .map_err(provider_error)?;
+        ensure_images_supported(&metadata)
+    }
+
     fn session_status(&mut self, params: Value) -> Result<Value, RpcError> {
         let params: SessionStatusParams = parse_params(params, methods::SESSION_STATUS)?;
         let session_id = self.resolve_session_id(params.session_id.as_deref())?;
         self.ensure_session_loaded(&session_id)?;
-        let (workspace, provider, model, turn_active) = {
+        let (
+            workspace,
+            provider,
+            model,
+            turn_active,
+            turn_state,
+            reasoning_effort,
+            name,
+            context_used_tokens,
+            goal,
+        ) = {
             let sessions = self
                 .sessions
                 .lock()
@@ -1653,12 +3548,31 @@ impl Core {
                 state.meta.provider.clone(),
                 state.meta.model.clone(),
                 state.active_turn.is_some(),
+                state.meta.turn_state.clone(),
+                state
+                    .meta
+                    .reasoning_effort
+                    .clone()
+                    .unwrap_or_else(|| self.config.agent.reasoning_effort.as_str().to_owned()),
+                state.meta.name.clone(),
+                estimate_conversation_tokens(
+                    &state.messages[state.context_start.min(state.messages.len())..],
+                ),
+                state.goal.clone(),
             )
         };
         let (_, metadata) = self
             .router
             .get(Some(&provider), Some(&model))
             .map_err(provider_error)?;
+        let effective_context_budget_tokens = effective_context_budget(&metadata);
+        let context_remaining_tokens =
+            effective_context_budget_tokens.saturating_sub(context_used_tokens);
+        let rollout_path = self
+            .store
+            .stored_path(&session_id)
+            .ok()
+            .map(|path| path.display().to_string());
         to_value(SessionStatusResult {
             session_id,
             workspace,
@@ -1668,8 +3582,184 @@ impl Core {
             compact_threshold: metadata.compact_threshold,
             max_output_tokens: metadata.max_output_tokens,
             turn_active,
+            context_used_tokens,
+            context_remaining_tokens,
+            effective_context_budget_tokens,
+            turn_state,
+            reasoning_effort,
+            reasoning_efforts: metadata
+                .reasoning_efforts
+                .iter()
+                .filter_map(|effort| ReasoningEffort::parse(effort))
+                .filter(|effort| {
+                    *effort != ReasoningEffort::Persistent
+                        || supports_persistent_effort(metadata.protocol)
+                })
+                .collect(),
+            name,
+            rollout_path,
+            goal,
             approval_mode: self.config.agent.approval_mode,
             sandbox: self.sandbox_summary(),
+        })
+    }
+
+    fn session_context(&mut self, params: Value) -> Result<Value, RpcError> {
+        let params: SessionContextParams = parse_params(params, methods::SESSION_CONTEXT)?;
+        let session_id = self.resolve_session_id(params.session_id.as_deref())?;
+        self.ensure_session_loaded(&session_id)?;
+        let (
+            workspace,
+            provider,
+            model,
+            reasoning_effort,
+            active_messages,
+            window_messages,
+            history_messages,
+            context_start,
+        ) = {
+            let sessions = self
+                .sessions
+                .lock()
+                .unwrap_or_else(|error| error.into_inner());
+            let state = sessions.get(&session_id).ok_or_else(|| {
+                rpc_error(
+                    error_codes::SESSION_NOT_FOUND,
+                    format!("session not found: {session_id}"),
+                )
+            })?;
+            let context_start = state.context_start.min(state.messages.len());
+            let active_messages = state.messages[context_start..].to_vec();
+            (
+                state.meta.workspace.clone(),
+                state.meta.provider.clone(),
+                state.meta.model.clone(),
+                state
+                    .meta
+                    .reasoning_effort
+                    .clone()
+                    .unwrap_or_else(|| self.config.agent.reasoning_effort.as_str().to_owned()),
+                active_messages,
+                state.messages.len().saturating_sub(context_start),
+                state.messages.len(),
+                context_start,
+            )
+        };
+        let (_, mut metadata) = self
+            .router
+            .get(Some(&provider), Some(&model))
+            .map_err(provider_error)?;
+        metadata.reasoning_effort = Some(reasoning_effort);
+        let effective_context_budget_tokens = effective_context_budget(&metadata);
+        let context_used_tokens = estimate_conversation_tokens(&active_messages);
+        let context_remaining_tokens =
+            effective_context_budget_tokens.saturating_sub(context_used_tokens);
+        self.ensure_session_mcp(&session_id, Path::new(&workspace));
+        let (_, sources) = self.assemble_context(&session_id, &workspace, &metadata, false);
+        to_value(SessionContextResult {
+            session_id,
+            workspace,
+            provider,
+            model,
+            context_window: metadata.context_window,
+            compact_threshold: metadata.compact_threshold,
+            max_output_tokens: metadata.max_output_tokens,
+            effective_context_budget_tokens,
+            context_used_tokens,
+            context_remaining_tokens,
+            window_messages,
+            history_messages,
+            context_start,
+            sources,
+        })
+    }
+
+    fn session_new_context(&mut self, params: Value) -> Result<Value, RpcError> {
+        let params: SessionNewContextParams = parse_params(params, methods::SESSION_NEW_CONTEXT)?;
+        let session_id = self.resolve_session_id(params.session_id.as_deref())?;
+        self.ensure_session_loaded(&session_id)?;
+        let (workspace, active) = {
+            let sessions = self
+                .sessions
+                .lock()
+                .unwrap_or_else(|error| error.into_inner());
+            let state = sessions.get(&session_id).ok_or_else(|| {
+                rpc_error(
+                    error_codes::SESSION_NOT_FOUND,
+                    format!("session not found: {session_id}"),
+                )
+            })?;
+            (state.meta.workspace.clone(), state.active_turn.clone())
+        };
+        if let Some(active) = active {
+            return Err(rpc_error(
+                error_codes::TURN_IN_PROGRESS,
+                format!("turn already running: {active}"),
+            ));
+        }
+        let hook_context =
+            self.run_session_start_hook(&session_id, Path::new(&workspace), "clear")?;
+        let clear_hook_prompts = hook_context.additional_context.clone();
+        let (window_messages_before, preserved_messages, context_start) = {
+            let mut sessions = self
+                .sessions
+                .lock()
+                .unwrap_or_else(|error| error.into_inner());
+            let state = sessions.get_mut(&session_id).ok_or_else(|| {
+                rpc_error(
+                    error_codes::SESSION_NOT_FOUND,
+                    format!("session not found: {session_id}"),
+                )
+            })?;
+            if let Some(active) = &state.active_turn {
+                return Err(rpc_error(
+                    error_codes::TURN_IN_PROGRESS,
+                    format!("turn already running: {active}"),
+                ));
+            }
+            let previous_start = state.context_start.min(state.messages.len());
+            let previous_hook_context = state.hook_context.clone();
+            let window_messages_before = state.messages.len().saturating_sub(previous_start);
+            let preserved_messages = state.messages.len();
+            state.context_start = preserved_messages;
+            state.hook_context = hook_context;
+            let data = session_data(state);
+            if let Err(error) = self.store.save(&data) {
+                state.context_start = previous_start;
+                state.hook_context = previous_hook_context;
+                return Err(store_error(error));
+            }
+            (
+                window_messages_before,
+                preserved_messages,
+                state.context_start,
+            )
+        };
+        let _ = self.hub.emit(
+            &session_id,
+            CoreEvent::ContextWindowReset {
+                turn_id: None,
+                window_messages_before,
+                window_messages_after: 0,
+                preserved_messages,
+                context_start,
+            },
+        );
+        if !clear_hook_prompts.is_empty() {
+            let _ = self.hub.emit(
+                &session_id,
+                CoreEvent::HookPrompt {
+                    turn_id: None,
+                    fragments: clear_hook_prompts,
+                },
+            );
+        }
+        to_value(SessionNewContextResult {
+            session_id,
+            window_messages_before,
+            window_messages_after: 0,
+            preserved_messages,
+            context_start,
         })
     }
 
@@ -1701,7 +3791,7 @@ impl Core {
             let policy = Arc::new(
                 PolicyEngine::new(
                     PathBuf::from(&state.meta.workspace),
-                    self.effective_policy_config(),
+                    self.effective_policy_config_for(Path::new(&state.meta.workspace)),
                 )
                 .map_err(|error| rpc_error(error_codes::INVALID_PARAMS, error.to_string()))?,
             );
@@ -1721,14 +3811,26 @@ impl Core {
                     ),
                     max_total_tokens: 0,
                     tool_access: self.tool_access(),
+                    plan_mode: false,
+                    project_doc_max_bytes: self.config.agent.project_doc_max_bytes,
+                    project_doc_fallback_filenames: self
+                        .config
+                        .agent
+                        .project_doc_fallback_filenames
+                        .clone(),
+                    project_root_markers: self.config.agent.project_root_markers.clone(),
                 },
-            );
-            let compacted = agent.compact_history(&state.messages).map_err(|error| {
-                rpc_error(
-                    error_codes::INVALID_PARAMS,
-                    format!("cannot compact session: {error}"),
-                )
-            })?;
+            )
+            .with_prompt_cache_key(prompt_cache_key_for_meta(&state.meta));
+            let context_start = state.context_start.min(state.messages.len());
+            let compacted = agent
+                .compact_history(&state.messages[context_start..])
+                .map_err(|error| {
+                    rpc_error(
+                        error_codes::INVALID_PARAMS,
+                        format!("cannot compact session: {error}"),
+                    )
+                })?;
             (compacted, metadata)
         };
         let omitted_messages = messages.omitted_messages;
@@ -1753,16 +3855,25 @@ impl Core {
                     format!("turn already running: {active}"),
                 ));
             }
+            let prefix_len = state.context_start.min(state.messages.len());
+            let mut messages = state.messages[..prefix_len].to_vec();
+            messages.extend(history);
             let data = SessionData {
                 meta: state.meta.clone(),
-                messages: history
+                messages: messages
                     .iter()
                     .map(|message| serde_json::to_value(message).unwrap_or(Value::Null))
                     .collect(),
+                context_start: prefix_len,
                 approval_rules: state.approval_rules.clone(),
+                queued_turns: state.queue.iter().cloned().collect(),
+                goal: state.goal.clone(),
+                discovered_tools: discovered_tool_values(&state.discovered_tools),
+                permission_grants: state.permission_grants.clone(),
             };
             self.store.save(&data).map_err(store_error)?;
-            state.messages = history;
+            state.messages = messages;
+            state.context_start = prefix_len;
         }
         let _ = self.hub.emit(
             &session_id,
@@ -1780,6 +3891,348 @@ impl Core {
             context_window: metadata.context_window,
             compact_threshold: metadata.compact_threshold,
         })
+    }
+
+    fn session_recap(&mut self, params: Value) -> Result<Value, RpcError> {
+        let params: SessionRecapParams = parse_params(params, methods::SESSION_RECAP)?;
+        let session_id = self.resolve_session_id(params.session_id.as_deref())?;
+        self.ensure_session_loaded(&session_id)?;
+        let (messages, workspace, provider, metadata, prompt_cache_key) = {
+            let sessions = self
+                .sessions
+                .lock()
+                .unwrap_or_else(|error| error.into_inner());
+            let state = sessions.get(&session_id).ok_or_else(|| {
+                rpc_error(
+                    error_codes::SESSION_NOT_FOUND,
+                    format!("session not found: {session_id}"),
+                )
+            })?;
+            if let Some(active) = &state.active_turn {
+                return Err(rpc_error(
+                    error_codes::TURN_IN_PROGRESS,
+                    format!("turn already running: {active}"),
+                ));
+            }
+            if state.messages.is_empty() {
+                return Err(rpc_error(
+                    error_codes::INVALID_PARAMS,
+                    "session has no conversation to recap",
+                ));
+            }
+            let (provider, metadata) = self
+                .router
+                .get(Some(&state.meta.provider), Some(&state.meta.model))
+                .map_err(provider_error)?;
+            check_provider_available(provider.as_ref())?;
+            (
+                state.messages.clone(),
+                state.meta.workspace.clone(),
+                provider,
+                metadata,
+                prompt_cache_key_for_meta(&state.meta),
+            )
+        };
+        let policy = Arc::new(
+            PolicyEngine::new(
+                PathBuf::from(&workspace),
+                self.effective_policy_config_for(Path::new(&workspace)),
+            )
+            .map_err(|error| rpc_error(error_codes::INVALID_PARAMS, error.to_string()))?,
+        );
+        let agent = Agent::new(
+            provider,
+            metadata.clone(),
+            self.tools.clone(),
+            policy,
+            self.sandbox.clone(),
+            self.audit.clone(),
+            AgentConfig {
+                max_iterations: self.config.agent.max_iterations.max(1),
+                max_tool_calls_per_turn: 32,
+                max_tool_output_bytes: self.config.agent.max_tool_output_bytes,
+                command_timeout: Duration::from_secs(self.config.agent.command_timeout_secs.max(1)),
+                max_total_tokens: 0,
+                tool_access: self.tool_access(),
+                plan_mode: false,
+                project_doc_max_bytes: self.config.agent.project_doc_max_bytes,
+                project_doc_fallback_filenames: self
+                    .config
+                    .agent
+                    .project_doc_fallback_filenames
+                    .clone(),
+                project_root_markers: self.config.agent.project_root_markers.clone(),
+            },
+        )
+        .with_prompt_cache_key(prompt_cache_key);
+        let summary = match agent.recap_history(&messages) {
+            Ok(summary) => summary,
+            Err(AgentError::Provider(error)) => return Err(provider_error(error)),
+            Err(error) => {
+                return Err(rpc_error(
+                    error_codes::INVALID_PARAMS,
+                    format!("cannot recap session: {error}"),
+                ));
+            }
+        };
+        to_value(SessionRecapResult {
+            summary,
+            messages: messages.len(),
+            provider: metadata.provider,
+            model: metadata.model,
+        })
+    }
+
+    fn session_goal_get(&mut self, params: Value) -> Result<Value, RpcError> {
+        let params: SessionGoalGetParams = parse_params(params, methods::SESSION_GOAL_GET)?;
+        let session_id = self.resolve_session_id(params.session_id.as_deref())?;
+        self.ensure_session_loaded(&session_id)?;
+        let goal = self
+            .sessions
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .get(&session_id)
+            .and_then(|state| state.goal.clone());
+        to_value(SessionGoalGetResult { goal })
+    }
+
+    fn session_goal_set(&mut self, params: Value) -> Result<Value, RpcError> {
+        let params: SessionGoalSetParams = parse_params(params, methods::SESSION_GOAL_SET)?;
+        let session_id = self.resolve_session_id(params.session_id.as_deref())?;
+        self.ensure_session_loaded(&session_id)?;
+        if self
+            .sessions
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .get(&session_id)
+            .is_some_and(|state| state.meta.kind == kl_protocol::SessionKind::Side)
+        {
+            return Err(rpc_error(
+                error_codes::INVALID_PARAMS,
+                "goals are unavailable in side conversations",
+            ));
+        }
+        if let Some(objective) = &params.objective {
+            if objective.trim().is_empty() {
+                return Err(rpc_error(
+                    error_codes::INVALID_PARAMS,
+                    "goal objective must not be empty",
+                ));
+            }
+            if objective.trim().len() > goal::MAX_GOAL_OBJECTIVE_BYTES {
+                return Err(rpc_error(
+                    error_codes::INVALID_PARAMS,
+                    format!(
+                        "goal objective must be at most {} bytes",
+                        goal::MAX_GOAL_OBJECTIVE_BYTES
+                    ),
+                ));
+            }
+        }
+        if params.objective.is_none()
+            && params.status.is_none()
+            && params.token_budget.is_none()
+            && !params.clear_token_budget
+        {
+            return Err(rpc_error(
+                error_codes::INVALID_PARAMS,
+                "goal set requires an objective, status, or token budget change",
+            ));
+        }
+        if params.token_budget == Some(0) {
+            return Err(rpc_error(
+                error_codes::INVALID_PARAMS,
+                "goal token_budget must be greater than zero",
+            ));
+        }
+
+        let now = unix_ms().max(0) as u64;
+        let (mut goal, should_continue) = {
+            let mut sessions = self
+                .sessions
+                .lock()
+                .unwrap_or_else(|error| error.into_inner());
+            let state = sessions.get_mut(&session_id).ok_or_else(|| {
+                rpc_error(
+                    error_codes::SESSION_NOT_FOUND,
+                    format!("session not found: {session_id}"),
+                )
+            })?;
+            let previous_goal = state.goal.clone();
+            let previous_started = state.goal_turn_started;
+            if let Some(objective) = &params.objective {
+                if let Some(goal) = state.goal.as_mut() {
+                    goal.objective = objective.trim().to_owned();
+                    if let Some(status) = params.status {
+                        goal.status = status;
+                    }
+                    if params.clear_token_budget {
+                        goal.token_budget = None;
+                    } else if let Some(budget) = params.token_budget {
+                        goal.token_budget = Some(budget);
+                    }
+                    goal.updated_at_unix_ms = now;
+                } else {
+                    state.goal = Some(SessionGoal {
+                        objective: objective.trim().to_owned(),
+                        status: params.status.unwrap_or(GoalStatus::Active),
+                        token_budget: params.token_budget,
+                        tokens_used: 0,
+                        time_used_seconds: 0,
+                        created_at_unix_ms: now,
+                        updated_at_unix_ms: now,
+                    });
+                }
+            } else {
+                let goal = state.goal.as_mut().ok_or_else(|| {
+                    rpc_error(
+                        error_codes::INVALID_PARAMS,
+                        "no goal is set; provide an objective to create one",
+                    )
+                })?;
+                if let Some(status) = params.status {
+                    goal.status = status;
+                }
+                if params.clear_token_budget {
+                    goal.token_budget = None;
+                } else if let Some(budget) = params.token_budget {
+                    goal.token_budget = Some(budget);
+                }
+                goal.updated_at_unix_ms = now;
+            }
+
+            let mut active = state
+                .goal
+                .as_ref()
+                .is_some_and(|goal| goal.status == GoalStatus::Active);
+            if active && state.goal.as_ref().is_some_and(goal::budget_exhausted) {
+                if let Some(goal) = state.goal.as_mut() {
+                    goal.status = GoalStatus::BudgetLimited;
+                    goal.updated_at_unix_ms = now;
+                }
+                active = false;
+            }
+            if active && state.active_turn.is_some() && state.goal_turn_started.is_none() {
+                state.goal_turn_started = Some(Instant::now());
+            }
+            if !active && state.active_turn.is_none() {
+                state.goal_turn_started = None;
+            }
+            let should_continue = active && state.active_turn.is_none() && state.queue.is_empty();
+            if should_continue {
+                state.goal_turn_started = Some(Instant::now());
+            }
+            if let Err(error) = self.store.save(&session_data(state)) {
+                state.goal = previous_goal;
+                state.goal_turn_started = previous_started;
+                return Err(store_error(error));
+            }
+            (
+                state.goal.clone().expect("goal was set above"),
+                should_continue,
+            )
+        };
+
+        self.goal_runtime
+            .emit_update(&session_id, Some(goal.clone()));
+        if should_continue {
+            let prompt = goal::continuation_prompt(&goal);
+            if self
+                .turn_start_internal(json!({
+                    "session_id": session_id,
+                    "prompt": prompt,
+                }))
+                .is_err()
+            {
+                goal = self.set_goal_status(&session_id, GoalStatus::Blocked)?;
+            }
+        }
+        to_value(SessionGoalSetResult { goal })
+    }
+
+    fn session_goal_clear(&mut self, params: Value) -> Result<Value, RpcError> {
+        let params: SessionGoalClearParams = parse_params(params, methods::SESSION_GOAL_CLEAR)?;
+        let session_id = self.resolve_session_id(params.session_id.as_deref())?;
+        self.ensure_session_loaded(&session_id)?;
+        if self
+            .sessions
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .get(&session_id)
+            .is_some_and(|state| state.meta.kind == kl_protocol::SessionKind::Side)
+        {
+            return Err(rpc_error(
+                error_codes::INVALID_PARAMS,
+                "goals are unavailable in side conversations",
+            ));
+        }
+        let cleared = {
+            let mut sessions = self
+                .sessions
+                .lock()
+                .unwrap_or_else(|error| error.into_inner());
+            let state = sessions.get_mut(&session_id).ok_or_else(|| {
+                rpc_error(
+                    error_codes::SESSION_NOT_FOUND,
+                    format!("session not found: {session_id}"),
+                )
+            })?;
+            let previous_goal = state.goal.take();
+            let previous_started = state.goal_turn_started.take();
+            if let Err(error) = self.store.save(&session_data(state)) {
+                state.goal = previous_goal;
+                state.goal_turn_started = previous_started;
+                return Err(store_error(error));
+            }
+            previous_goal.is_some()
+        };
+        if cleared {
+            self.goal_runtime.emit_update(&session_id, None);
+        }
+        to_value(SessionGoalClearResult { cleared })
+    }
+
+    fn set_goal_status(
+        &mut self,
+        session_id: &str,
+        status: GoalStatus,
+    ) -> Result<SessionGoal, RpcError> {
+        let goal = {
+            let mut sessions = self
+                .sessions
+                .lock()
+                .unwrap_or_else(|error| error.into_inner());
+            let state = sessions.get_mut(session_id).ok_or_else(|| {
+                rpc_error(
+                    error_codes::SESSION_NOT_FOUND,
+                    format!("session not found: {session_id}"),
+                )
+            })?;
+            let previous = state.goal.clone();
+            let previous_started = state.goal_turn_started;
+            let Some(goal) = state.goal.as_mut() else {
+                return Err(rpc_error(error_codes::INVALID_PARAMS, "no goal is set"));
+            };
+            goal.status = if status == GoalStatus::Active && goal::budget_exhausted(goal) {
+                GoalStatus::BudgetLimited
+            } else {
+                status
+            };
+            goal.updated_at_unix_ms = unix_ms().max(0) as u64;
+            let next_status = goal.status;
+            if next_status != GoalStatus::Active && state.active_turn.is_none() {
+                state.goal_turn_started = None;
+            }
+            if let Err(error) = self.store.save(&session_data(state)) {
+                state.goal = previous;
+                state.goal_turn_started = previous_started;
+                return Err(store_error(error));
+            }
+            state.goal.clone().expect("goal was checked above")
+        };
+        self.goal_runtime
+            .emit_update(session_id, Some(goal.clone()));
+        Ok(goal)
     }
 
     /// Validates a rewind target and maps it onto the retained messages.
@@ -1853,8 +4306,40 @@ impl Core {
             self.current_session = Some(session_id.to_owned());
             return Ok(());
         }
-        self.session_resume(json!({ "session_id": session_id }))
+        self.session_resume_inner(json!({ "session_id": session_id }), false)
             .map(|_| ())
+    }
+
+    fn run_session_start_hook(
+        &self,
+        session_id: &str,
+        workspace: &Path,
+        source: &str,
+    ) -> Result<hooks::HookOutput, RpcError> {
+        let Some(runner) = &self.hooks else {
+            return Ok(hooks::HookOutput::default());
+        };
+        let output = runner
+            .run_session_start(session_id, source, workspace)
+            .map_err(|error| {
+                rpc_error(
+                    error_codes::INTERNAL_ERROR,
+                    format!("session start hook failed: {error}"),
+                )
+            })?;
+        if output.blocked {
+            return Err(rpc_error(
+                error_codes::POLICY_DENIED,
+                format!(
+                    "session start hook blocked: {}",
+                    output
+                        .reason
+                        .as_deref()
+                        .unwrap_or("blocked without a reason")
+                ),
+            ));
+        }
+        Ok(output)
     }
 
     fn session_workspace(&mut self, session_id: &str) -> Result<PathBuf, RpcError> {
@@ -1873,7 +4358,44 @@ impl Core {
     }
 
     fn turn_start(&mut self, params: Value) -> Result<Value, RpcError> {
+        self.turn_start_with(params, false)
+    }
+
+    fn turn_start_internal(&mut self, params: Value) -> Result<Value, RpcError> {
+        self.turn_start_with(params, true)
+    }
+
+    fn turn_start_with(&mut self, params: Value, internal: bool) -> Result<Value, RpcError> {
         let params: TurnStartParams = parse_params(params, "turn.start")?;
+        let output_schema = params.output_schema.clone();
+        let prompt_cache_ttl = params.prompt_cache_ttl;
+        if output_schema
+            .as_ref()
+            .is_some_and(|schema| !schema.is_object())
+        {
+            return Err(rpc_error(
+                error_codes::INVALID_PARAMS,
+                "output_schema must be a JSON object",
+            ));
+        }
+        if let Some(agent) = params.agent.as_deref() {
+            if agents::find(&self.agent_profiles, agent).is_none() {
+                return Err(rpc_error(
+                    error_codes::INVALID_PARAMS,
+                    format!("unknown agent preset: {agent}"),
+                ));
+            }
+        }
+        self.ensure_session_loaded(&params.session_id)?;
+        let session_kind = self
+            .sessions
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .get(&params.session_id)
+            .map(|state| state.meta.kind)
+            .unwrap_or_default();
+        let is_subagent = session_kind == kl_protocol::SessionKind::Subagent;
+        let is_side = session_kind == kl_protocol::SessionKind::Side;
         let mut quality = match params.quality.as_deref() {
             Some(raw) => QualityMode::parse(raw).ok_or_else(|| {
                 rpc_error(
@@ -1883,12 +4405,20 @@ impl Core {
             })?,
             None => self.config.agent.quality,
         };
-        let default_agent = if quality == QualityMode::Deep {
+        let default_agent = if is_subagent {
+            AgentPreset::Explore.as_str()
+        } else if quality == QualityMode::Deep && !is_side {
             agents::DEEP_ID
         } else {
             AgentPreset::Build.as_str()
         };
-        let requested_agent = params.agent.as_deref().unwrap_or(default_agent);
+        let requested_agent = if is_subagent {
+            default_agent
+        } else if is_side {
+            AgentPreset::Build.as_str()
+        } else {
+            params.agent.as_deref().unwrap_or(default_agent)
+        };
         let profile = agents::find(&self.agent_profiles, requested_agent)
             .cloned()
             .ok_or_else(|| {
@@ -1900,18 +4430,37 @@ impl Core {
         if profile.id == agents::DEEP_ID {
             quality = QualityMode::Deep;
         }
+        let is_deep = !is_subagent && !is_side && profile.id == agents::DEEP_ID;
+        if is_deep && output_schema.is_some() {
+            return Err(rpc_error(
+                error_codes::INVALID_PARAMS,
+                "output_schema is not supported with deep mode",
+            ));
+        }
         let turn_id = uuid::Uuid::new_v4().to_string();
 
         self.threads.retain(|handle| !handle.is_finished());
 
-        self.ensure_session_loaded(&params.session_id)?;
+        let prepared_attachments =
+            self.prepare_turn_attachments(&params.session_id, &params.attachment_ids)?;
 
         let rewind = match params.rewind_from_seq {
             Some(from_seq) => Some(self.rewind_plan(&params.session_id, from_seq)?),
             None => None,
         };
 
-        let (metadata, workspace, history, provider, rewound_messages, before_rewind, policy) = {
+        let (
+            metadata,
+            workspace,
+            history,
+            provider,
+            rewound_messages,
+            before_rewind,
+            policy,
+            discovered_tools,
+            parent_session_id,
+            prompt_cache_key,
+        ) = {
             let mut sessions = self
                 .sessions
                 .lock()
@@ -1922,12 +4471,21 @@ impl Core {
                     format!("session not found: {}", params.session_id),
                 )
             })?;
+            if state.meta.kind == kl_protocol::SessionKind::Subagent
+                && state.meta.status.as_deref() == Some("closed")
+            {
+                return Err(rpc_error(
+                    error_codes::INVALID_PARAMS,
+                    "subagent is closed; resume it before starting a turn",
+                ));
+            }
             if let Some(active) = &state.active_turn {
                 return Err(rpc_error(
                     error_codes::TURN_IN_PROGRESS,
                     format!("turn already running: {active}"),
                 ));
             }
+            let previous_effort = state.meta.reasoning_effort.clone();
             let provider_id = params
                 .provider
                 .clone()
@@ -1943,9 +4501,33 @@ impl Core {
                 .get(Some(&provider_id), requested_model.as_deref())
                 .map_err(provider_error)?;
             check_provider_available(provider.as_ref())?;
-            if let Some(effort) = params.reasoning_effort.as_deref() {
+            if !prepared_attachments.images.is_empty() {
+                ensure_images_supported(&metadata)?;
+            }
+            if prompt_cache_ttl.is_some()
+                && (metadata.protocol != Protocol::OpenAiResponses
+                    || !metadata.capabilities().prompt_cache)
+            {
+                return Err(rpc_error(
+                    error_codes::INVALID_PARAMS,
+                    "prompt_cache_ttl requires an OpenAI Responses route with prompt_cache",
+                ));
+            }
+            let requested_effort = params
+                .reasoning_effort
+                .clone()
+                .or_else(|| if internal { previous_effort } else { None });
+            if let Some(effort) = requested_effort.as_deref() {
                 let effort = effort.trim();
                 if !effort.is_empty() && !effort.eq_ignore_ascii_case("default") {
+                    if effort.eq_ignore_ascii_case("persistent")
+                        && !supports_persistent_effort(metadata.protocol)
+                    {
+                        return Err(rpc_error(
+                            error_codes::INVALID_PARAMS,
+                            "persistent reasoning effort is not supported by this protocol",
+                        ));
+                    }
                     if !metadata.reasoning_efforts.is_empty()
                         && !metadata
                             .reasoning_efforts
@@ -1964,16 +4546,27 @@ impl Core {
             // Build the policy before claiming the turn so a bad workspace
             // cannot leave active_turn set.
             let policy = Arc::new(
-                PolicyEngine::new(PathBuf::from(&workspace), self.effective_policy_config())
-                    .map_err(|error| rpc_error(error_codes::INVALID_PARAMS, error.to_string()))?,
+                PolicyEngine::new(
+                    PathBuf::from(&workspace),
+                    self.effective_policy_config_for(Path::new(&workspace)),
+                )
+                .map_err(|error| rpc_error(error_codes::INVALID_PARAMS, error.to_string()))?,
             );
-            let before_rewind = rewind
-                .as_ref()
-                .map(|_| (state.messages.clone(), state.meta.clone()));
+            for grant in &state.permission_grants {
+                let _ = kl_tools::permissions::apply_permission_profile(&policy, grant);
+            }
+            let before_rewind = rewind.as_ref().map(|_| {
+                (
+                    state.messages.clone(),
+                    state.meta.clone(),
+                    state.context_start,
+                )
+            });
             let rewound_messages = match &rewind {
                 Some(plan) => {
-                    let (truncated, _) = plan.truncate(&state.messages)?;
+                    let (truncated, cut) = plan.truncate(&state.messages)?;
                     state.messages = truncated;
+                    state.context_start = state.context_start.min(cut);
                     Some(state.messages.clone())
                 }
                 None => None,
@@ -1982,14 +4575,25 @@ impl Core {
             state.meta.provider = metadata.provider.clone();
             state.meta.model = metadata.model.clone();
             state.meta.reasoning_effort = metadata.reasoning_effort.clone();
+            if state
+                .goal
+                .as_ref()
+                .is_some_and(|goal| goal.status == GoalStatus::Active)
+                && state.goal_turn_started.is_none()
+            {
+                state.goal_turn_started = Some(Instant::now());
+            }
             (
                 metadata,
                 workspace,
-                state.messages.clone(),
+                state.messages[state.context_start.min(state.messages.len())..].to_vec(),
                 provider,
                 rewound_messages,
                 before_rewind,
                 policy,
+                state.discovered_tools.clone(),
+                state.meta.parent_session_id.clone(),
+                prompt_cache_key_for_meta(&state.meta),
             )
         };
 
@@ -2011,7 +4615,12 @@ impl Core {
                         .iter()
                         .map(|message| serde_json::to_value(message).unwrap_or(Value::Null))
                         .collect(),
+                    context_start: state.context_start,
                     approval_rules: state.approval_rules.clone(),
+                    queued_turns: state.queue.iter().cloned().collect(),
+                    goal: state.goal.clone(),
+                    discovered_tools: discovered_tool_values(&state.discovered_tools),
+                    permission_grants: state.permission_grants.clone(),
                 }
             };
             if let Err(error) = self.store.save(&data) {
@@ -2021,9 +4630,10 @@ impl Core {
                     .unwrap_or_else(|error| error.into_inner());
                 if let Some(state) = sessions.get_mut(&params.session_id) {
                     state.active_turn = None;
-                    if let Some((messages, meta)) = before_rewind.clone() {
+                    if let Some((messages, meta, context_start)) = before_rewind.clone() {
                         state.messages = messages;
                         state.meta = meta;
+                        state.context_start = context_start;
                     }
                 }
                 return Err(store_error(error));
@@ -2044,14 +4654,29 @@ impl Core {
                         _ => true,
                     };
                 if !marker_persisted {
-                    if let Some((messages, meta)) = before_rewind.clone() {
-                        let approval_rules = self
+                    if let Some((messages, meta, context_start)) = before_rewind.clone() {
+                        let persisted = self
                             .sessions
                             .lock()
                             .unwrap_or_else(|error| error.into_inner())
                             .get(&params.session_id)
-                            .map(|state| state.approval_rules.clone());
-                        if let Some(approval_rules) = approval_rules {
+                            .map(|state| {
+                                (
+                                    state.approval_rules.clone(),
+                                    state.queue.iter().cloned().collect::<Vec<_>>(),
+                                    state.goal.clone(),
+                                    discovered_tool_values(&state.discovered_tools),
+                                    state.permission_grants.clone(),
+                                )
+                            });
+                        if let Some((
+                            approval_rules,
+                            queued_turns,
+                            goal,
+                            discovered_tools,
+                            permission_grants,
+                        )) = persisted
+                        {
                             let data = SessionData {
                                 meta: meta.clone(),
                                 messages: messages
@@ -2060,7 +4685,12 @@ impl Core {
                                         serde_json::to_value(message).unwrap_or(Value::Null)
                                     })
                                     .collect(),
+                                context_start,
                                 approval_rules,
+                                queued_turns,
+                                goal,
+                                discovered_tools,
+                                permission_grants,
                             };
                             match self.store.save(&data) {
                                 Ok(()) => {
@@ -2071,6 +4701,7 @@ impl Core {
                                     if let Some(state) = sessions.get_mut(&params.session_id) {
                                         state.messages = messages;
                                         state.meta = meta;
+                                        state.context_start = context_start;
                                     }
                                 }
                                 Err(save_error) => eprintln!(
@@ -2106,8 +4737,6 @@ impl Core {
             }
         }
 
-        let skills_summary =
-            skills::summary_prompt(&skills::discover(&self.context.home, Path::new(&workspace)));
         if let Err(error) = set_turn_state(
             &self.sessions,
             &self.store,
@@ -2130,19 +4759,51 @@ impl Core {
             .insert(turn_id.clone(), cancel.clone());
 
         let session_id = params.session_id;
-        let prompt = params.prompt;
+        let structured_output_mode = output_schema.as_ref().map(|_| {
+            if metadata.capabilities().structured_output {
+                StructuredOutputMode::Native
+            } else {
+                StructuredOutputMode::Prompt
+            }
+        });
+        let native_output_schema = if structured_output_mode == Some(StructuredOutputMode::Native) {
+            output_schema.clone()
+        } else {
+            None
+        };
+        let mut prompt = params.prompt;
+        if !prepared_attachments.text.is_empty() {
+            prompt.push_str("\n\n");
+            prompt.push_str(&prepared_attachments.text);
+        }
+        if !prepared_attachments.image_notes.is_empty() {
+            prompt.push_str("\n\n");
+            prompt.push_str(&prepared_attachments.image_notes);
+        }
+        let attachment_refs = prepared_attachments.refs;
+        let image_parts = prepared_attachments.images;
+        self.ensure_session_mcp(&session_id, Path::new(&workspace));
+        let tools = self.tools_for_session(&session_id, is_subagent, is_side);
         let sessions = self.sessions.clone();
         let store = self.store.clone();
+        let attachment_sink: Arc<dyn AttachmentSink> = Arc::new(CoreAttachmentSink {
+            store: store.clone(),
+        });
         let hub = self.hub.clone();
         let audit = self.audit.clone();
         let sandbox = self.sandbox.clone();
-        let tools = self.tools.clone();
         let approvals = self.approvals.clone();
+        let inputs = self.inputs.clone();
+        let permissions = self.permission_requests.clone();
         let cancels = self.cancels.clone();
         let router = self.router.clone();
         let agent_settings = self.config.agent.clone();
         let global_tool_access = self.tool_access();
-        let tool_access = capped_tool_access(global_tool_access, profile.policy);
+        let tool_access = if is_subagent {
+            ToolAccess::ReadOnly
+        } else {
+            capped_tool_access(global_tool_access, profile.policy)
+        };
         let agent_config = AgentConfig {
             max_iterations: profile
                 .max_iterations
@@ -2153,146 +4814,500 @@ impl Core {
             command_timeout: Duration::from_secs(self.config.agent.command_timeout_secs.max(1)),
             max_total_tokens: 0,
             tool_access,
+            plan_mode: profile.id == AgentPreset::Plan.as_str()
+                || matches!(self.config.agent.approval_mode, ApprovalMode::Plan),
+            project_doc_max_bytes: self.config.agent.project_doc_max_bytes,
+            project_doc_fallback_filenames: self
+                .config
+                .agent
+                .project_doc_fallback_filenames
+                .clone(),
+            project_root_markers: self.config.agent.project_root_markers.clone(),
         };
-        let is_deep = profile.id == agents::DEEP_ID;
-        let prompt_prefix = profile.prompt_prefix.clone();
-        let mut memory_block = self.memory_injection(&workspace);
-        if Path::new(&workspace) != self.context.home {
-            if let Some(instructions) = kl_agent::home_instructions(&self.context.home) {
-                if !memory_block.is_empty() {
-                    memory_block.push_str("\n\n");
-                }
-                memory_block.push_str("Global instructions from AGENTS.md:\n");
-                memory_block.push_str(&instructions);
-            }
+        let steer_mailbox = (!is_deep).then(|| Arc::new(SteerMailbox::new()));
+        if let Some(mailbox) = &steer_mailbox {
+            self.steers
+                .lock()
+                .unwrap_or_else(|error| error.into_inner())
+                .insert(turn_id.clone(), mailbox.clone());
         }
+        let steers = self.steers.clone();
+        let prompt_prefix = profile.prompt_prefix.clone();
         // Skills and memory are instructions, not user text: keeping them in the
         // system prompt leaves session titles derived from the raw prompt.
-        let system_extras = format!(
-            "{skills_summary}{memory_block}{}{}{}{}",
-            self.personalization_block(),
-            self.output_style_block(),
-            self.reasoning_summary_block(),
-            self.custom_instructions_block()
-        );
-        let system_prompt = match profile.system.clone() {
+        let (system_extras, context_sources) =
+            self.assemble_context(&session_id, &workspace, &metadata, true);
+        let context_budget = effective_context_budget(&metadata);
+        let mut system_prompt = match profile.system.clone() {
             Some(system) if system_extras.is_empty() => system,
             Some(system) => format!("{system_extras}\n\n{system}"),
             None => system_extras.clone(),
         };
+        if is_subagent {
+            system_prompt = format!("{SUBAGENT_MODE_INSTRUCTIONS}\n\n{system_prompt}");
+        }
+        if is_side {
+            system_prompt = format!("{SIDE_CONVERSATION_POLICY}\n\n{system_prompt}");
+        }
+        if structured_output_mode == Some(StructuredOutputMode::Prompt)
+            && let Some(schema) = &output_schema
+        {
+            let schema = serde_json::to_string(schema).unwrap_or_else(|_| "{}".to_owned());
+            system_prompt.push_str(&format!(
+                "\n\n<output_schema>\n{schema}\n</output_schema>\n\
+                 Return only one JSON value that conforms to this schema. Do not wrap it in Markdown fences."
+            ));
+        }
 
         let thread_session = session_id.clone();
         let thread_turn = turn_id.clone();
         let thread_metadata = metadata.clone();
+        let thread_output_schema = native_output_schema;
+        let thread_prompt_cache_ttl = prompt_cache_ttl.map(|ttl| ttl.wire_value().to_owned());
+        let thread_prompt_cache_key = prompt_cache_key;
+        let thread_reasoning_summary = self
+            .config
+            .agent
+            .reasoning_summary
+            .wire_value()
+            .map(str::to_owned);
+        let thread_output_verbosity = self
+            .config
+            .agent
+            .output_verbosity
+            .wire_value()
+            .map(str::to_owned);
+        let thread_web_search = self.config.agent.web_search && self.config.agent.network_access;
         let thread_cancel = cancel.clone();
+        let goal_runtime = self.goal_runtime.clone();
+        let hook_runner = self.hooks.clone();
+        let execpolicy_rules_path = self.context.home.join("rules").join("default.rules");
         let handle = thread::spawn(move || {
-            let sink = SessionSink {
-                hub: hub.clone(),
-                session_id: thread_session.clone(),
-            };
-            let gate = CoreApprovalGate {
-                broker: approvals,
-                hub: hub.clone(),
-                sessions: sessions.clone(),
-                session_id: thread_session.clone(),
-                cancel: thread_cancel.clone(),
-            };
             let mut history = history;
-            let user_event = sink.emit(CoreEvent::UserMessage {
-                turn_id: thread_turn.clone(),
-                text: prompt.clone(),
-            });
-            let result = if let Err(error) = user_event {
-                Err(error)
-            } else if is_deep {
-                DeepTurn {
-                    router,
-                    settings: agent_settings,
-                    tools,
-                    policy,
-                    sandbox,
-                    audit,
-                    sink,
-                    gate,
-                    cancel: thread_cancel,
-                    session_id: thread_session.clone(),
-                    base_turn_id: thread_turn.clone(),
-                    default_provider: thread_metadata.provider.clone(),
-                    default_model: thread_metadata.model.clone(),
-                    task: format!("{prompt_prefix}{prompt}"),
-                    workspace: PathBuf::from(&workspace),
-                    memory_prompt: system_extras.clone(),
-                    tool_access,
-                }
-                .run(&mut history)
-            } else {
-                let agent = Agent::new(
-                    provider,
-                    thread_metadata.clone(),
-                    tools,
-                    policy,
-                    sandbox,
-                    audit,
-                    agent_config,
-                )
-                .with_system_prompt(&system_prompt);
-                let prompt = format!("{prompt_prefix}{prompt}");
-                let prompt = if quality == QualityMode::Fast {
-                    format!("Work quickly and keep the response concise.\n{prompt}")
-                } else {
-                    prompt
-                };
-                agent.run_turn(
-                    &thread_session,
-                    &thread_turn,
-                    &prompt,
-                    &mut history,
-                    thread_cancel,
-                    &sink,
-                    &gate,
-                )
-            };
-            if let Err(error) = &result {
-                let terminal_emitted = !is_deep
-                    && matches!(error, AgentError::Provider(_) | AgentError::MaxIterations);
-                if !terminal_emitted {
-                    let _ = hub.emit(
-                        &thread_session,
-                        CoreEvent::TurnFailed {
-                            turn_id: thread_turn.clone(),
-                            message: error.to_string(),
-                        },
-                    );
-                }
-            }
+            let mut current_turn_id = thread_turn;
+            let mut current_prompt = prompt;
+            let mut current_images = image_parts;
+            let mut current_attachments = attachment_refs;
+            let mut current_cancel = thread_cancel;
+            let mut current_mailbox = steer_mailbox;
+            let mut emit_user_message = !internal;
+            let mut current_system_extras = system_extras;
+            let mut current_system_prompt = system_prompt;
+            let mut current_context_sources = context_sources;
 
-            if let Ok(mut sessions) = sessions.lock() {
-                if let Some(state) = sessions.get_mut(&thread_session) {
-                    state.messages = history;
-                    state.active_turn = None;
-                    state.meta.turn_state = TURN_STATE_IDLE.to_owned();
-                    state.meta.provider = thread_metadata.provider.clone();
-                    state.meta.model = thread_metadata.model.clone();
-                    state.meta.status = Some(match &result {
-                        Ok(turn) => turn.status.as_str().to_owned(),
-                        Err(_) => "failed".to_owned(),
-                    });
-                    let data = SessionData {
-                        meta: state.meta.clone(),
-                        messages: state
-                            .messages
-                            .iter()
-                            .map(|message| serde_json::to_value(message).unwrap_or(Value::Null))
-                            .collect(),
-                        approval_rules: state.approval_rules.clone(),
-                    };
-                    let _ = store.save(&data);
+            loop {
+                goal_runtime.register_turn(&current_turn_id, &thread_session);
+                let sink = SessionSink {
+                    hub: hub.clone(),
+                    session_id: thread_session.clone(),
+                    terminal: Arc::new(Mutex::new(Vec::new())),
+                };
+                let gate = CoreApprovalGate {
+                    broker: approvals.clone(),
+                    hub: hub.clone(),
+                    sessions: sessions.clone(),
+                    session_id: thread_session.clone(),
+                    cancel: current_cancel.clone(),
+                    allow_requests: !is_subagent,
+                    policy: policy.clone(),
+                    rules_path: execpolicy_rules_path.clone(),
+                };
+                let input: Arc<dyn UserInputGate> = Arc::new(CoreUserInputGate {
+                    broker: inputs.clone(),
+                    hub: hub.clone(),
+                    sessions: sessions.clone(),
+                    session_id: thread_session.clone(),
+                    cancel: current_cancel.clone(),
+                    allow_requests: !is_subagent,
+                });
+                let permission_gate: Arc<dyn PermissionGate> = Arc::new(CorePermissionGate {
+                    broker: permissions.clone(),
+                    hub: hub.clone(),
+                    sessions: sessions.clone(),
+                    session_id: thread_session.clone(),
+                    cancel: current_cancel.clone(),
+                    allow_requests: !is_subagent && !is_side && tool_access == ToolAccess::Full,
+                    policy: policy.clone(),
+                });
+                let loader: Arc<dyn AttachmentLoader> = Arc::new(CoreAttachmentLoader {
+                    store: store.clone(),
+                    session_id: thread_session.clone(),
+                });
+                let mut turn_prompt = current_prompt.clone();
+                let mut turn_sources = current_context_sources.clone();
+                let mut hook_rejection = None;
+                let mut user_hook_prompts = Vec::new();
+                if emit_user_message {
+                    if let Some(runner) = &hook_runner {
+                        match runner.run_user_prompt_submit(
+                            &thread_session,
+                            &current_turn_id,
+                            &current_prompt,
+                            Path::new(&workspace),
+                        ) {
+                            Ok(output) if output.blocked => {
+                                hook_rejection = Some(format!(
+                                    "user prompt hook blocked: {}",
+                                    output
+                                        .reason
+                                        .as_deref()
+                                        .unwrap_or("blocked without a reason")
+                                ));
+                            }
+                            Ok(output) => {
+                                let text = output.context_text();
+                                if !text.is_empty() {
+                                    turn_prompt.push_str("\n\n<hook_context>\n");
+                                    turn_prompt.push_str(&text);
+                                    turn_prompt.push_str("\n</hook_context>");
+                                    turn_sources.push(ContextSource {
+                                        kind: ContextSourceKind::Hook,
+                                        label: "UserPromptSubmit hook".to_owned(),
+                                        path: None,
+                                        bytes: text.len(),
+                                        truncated: output.truncated,
+                                    });
+                                }
+                                user_hook_prompts.extend(output.additional_context);
+                            }
+                            Err(error) => {
+                                hook_rejection = Some(format!("user prompt hook failed: {error}"));
+                            }
+                        }
+                    }
                 }
+                let prompt_blocked = hook_rejection.is_some();
+                let used_tokens = estimate_conversation_tokens(&history);
+                let context_event = sink.emit(CoreEvent::ContextSources {
+                    turn_id: current_turn_id.clone(),
+                    sources: turn_sources,
+                    used_tokens,
+                    remaining_tokens: context_budget.saturating_sub(used_tokens),
+                });
+                let user_event = if emit_user_message && !prompt_blocked {
+                    sink.emit(CoreEvent::UserMessage {
+                        turn_id: current_turn_id.clone(),
+                        text: current_prompt.clone(),
+                        attachments: current_attachments.clone(),
+                    })
+                } else {
+                    Ok(())
+                };
+                let hook_prompt_event = if prompt_blocked || user_hook_prompts.is_empty() {
+                    Ok(())
+                } else {
+                    sink.emit(CoreEvent::HookPrompt {
+                        turn_id: Some(current_turn_id.clone()),
+                        fragments: user_hook_prompts,
+                    })
+                };
+                let result = if let Some(reason) = hook_rejection {
+                    Err(AgentError::Event(reason))
+                } else if let Err(error) = context_event {
+                    Err(error)
+                } else if let Err(error) = user_event {
+                    Err(error)
+                } else if let Err(error) = hook_prompt_event {
+                    Err(error)
+                } else if is_deep {
+                    DeepTurn {
+                        router: router.clone(),
+                        settings: agent_settings.clone(),
+                        tools: tools.clone(),
+                        policy: policy.clone(),
+                        sandbox: sandbox.clone(),
+                        audit: audit.clone(),
+                        sink: sink.clone(),
+                        gate,
+                        cancel: current_cancel.clone(),
+                        session_id: thread_session.clone(),
+                        base_turn_id: current_turn_id.clone(),
+                        default_provider: thread_metadata.provider.clone(),
+                        default_model: thread_metadata.model.clone(),
+                        task: format!("{prompt_prefix}{turn_prompt}"),
+                        workspace: PathBuf::from(&workspace),
+                        memory_prompt: current_system_extras.clone(),
+                        tool_access,
+                        user_content: current_images.clone(),
+                        attachment_loader: loader,
+                        attachment_sink: attachment_sink.clone(),
+                        user_input: input,
+                        permission_gate: permission_gate.clone(),
+                        prompt_cache_key: thread_prompt_cache_key.clone(),
+                        prompt_cache_ttl: thread_prompt_cache_ttl.clone(),
+                        discovered_tools: discovered_tools.clone(),
+                    }
+                    .run(&mut history)
+                } else {
+                    let mut agent = Agent::new(
+                        provider.clone(),
+                        thread_metadata.clone(),
+                        tools.clone(),
+                        policy.clone(),
+                        sandbox.clone(),
+                        audit.clone(),
+                        agent_config.clone(),
+                    )
+                    .with_system_prompt(&current_system_prompt)
+                    .with_attachment_loader(loader)
+                    .with_attachment_sink(attachment_sink.clone())
+                    .with_user_input_gate(input)
+                    .with_permission_gate(permission_gate)
+                    .with_output_schema(thread_output_schema.clone())
+                    .with_reasoning_summary(thread_reasoning_summary.clone())
+                    .with_output_verbosity(thread_output_verbosity.clone())
+                    .with_prompt_cache_key(thread_prompt_cache_key.clone())
+                    .with_prompt_cache_ttl(thread_prompt_cache_ttl.clone())
+                    .with_web_search(thread_web_search)
+                    .with_discovered_tools(discovered_tools.clone());
+                    if let Some(mailbox) = &current_mailbox {
+                        agent = agent.with_turn_steer(mailbox.clone());
+                    }
+                    let mut agent_prompt = format!("{prompt_prefix}{turn_prompt}");
+                    if quality == QualityMode::Fast {
+                        agent_prompt =
+                            format!("Work quickly and keep the response concise.\n{agent_prompt}");
+                    }
+                    if emit_user_message {
+                        let mut content = vec![ContentPart::Text(agent_prompt)];
+                        content.extend(current_images.clone());
+                        agent.run_turn_with_content(
+                            &thread_session,
+                            &current_turn_id,
+                            content,
+                            &mut history,
+                            current_cancel.clone(),
+                            &sink,
+                            &gate,
+                        )
+                    } else {
+                        agent.run_turn_internal(
+                            &thread_session,
+                            &current_turn_id,
+                            &agent_prompt,
+                            &mut history,
+                            current_cancel.clone(),
+                            &sink,
+                            &gate,
+                        )
+                    }
+                };
+
+                let mut result = result;
+                let mut stop_hook_context = None;
+                let mut stop_hook_prompts = Vec::new();
+                if !prompt_blocked && !current_cancel.load(Ordering::Relaxed) {
+                    if let Some(runner) = &hook_runner {
+                        let message = match &result {
+                            Ok(turn) => turn.text.clone(),
+                            Err(error) => error.to_string(),
+                        };
+                        match runner.run_stop(
+                            &thread_session,
+                            &current_turn_id,
+                            &message,
+                            Path::new(&workspace),
+                        ) {
+                            Ok(output) if output.blocked => {
+                                result = Err(AgentError::Event(format!(
+                                    "stop hook blocked: {}",
+                                    output
+                                        .reason
+                                        .as_deref()
+                                        .unwrap_or("blocked without a reason")
+                                )));
+                            }
+                            Ok(output) => {
+                                let text = output.context_text();
+                                if !text.is_empty() {
+                                    let block = format!("\n\nHook-provided context:\n\n{text}");
+                                    current_system_extras.push_str(&block);
+                                    current_system_prompt.push_str(&block);
+                                    current_context_sources.push(ContextSource {
+                                        kind: ContextSourceKind::Hook,
+                                        label: "Stop hook".to_owned(),
+                                        path: None,
+                                        bytes: text.len(),
+                                        truncated: output.truncated,
+                                    });
+                                }
+                                stop_hook_prompts = output.additional_context.clone();
+                                stop_hook_context = Some(output);
+                            }
+                            Err(error) => {
+                                result =
+                                    Err(AgentError::Event(format!("stop hook failed: {error}")));
+                            }
+                        }
+                    }
+                }
+                if !stop_hook_prompts.is_empty() {
+                    let _ = sink.record_terminal(CoreEvent::HookPrompt {
+                        turn_id: Some(current_turn_id.clone()),
+                        fragments: stop_hook_prompts,
+                    });
+                }
+                if let Err(error) = &result {
+                    let terminal_emitted = !is_deep
+                        && matches!(error, AgentError::Provider(_) | AgentError::MaxIterations);
+                    if !terminal_emitted {
+                        let _ = sink.record_terminal(CoreEvent::TurnFailed {
+                            turn_id: current_turn_id.clone(),
+                            message: error.to_string(),
+                        });
+                    }
+                }
+
+                if is_subagent {
+                    if let Some(parent_id) = parent_session_id.as_deref() {
+                        let activity = SubagentActivity {
+                            event_id: format!("subagent-completed-{}", current_turn_id),
+                            agent_session_id: thread_session.clone(),
+                            turn_id: Some(current_turn_id.clone()),
+                            kind: SubagentActivityKind::Completed,
+                            model: None,
+                            reasoning_effort: None,
+                            occurred_at_ms: unix_ms().max(0),
+                        };
+                        let _ = hub.emit(parent_id, CoreEvent::SubagentActivity(activity));
+                    }
+                }
+
+                let undelivered = current_mailbox
+                    .as_ref()
+                    .map(|mailbox| mailbox.close_and_take())
+                    .unwrap_or_default();
+                let cancelled = current_cancel.load(Ordering::Relaxed)
+                    || matches!(&result, Ok(turn) if turn.status == TurnStatus::Cancelled);
+
+                let mut next_continuation = None;
+                let mut next_history = None;
+                let mut goal_changed = false;
+                let mut goal_snapshot = None;
+                {
+                    let mut sessions_guard =
+                        sessions.lock().unwrap_or_else(|error| error.into_inner());
+                    if let Some(state) = sessions_guard.get_mut(&thread_session) {
+                        let prefix_len = state.context_start.min(state.messages.len());
+                        let mut messages = state.messages[..prefix_len].to_vec();
+                        messages.extend(std::mem::take(&mut history));
+                        state.messages = messages;
+                        state.context_start = prefix_len;
+                        state.active_turn = None;
+                        state.meta.turn_state = TURN_STATE_IDLE.to_owned();
+                        state.meta.provider = thread_metadata.provider.clone();
+                        state.meta.model = thread_metadata.model.clone();
+                        if state.meta.status.as_deref() != Some("closed") {
+                            state.meta.status = Some(match &result {
+                                Ok(turn) => turn.status.as_str().to_owned(),
+                                Err(_) => "failed".to_owned(),
+                            });
+                        }
+                        enqueue_steer_messages(state, undelivered);
+                        if let Some(stop_context) = stop_hook_context.take() {
+                            state.hook_context.merge(stop_context);
+                        }
+
+                        if let Some(goal) = state.goal.as_mut() {
+                            if let Some(started) = state.goal_turn_started.take() {
+                                goal.time_used_seconds = goal
+                                    .time_used_seconds
+                                    .saturating_add(started.elapsed().as_secs());
+                                if let Ok(turn) = &result {
+                                    let used = turn
+                                        .usage
+                                        .input_tokens
+                                        .saturating_add(turn.usage.output_tokens);
+                                    goal.tokens_used = goal.tokens_used.saturating_add(used);
+                                }
+                                if goal.status == GoalStatus::Active {
+                                    if cancelled {
+                                        goal.status = GoalStatus::Paused;
+                                    } else if result.is_err() {
+                                        goal.status = GoalStatus::Blocked;
+                                    } else if goal
+                                        .token_budget
+                                        .is_some_and(|budget| goal.tokens_used >= budget)
+                                    {
+                                        goal.status = GoalStatus::BudgetLimited;
+                                    }
+                                }
+                                goal.updated_at_unix_ms = unix_ms().max(0) as u64;
+                                goal_changed = true;
+
+                                let can_continue = goal.status == GoalStatus::Active
+                                    && !cancelled
+                                    && result.is_ok()
+                                    && state.queue.is_empty();
+                                if can_continue {
+                                    let prompt = goal::continuation_prompt(goal);
+                                    let next_id = uuid::Uuid::new_v4().to_string();
+                                    let next_cancel = Arc::new(AtomicBool::new(false));
+                                    let next_mailbox =
+                                        (!is_deep).then(|| Arc::new(SteerMailbox::new()));
+                                    state.active_turn = Some(next_id.clone());
+                                    state.goal_turn_started = Some(Instant::now());
+                                    state.meta.turn_state = TURN_STATE_WORKING.to_owned();
+                                    if store.save(&session_data(state)).is_ok() {
+                                        cancels
+                                            .lock()
+                                            .unwrap_or_else(|error| error.into_inner())
+                                            .insert(next_id.clone(), next_cancel.clone());
+                                        if let Some(mailbox) = &next_mailbox {
+                                            steers
+                                                .lock()
+                                                .unwrap_or_else(|error| error.into_inner())
+                                                .insert(next_id.clone(), mailbox.clone());
+                                        }
+                                        next_history = Some(
+                                            state.messages
+                                                [state.context_start.min(state.messages.len())..]
+                                                .to_vec(),
+                                        );
+                                        next_continuation =
+                                            Some((next_id, next_cancel, next_mailbox, prompt));
+                                    } else {
+                                        state.active_turn = None;
+                                        state.goal_turn_started = None;
+                                        state.meta.turn_state = TURN_STATE_IDLE.to_owned();
+                                    }
+                                }
+                            }
+                        }
+                        if next_continuation.is_none() {
+                            state.goal_turn_started = None;
+                            let _ = store.save(&session_data(state));
+                        }
+                        goal_snapshot = state.goal.clone();
+                    }
+                }
+                if goal_changed {
+                    goal_runtime.emit_update(&thread_session, goal_snapshot);
+                }
+                cancels
+                    .lock()
+                    .unwrap_or_else(|error| error.into_inner())
+                    .remove(&current_turn_id);
+                steers
+                    .lock()
+                    .unwrap_or_else(|error| error.into_inner())
+                    .remove(&current_turn_id);
+                goal_runtime.unregister_turn(&current_turn_id);
+                sink.flush_terminal();
+
+                if let Some((next_id, next_cancel, next_mailbox, next_prompt)) = next_continuation {
+                    history = next_history.unwrap_or_default();
+                    current_turn_id = next_id;
+                    current_cancel = next_cancel;
+                    current_mailbox = next_mailbox;
+                    current_prompt = next_prompt;
+                    current_images.clear();
+                    current_attachments.clear();
+                    emit_user_message = false;
+                    continue;
+                }
+                break;
             }
-            cancels
-                .lock()
-                .unwrap_or_else(|error| error.into_inner())
-                .remove(&thread_turn);
         });
         self.threads.push(handle);
 
@@ -2300,6 +5315,7 @@ impl Core {
             turn_id,
             provider: metadata.provider.clone(),
             model: metadata.model.clone(),
+            structured_output_mode,
         })
     }
 
@@ -2318,7 +5334,294 @@ impl Core {
             }
         };
         self.approvals.deny_turn(&params.turn_id);
+        self.inputs.cancel_turn(&params.turn_id);
+        self.permission_requests.cancel_turn(&params.turn_id);
+        let mut sessions = self
+            .sessions
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        if let Some((_, state)) = sessions
+            .iter_mut()
+            .find(|(_, state)| state.active_turn.as_deref() == Some(params.turn_id.as_str()))
+        {
+            let mailbox = self
+                .steers
+                .lock()
+                .unwrap_or_else(|error| error.into_inner())
+                .get(&params.turn_id)
+                .cloned();
+            if let Some(mailbox) = mailbox {
+                let undelivered = mailbox.close_and_take();
+                if !undelivered.is_empty() {
+                    enqueue_steer_messages(state, undelivered);
+                    let data = session_data(state);
+                    let _ = self.store.save(&data);
+                }
+            }
+        }
+        drop(sessions);
         to_value(TurnCancelResult { cancelled })
+    }
+
+    fn queue_list(&mut self, params: Value) -> Result<Value, RpcError> {
+        let params: QueueListParams = parse_params(params, methods::QUEUE_LIST)?;
+        self.ensure_session_loaded(&params.session_id)?;
+        let queue = self.queue_snapshot(&params.session_id)?;
+        to_value(QueueListResult { queue })
+    }
+
+    fn queue_enqueue(&mut self, params: Value) -> Result<Value, RpcError> {
+        let params: QueueEnqueueParams = parse_params(params, methods::QUEUE_ENQUEUE)?;
+        if params.prompt.trim().is_empty() {
+            return Err(rpc_error(
+                error_codes::INVALID_PARAMS,
+                "queued prompt must not be empty",
+            ));
+        }
+        self.ensure_session_loaded(&params.session_id)?;
+        let prepared = self.prepare_turn_attachments(&params.session_id, &params.attachment_ids)?;
+        self.ensure_session_supports_images(&params.session_id, !prepared.images.is_empty())?;
+        to_value(self.enqueue_queued_turn(params)?)
+    }
+
+    fn enqueue_queued_turn(
+        &mut self,
+        params: QueueEnqueueParams,
+    ) -> Result<QueueEnqueueResult, RpcError> {
+        let id = params
+            .id
+            .as_deref()
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .map(str::to_owned)
+            .unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
+        let mut sessions = self
+            .sessions
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        let state = sessions.get_mut(&params.session_id).ok_or_else(|| {
+            rpc_error(
+                error_codes::SESSION_NOT_FOUND,
+                format!("session not found: {}", params.session_id),
+            )
+        })?;
+        if let Some(existing) = state.queue.iter().find(|item| item.id == id).cloned() {
+            return Ok(QueueEnqueueResult {
+                queued: existing,
+                queue: state.queue.iter().cloned().collect(),
+            });
+        }
+        let queued = QueuedTurn {
+            id,
+            prompt: params.prompt,
+            attachment_ids: params.attachment_ids,
+        };
+        state.queue.push_back(queued.clone());
+        let data = session_data(state);
+        if let Err(error) = self.store.save(&data) {
+            state.queue.pop_back();
+            return Err(store_error(error));
+        }
+        Ok(QueueEnqueueResult {
+            queued,
+            queue: state.queue.iter().cloned().collect(),
+        })
+    }
+
+    fn queue_remove(&mut self, params: Value) -> Result<Value, RpcError> {
+        let params: QueueRemoveParams = parse_params(params, methods::QUEUE_REMOVE)?;
+        self.ensure_session_loaded(&params.session_id)?;
+        let mut sessions = self
+            .sessions
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        let state = sessions.get_mut(&params.session_id).ok_or_else(|| {
+            rpc_error(
+                error_codes::SESSION_NOT_FOUND,
+                format!("session not found: {}", params.session_id),
+            )
+        })?;
+        let Some(index) = state
+            .queue
+            .iter()
+            .position(|item| item.id == params.queue_id)
+        else {
+            return to_value(QueueRemoveResult {
+                removed: false,
+                queue: state.queue.iter().cloned().collect(),
+            });
+        };
+        let queued = state.queue.remove(index).expect("queue index is valid");
+        let data = session_data(state);
+        if let Err(error) = self.store.save(&data) {
+            state.queue.insert(index, queued);
+            return Err(store_error(error));
+        }
+        to_value(QueueRemoveResult {
+            removed: true,
+            queue: state.queue.iter().cloned().collect(),
+        })
+    }
+
+    fn queue_run_next(&mut self, params: Value) -> Result<Value, RpcError> {
+        let params: QueueRunNextParams = parse_params(params, methods::QUEUE_RUN_NEXT)?;
+        self.ensure_session_loaded(&params.session_id)?;
+        let item = {
+            let mut sessions = self
+                .sessions
+                .lock()
+                .unwrap_or_else(|error| error.into_inner());
+            let state = sessions.get_mut(&params.session_id).ok_or_else(|| {
+                rpc_error(
+                    error_codes::SESSION_NOT_FOUND,
+                    format!("session not found: {}", params.session_id),
+                )
+            })?;
+            if state.active_turn.is_some() {
+                return to_value(QueueRunNextResult {
+                    started: false,
+                    turn: None,
+                    queue: state.queue.iter().cloned().collect(),
+                });
+            }
+            let Some(item) = state.queue.pop_front() else {
+                return to_value(QueueRunNextResult {
+                    started: false,
+                    turn: None,
+                    queue: Vec::new(),
+                });
+            };
+            let data = session_data(state);
+            if let Err(error) = self.store.save(&data) {
+                state.queue.push_front(item);
+                return Err(store_error(error));
+            }
+            item
+        };
+        let started = self.turn_start(json!({
+            "session_id": params.session_id,
+            "prompt": item.prompt.clone(),
+            "attachment_ids": item.attachment_ids.clone(),
+        }));
+        let turn = match started {
+            Ok(value) => serde_json::from_value::<TurnStartResult>(value)
+                .map_err(|error| rpc_error(error_codes::INTERNAL_ERROR, error.to_string()))?,
+            Err(error) => {
+                let mut sessions = self
+                    .sessions
+                    .lock()
+                    .unwrap_or_else(|inner| inner.into_inner());
+                if let Some(state) = sessions.get_mut(&params.session_id) {
+                    state.queue.push_front(item);
+                    let data = session_data(state);
+                    let _ = self.store.save(&data);
+                }
+                return Err(error);
+            }
+        };
+        to_value(QueueRunNextResult {
+            started: true,
+            turn: Some(turn),
+            queue: self.queue_snapshot(&params.session_id)?,
+        })
+    }
+
+    fn turn_steer(&mut self, params: Value) -> Result<Value, RpcError> {
+        let params: TurnSteerParams = parse_params(params, methods::TURN_STEER)?;
+        if params.prompt.trim().is_empty() {
+            return Err(rpc_error(
+                error_codes::INVALID_PARAMS,
+                "steering prompt must not be empty",
+            ));
+        }
+        self.ensure_session_loaded(&params.session_id)?;
+        let prepared = self.prepare_turn_attachments(&params.session_id, &params.attachment_ids)?;
+        self.ensure_session_supports_images(&params.session_id, !prepared.images.is_empty())?;
+        let mut model_prompt = params.prompt.clone();
+        if !prepared.text.is_empty() {
+            model_prompt.push_str("\n\n");
+            model_prompt.push_str(&prepared.text);
+        }
+        if !prepared.image_notes.is_empty() {
+            model_prompt.push_str("\n\n");
+            model_prompt.push_str(&prepared.image_notes);
+        }
+        let mut content = vec![ContentPart::Text(model_prompt)];
+        content.extend(prepared.images);
+        let steer = SteerMessage {
+            text: params.prompt.clone(),
+            attachments: prepared.refs,
+            attachment_ids: params.attachment_ids.clone(),
+            message: ChatMessage::user_with_content(content),
+        };
+        let (active_turn, queue) = {
+            let sessions = self
+                .sessions
+                .lock()
+                .unwrap_or_else(|error| error.into_inner());
+            let state = sessions.get(&params.session_id).ok_or_else(|| {
+                rpc_error(
+                    error_codes::SESSION_NOT_FOUND,
+                    format!("session not found: {}", params.session_id),
+                )
+            })?;
+            if state.meta.kind == kl_protocol::SessionKind::Subagent
+                && state.meta.status.as_deref() == Some("closed")
+            {
+                return Err(rpc_error(
+                    error_codes::INVALID_PARAMS,
+                    "subagent is closed; resume it before steering",
+                ));
+            }
+            (
+                state.active_turn.clone(),
+                state.queue.iter().cloned().collect::<Vec<_>>(),
+            )
+        };
+        if let Some(turn_id) = active_turn.clone() {
+            let mailbox = self
+                .steers
+                .lock()
+                .unwrap_or_else(|error| error.into_inner())
+                .get(&turn_id)
+                .cloned();
+            if let Some(mailbox) = mailbox {
+                if mailbox.push(steer) {
+                    return to_value(TurnSteerResult {
+                        turn_id,
+                        steered: true,
+                        queued: None,
+                        queue,
+                    });
+                }
+            }
+        }
+        let queued = self.enqueue_queued_turn(QueueEnqueueParams {
+            session_id: params.session_id,
+            id: params.queue_id,
+            prompt: params.prompt,
+            attachment_ids: params.attachment_ids,
+        })?;
+        to_value(TurnSteerResult {
+            turn_id: active_turn.unwrap_or_default(),
+            steered: false,
+            queued: Some(queued.queued),
+            queue: queued.queue,
+        })
+    }
+
+    fn queue_snapshot(&self, session_id: &str) -> Result<Vec<QueuedTurn>, RpcError> {
+        let sessions = self
+            .sessions
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        let state = sessions.get(session_id).ok_or_else(|| {
+            rpc_error(
+                error_codes::SESSION_NOT_FOUND,
+                format!("session not found: {session_id}"),
+            )
+        })?;
+        Ok(state.queue.iter().cloned().collect())
     }
 
     fn approval_respond(&self, params: Value) -> Result<Value, RpcError> {
@@ -2330,6 +5633,48 @@ impl Core {
             Err(rpc_error(
                 error_codes::APPROVAL_NOT_FOUND,
                 format!("approval not pending: {}", params.approval_id),
+            ))
+        }
+    }
+
+    fn user_input_respond(&self, params: Value) -> Result<Value, RpcError> {
+        let params: UserInputRespondParams = parse_params(params, methods::USER_INPUT_RESPOND)?;
+        let accepted = self.inputs.resolve(
+            &params.session_id,
+            &params.request_id,
+            UserInputResponse {
+                action: params.action,
+                answers: params.answers,
+            },
+        );
+        if accepted {
+            to_value(UserInputRespondResult { accepted })
+        } else {
+            Err(rpc_error(
+                error_codes::APPROVAL_NOT_FOUND,
+                format!("user input not pending: {}", params.request_id),
+            ))
+        }
+    }
+
+    fn permissions_request_respond(&self, params: Value) -> Result<Value, RpcError> {
+        let params: PermissionsRequestRespondParams =
+            parse_params(params, methods::PERMISSIONS_REQUEST_RESPOND)?;
+        let accepted = self.permission_requests.resolve(
+            &params.session_id,
+            &params.request_id,
+            PermissionResponse {
+                permissions: params.permissions,
+                scope: params.scope,
+                strict_auto_review: params.strict_auto_review,
+            },
+        );
+        if accepted {
+            to_value(PermissionsRequestRespondResult { accepted })
+        } else {
+            Err(rpc_error(
+                error_codes::APPROVAL_NOT_FOUND,
+                format!("permission request not pending: {}", params.request_id),
             ))
         }
     }
@@ -2388,7 +5733,7 @@ impl Core {
         }
     }
 
-    fn effective_policy_config(&self) -> kl_policy::PolicyConfig {
+    fn base_policy_config(&self) -> kl_policy::PolicyConfig {
         let mut policy = self.config.policy.clone();
         policy.deny_network = !self.config.agent.network_access;
         match self.config.agent.approval_mode {
@@ -2406,6 +5751,33 @@ impl Core {
             | ApprovalMode::Plan
             | ApprovalMode::ReadOnly
             | ApprovalMode::Auto => {}
+        }
+        append_execpolicy_rule_files(&mut policy, &self.context.home.join("rules"));
+        policy
+    }
+
+    #[cfg(test)]
+    fn effective_policy_config(&self) -> kl_policy::PolicyConfig {
+        self.base_policy_config()
+    }
+
+    fn effective_policy_config_for(&self, workspace: &Path) -> kl_policy::PolicyConfig {
+        let mut policy = self.base_policy_config();
+        if !self.config.project_trusted(workspace) {
+            return policy;
+        }
+        let project_root =
+            config::project_root_with_markers(workspace, &self.config.agent.project_root_markers);
+        let mut ancestors = Vec::new();
+        for ancestor in workspace.ancestors() {
+            ancestors.push(ancestor);
+            if ancestor == project_root {
+                break;
+            }
+        }
+        ancestors.reverse();
+        for ancestor in ancestors {
+            append_execpolicy_rule_files(&mut policy, &ancestor.join(".kl").join("rules"));
         }
         policy
     }
@@ -2442,18 +5814,13 @@ impl Core {
                 reasoning_efforts: model
                     .reasoning_efforts
                     .iter()
-                    .filter_map(|effort| match effort.as_str() {
-                        "none" => Some(ReasoningEffort::None),
-                        "minimal" => Some(ReasoningEffort::Minimal),
-                        "low" => Some(ReasoningEffort::Low),
-                        "medium" => Some(ReasoningEffort::Medium),
-                        "high" => Some(ReasoningEffort::High),
-                        "xhigh" => Some(ReasoningEffort::XHigh),
-                        "max" => Some(ReasoningEffort::Max),
-                        "ultra" => Some(ReasoningEffort::Ultra),
-                        _ => None,
+                    .filter_map(|effort| ReasoningEffort::parse(effort))
+                    .filter(|effort| {
+                        *effort != ReasoningEffort::Persistent
+                            || supports_persistent_effort(model.protocol)
                     })
                     .collect(),
+                capabilities: model.capabilities,
                 key_configured: model.key_configured,
                 available: model.available,
                 detail: model.detail,
@@ -2525,6 +5892,26 @@ impl Core {
         to_value(result)
     }
 
+    fn provider_model_upsert(&self, params: Value) -> Result<Value, RpcError> {
+        let params: ProviderModelUpsertParams =
+            parse_params(params, methods::PROVIDER_MODEL_UPSERT)?;
+        let result: ProviderModelUpsertResult =
+            provider_model_upsert(&self.context.config_path, &params)
+                .map_err(config_write_error)?;
+        let config = Config::load(&self.context.config_path).map_err(config_write_error)?;
+        let config_dir = Config::config_dir(&self.context.config_path);
+        let catalog = ProviderCatalog::load(&config, &config_dir, &self.context.home)
+            .map_err(config_write_error)?;
+        let routes = build_routes(&catalog, &config, &config_dir)
+            .map_err(|error| rpc_error(error_codes::INTERNAL_ERROR, error.to_string()))?;
+        for (metadata, provider) in routes {
+            if metadata.provider == params.provider {
+                self.router.register(metadata, provider);
+            }
+        }
+        to_value(result)
+    }
+
     fn provider_set_api_key(&self, params: Value) -> Result<Value, RpcError> {
         let params: ProviderSetApiKeyParams = parse_params(params, methods::PROVIDER_SET_API_KEY)?;
         let result: ProviderKeyResult =
@@ -2574,6 +5961,16 @@ impl Core {
             ));
         }
         let mode = review_mode(&params)?;
+        if params
+            .base
+            .as_deref()
+            .is_some_and(|base| base.trim_start().starts_with('-'))
+        {
+            return Err(rpc_error(
+                error_codes::INVALID_PARAMS,
+                "review base must be a revision, not an option",
+            ));
+        }
         let context = collect_context(&workspace, params.base.clone()).map_err(review_error)?;
         let mut findings = scan_local(&context);
         let records = self
@@ -2870,7 +6267,10 @@ Personalization preferences:
         }
     }
 
-    fn output_style_block(&self) -> String {
+    fn output_style_block(&self, native: bool) -> String {
+        if native {
+            return String::new();
+        }
         match self.config.agent.output_verbosity {
             OutputVerbosity::Default => String::new(),
             OutputVerbosity::Concise => {
@@ -2883,7 +6283,10 @@ Personalization preferences:
         }
     }
 
-    fn reasoning_summary_block(&self) -> String {
+    fn reasoning_summary_block(&self, native: bool) -> String {
+        if native {
+            return String::new();
+        }
         match self.config.agent.reasoning_summary {
             ReasoningSummary::Auto => String::new(),
             ReasoningSummary::Off => {
@@ -2944,11 +6347,12 @@ Personalization preferences:
                 "skill.list requires session_id or workspace",
             ));
         };
-        let skills = skills::discover(&self.context.home, &workspace)
+        let skills = skills::discover_all(&self.context.home, &workspace)
             .into_iter()
             .map(|skill| SkillInfo {
                 name: skill.name,
                 description: skill.description,
+                enabled: skill.enabled,
             })
             .collect();
         to_value(SkillListResult { skills })
@@ -2958,10 +6362,26 @@ Personalization preferences:
         let params: SkillGetParams = parse_params(params, methods::SKILL_GET)?;
         let workspace = self.session_workspace(&params.session_id)?;
         let content =
-            skills::load_body(&self.context.home, &workspace, &params.name).map_err(tool_error)?;
+            skills::read_body(&self.context.home, &workspace, &params.name).map_err(tool_error)?;
         to_value(SkillGetResult {
             name: params.name,
             content,
+        })
+    }
+
+    fn skill_set_enabled(&mut self, params: Value) -> Result<Value, RpcError> {
+        let params: SkillSetEnabledParams = parse_params(params, methods::SKILL_SET_ENABLED)?;
+        let workspace = self.session_workspace(&params.session_id)?;
+        let skill = skills::set_enabled(
+            &self.context.home,
+            Path::new(&workspace),
+            &params.name,
+            params.enabled,
+        )
+        .map_err(tool_error)?;
+        to_value(SkillSetEnabledResult {
+            name: skill.name,
+            enabled: skill.enabled,
         })
     }
 
@@ -2972,41 +6392,201 @@ Personalization preferences:
         MemoryStore::resolve(&workspace, Some(&self.context.home)).map_err(tool_error)
     }
 
-    /// Builds the bounded memory block that is injected into the system
-    /// prompt and records it in the audit trail.
-    fn memory_injection(&self, workspace: &str) -> String {
-        if !self.config.agent.memory_enabled {
-            return String::new();
+    /// Builds the exact system-prompt extras and a traceable source list for
+    /// both turn execution and `session.context`.
+    fn assemble_context(
+        &self,
+        session_id: &str,
+        workspace: &str,
+        metadata: &ModelMetadata,
+        audit_memory: bool,
+    ) -> (String, Vec<ContextSource>) {
+        let workspace_path = Path::new(workspace);
+        let hook_context = self
+            .sessions
+            .lock()
+            .ok()
+            .and_then(|sessions| {
+                sessions
+                    .get(session_id)
+                    .map(|state| state.hook_context.clone())
+            })
+            .unwrap_or_default();
+        let mut extras = String::new();
+        let mut sources = Vec::new();
+        for source in kl_agent::project_instruction_sources_with(
+            workspace_path,
+            self.config.agent.project_doc_max_bytes,
+            &self.config.agent.project_doc_fallback_filenames,
+            &self.config.agent.project_root_markers,
+        ) {
+            sources.push(ContextSource {
+                kind: ContextSourceKind::Instructions,
+                label: source.label,
+                path: Some(source.path.display().to_string()),
+                bytes: source.content.len(),
+                truncated: source.truncated,
+            });
         }
-        let Ok(store) = MemoryStore::resolve(Path::new(workspace), Some(&self.context.home)) else {
-            return String::new();
+
+        let discovered = skills::discover(&self.context.home, workspace_path);
+        let (skills_summary, skills_truncated) =
+            skills::summary_prompt_with_truncation(&discovered);
+        if !skills_summary.is_empty() {
+            extras.push_str(&skills_summary);
+            sources.push(ContextSource {
+                kind: ContextSourceKind::Skills,
+                label: format!("{} enabled skill(s)", discovered.len()),
+                path: None,
+                bytes: skills_summary.len(),
+                truncated: skills_truncated,
+            });
+        }
+
+        let mut memory_block = String::new();
+        if self.config.agent.memory_enabled {
+            if let Ok(store) = MemoryStore::resolve(workspace_path, Some(&self.context.home)) {
+                let injection = store.injection();
+                if !injection.entries.is_empty() {
+                    if audit_memory {
+                        let mut audit = AuditRecord::new(
+                            "core",
+                            "",
+                            "",
+                            "memory",
+                            "inject",
+                            injection.entries.join(", "),
+                            "allow",
+                        );
+                        audit.ok = true;
+                        audit.with_output(&injection.text);
+                        let _ = self.audit.record(&audit);
+                    }
+                    memory_block = format!(
+                        "Project memory (from .kl/memory and ~/.kl/memory, {} entr{}):\n\n{}",
+                        injection.entries.len(),
+                        if injection.entries.len() == 1 {
+                            "y"
+                        } else {
+                            "ies"
+                        },
+                        injection.text
+                    );
+                    sources.push(ContextSource {
+                        kind: ContextSourceKind::Memory,
+                        label: injection.entries.join(", "),
+                        path: None,
+                        bytes: injection.text.len(),
+                        truncated: injection.truncated,
+                    });
+                }
+            }
+        }
+        if workspace_path != self.context.home {
+            if let Some(home) = kl_agent::home_instruction_source(&self.context.home) {
+                if !home.content.trim().is_empty() {
+                    if !memory_block.is_empty() {
+                        memory_block.push_str("\n\n");
+                    }
+                    memory_block.push_str(&format!("{}:\n", home.label));
+                    memory_block.push_str(&home.content);
+                    sources.push(ContextSource {
+                        kind: ContextSourceKind::Instructions,
+                        label: home.label,
+                        path: Some(home.path.display().to_string()),
+                        bytes: home.content.len(),
+                        truncated: home.truncated,
+                    });
+                }
+            }
+        }
+        extras.push_str(&memory_block);
+
+        let mut append_block = |block: String,
+                                kind: ContextSourceKind,
+                                label: &str,
+                                sources: &mut Vec<ContextSource>| {
+            if block.is_empty() {
+                return;
+            }
+            sources.push(ContextSource {
+                kind,
+                label: label.to_owned(),
+                path: None,
+                bytes: block.len(),
+                truncated: false,
+            });
+            extras.push_str(&block);
         };
-        let injection = store.injection();
-        if injection.entries.is_empty() {
-            return String::new();
-        }
-        let mut audit = AuditRecord::new(
-            "core",
-            "",
-            "",
-            "memory",
-            "inject",
-            injection.entries.join(", "),
-            "allow",
+        append_block(
+            self.personalization_block(),
+            ContextSourceKind::Personalization,
+            "Personalization preferences",
+            &mut sources,
         );
-        audit.ok = true;
-        audit.with_output(&injection.text);
-        let _ = self.audit.record(&audit);
-        format!(
-            "Project memory (from .kl/memory and ~/.kl/memory, {} entr{}):\n\n{}",
-            injection.entries.len(),
-            if injection.entries.len() == 1 {
-                "y"
-            } else {
-                "ies"
-            },
-            injection.text
-        )
+        let capabilities = metadata.capabilities();
+        append_block(
+            self.output_style_block(capabilities.output_verbosity),
+            ContextSourceKind::OutputStyle,
+            "Response style",
+            &mut sources,
+        );
+        append_block(
+            self.reasoning_summary_block(capabilities.reasoning_summary),
+            ContextSourceKind::ReasoningSummary,
+            "Reasoning summary",
+            &mut sources,
+        );
+        append_block(
+            self.custom_instructions_block(),
+            ContextSourceKind::CustomInstructions,
+            "Custom instructions",
+            &mut sources,
+        );
+        if metadata
+            .reasoning_effort
+            .as_deref()
+            .is_some_and(|effort| effort.eq_ignore_ascii_case("persistent"))
+        {
+            append_block(
+                format!("\n\n{PERSISTENT_MODE_INSTRUCTIONS}"),
+                ContextSourceKind::PersistentMode,
+                "Persistent mode instructions",
+                &mut sources,
+            );
+        }
+        let hook_text = hook_context.context_text();
+        if !hook_text.is_empty() {
+            append_block(
+                format!("\n\nHook-provided context:\n\n{hook_text}"),
+                ContextSourceKind::Hook,
+                "Lifecycle hooks",
+                &mut sources,
+            );
+            if hook_context.truncated {
+                if let Some(source) = sources.last_mut() {
+                    source.truncated = true;
+                }
+            }
+        }
+        let mcp = self.mcp_for_session(session_id);
+        if !mcp.context_resources.is_empty() {
+            extras.push_str("\n\nMCP resources:\n");
+            for resource in &mcp.context_resources {
+                extras.push_str(&format!(
+                    "\n[{} · {}]\n{}",
+                    resource.server, resource.uri, resource.text
+                ));
+                sources.push(ContextSource {
+                    kind: ContextSourceKind::McpResource,
+                    label: format!("{} · {}", resource.server, resource.uri),
+                    path: None,
+                    bytes: resource.text.len(),
+                    truncated: resource.truncated,
+                });
+            }
+        }
+        (extras, sources)
     }
 
     fn memory_list(&mut self, params: Value) -> Result<Value, RpcError> {
@@ -3113,7 +6693,7 @@ Personalization preferences:
             ));
         }
         if scope == MemoryScope::Workspace {
-            let policy = PolicyEngine::new(workspace, self.effective_policy_config())
+            let policy = PolicyEngine::new(workspace, self.effective_policy_config_for(workspace))
                 .map_err(|error| rpc_error(error_codes::INTERNAL_ERROR, error.to_string()))?;
             let evaluation =
                 policy.evaluate_with_access(access, kl_policy::Action::Edit, ".kl/memory");
@@ -3145,8 +6725,10 @@ Personalization preferences:
             .map_err(|error| rpc_error(error_codes::INTERNAL_ERROR, error.to_string()))
     }
 
-    fn mcp_list(&self) -> Result<Value, RpcError> {
+    fn mcp_list(&mut self) -> Result<Value, RpcError> {
+        self.ensure_active_mcp();
         let tools = self
+            .active_mcp_runtime()
             .tools
             .snapshot()
             .into_iter()
@@ -3158,6 +6740,625 @@ Personalization preferences:
             })
             .collect();
         to_value(McpListResult { tools })
+    }
+
+    fn mcp_inspect(&mut self) -> Result<Value, RpcError> {
+        self.ensure_active_mcp();
+        to_value(self.active_mcp_runtime().inspect.clone())
+    }
+
+    fn ensure_default_mcp(&mut self) {
+        if self.mcp_default_loaded {
+            return;
+        }
+        let workspace = mcp_workspace(&self.context);
+        self.mcp = mcp::load_runtime(
+            &self.context.home,
+            self.tools.clone(),
+            Duration::from_secs(self.config.agent.command_timeout_secs.clamp(1, 10)),
+            &self.sandbox,
+            &workspace,
+            &self.hub.emitter,
+        );
+        self.mcp_default_loaded = true;
+    }
+
+    fn ensure_session_mcp(&mut self, session_id: &str, workspace: &Path) {
+        let workspace = dunce::canonicalize(workspace).unwrap_or_else(|_| workspace.to_path_buf());
+        if self
+            .mcp_sessions
+            .get(session_id)
+            .is_some_and(|runtime| runtime.workspace == workspace)
+        {
+            return;
+        }
+        let runtime = mcp::load_runtime(
+            &self.context.home,
+            Arc::new(ToolRegistry::empty()),
+            Duration::from_secs(self.config.agent.command_timeout_secs.clamp(1, 10)),
+            &self.sandbox,
+            &workspace,
+            &self.hub.emitter,
+        );
+        self.mcp_sessions.insert(session_id.to_owned(), runtime);
+    }
+
+    fn mcp_session_workspace(&self, session_id: &str) -> Option<PathBuf> {
+        let live = self
+            .sessions
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .get(session_id)
+            .map(|state| state.meta.workspace.clone());
+        live.or_else(|| {
+            self.store
+                .load(session_id)
+                .ok()
+                .map(|data| data.meta.workspace)
+        })
+        .and_then(|workspace| dunce::canonicalize(workspace).ok())
+        .filter(|workspace| workspace.is_dir())
+    }
+
+    fn ensure_active_mcp(&mut self) {
+        if let Some(session_id) = self.current_session.clone() {
+            if let Some(workspace) = self.mcp_session_workspace(&session_id) {
+                self.ensure_session_mcp(&session_id, &workspace);
+                return;
+            }
+        }
+        self.ensure_default_mcp();
+    }
+
+    fn active_mcp_runtime(&self) -> &mcp::McpRuntime {
+        self.current_session
+            .as_ref()
+            .and_then(|session_id| self.mcp_sessions.get(session_id))
+            .unwrap_or(&self.mcp)
+    }
+
+    fn active_mcp_runtime_mut(&mut self) -> &mut mcp::McpRuntime {
+        let session_id = self
+            .current_session
+            .as_ref()
+            .filter(|session_id| self.mcp_sessions.contains_key(*session_id))
+            .cloned();
+        match session_id {
+            Some(session_id) => self.mcp_sessions.get_mut(&session_id).unwrap(),
+            None => &mut self.mcp,
+        }
+    }
+
+    fn mcp_for_session(&self, session_id: &str) -> &mcp::McpRuntime {
+        self.mcp_sessions.get(session_id).unwrap_or(&self.mcp)
+    }
+
+    fn tools_for_session(
+        &self,
+        session_id: &str,
+        is_subagent: bool,
+        is_side: bool,
+    ) -> Arc<ToolRegistry> {
+        let registry = ToolRegistry::empty();
+        let blocked = |name: &str| {
+            ((is_subagent || is_side) && name == "subagent")
+                || (is_side && (name == "goal" || message_board::TOOL_NAMES.contains(&name)))
+        };
+        for tool in self.tools.snapshot() {
+            if tool.source() == ToolSource::Mcp || blocked(tool.name()) {
+                continue;
+            }
+            registry.register(tool);
+        }
+        for tool in self.mcp_for_session(session_id).tools.snapshot() {
+            if blocked(tool.name()) {
+                continue;
+            }
+            registry.register(self.wrap_runtime_tool(tool));
+        }
+        Arc::new(registry)
+    }
+
+    fn wrap_runtime_tool(&self, tool: Arc<dyn Tool>) -> Arc<dyn Tool> {
+        if let Some(runner) = &self.hooks
+            && runner.has_tool_hooks()
+        {
+            return Arc::new(hooks::HookedTool::new(tool, runner.clone()));
+        }
+        tool
+    }
+
+    fn refresh_mcp_catalogs(&mut self) {
+        Self::refresh_mcp_runtime(&mut self.mcp);
+        for runtime in self.mcp_sessions.values_mut() {
+            Self::refresh_mcp_runtime(runtime);
+        }
+    }
+
+    fn refresh_mcp_runtime(runtime: &mut mcp::McpRuntime) {
+        for server in runtime.take_pending_refresh() {
+            let Some(client) = runtime.clients.get(&server).cloned() else {
+                continue;
+            };
+            let capabilities = client.capabilities();
+            let mut errors = Vec::new();
+            let mut tool_count = None;
+            let mut resource_count = None;
+            let mut template_count = None;
+            let mut prompt_count = None;
+
+            if capabilities.is_empty()
+                || capabilities.iter().any(|capability| capability == "tools")
+            {
+                match client.list_tools() {
+                    Ok(specs) => {
+                        let old_names = runtime.tool_names.remove(&server).unwrap_or_default();
+                        for name in &old_names {
+                            runtime.tools.remove(name);
+                        }
+                        runtime
+                            .inspect
+                            .tools
+                            .retain(|tool| !old_names.contains(&tool.name));
+                        let mut names = Vec::with_capacity(specs.len());
+                        for spec in specs {
+                            let name = mcp::tool_name(&server, &spec.name);
+                            let description = spec.description.clone();
+                            names.push(name.clone());
+                            runtime.tools.register(Arc::new(mcp::McpTool::new(
+                                &server,
+                                spec,
+                                client.clone(),
+                            )));
+                            runtime.inspect.tools.push(McpToolInfo {
+                                name,
+                                description,
+                                source: "mcp".to_owned(),
+                            });
+                        }
+                        tool_count = Some(names.len());
+                        runtime.tool_names.insert(server.clone(), names);
+                    }
+                    Err(error) => errors.push(format!("tools/list refresh failed: {error}")),
+                }
+            }
+            if capabilities
+                .iter()
+                .any(|capability| capability == "resources")
+            {
+                match client.list_resources(&server) {
+                    Ok(resources) => {
+                        resource_count = Some(resources.len());
+                        runtime
+                            .inspect
+                            .resources
+                            .retain(|resource| resource.server != server);
+                        runtime.inspect.resources.extend(resources);
+                    }
+                    Err(error) => errors.push(format!("resources/list refresh failed: {error}")),
+                }
+                match client.list_resource_templates(&server) {
+                    Ok(templates) => {
+                        template_count = Some(templates.len());
+                        runtime
+                            .inspect
+                            .templates
+                            .retain(|template| template.server != server);
+                        runtime.inspect.templates.extend(templates);
+                    }
+                    Err(error) => {
+                        errors.push(format!("resources/templates/list refresh failed: {error}"))
+                    }
+                }
+            }
+            if capabilities
+                .iter()
+                .any(|capability| capability == "prompts")
+            {
+                match client.list_prompts(&server) {
+                    Ok(prompts) => {
+                        prompt_count = Some(prompts.len());
+                        runtime
+                            .inspect
+                            .prompts
+                            .retain(|prompt| prompt.server != server);
+                        runtime.inspect.prompts.extend(prompts);
+                    }
+                    Err(error) => errors.push(format!("prompts/list refresh failed: {error}")),
+                }
+            }
+
+            if let Some(info) = runtime
+                .inspect
+                .servers
+                .iter_mut()
+                .find(|info| info.name == server)
+            {
+                if let Some(count) = tool_count {
+                    info.tool_count = count;
+                }
+                if let Some(count) = resource_count {
+                    info.resource_count = count;
+                }
+                if let Some(count) = template_count {
+                    info.template_count = count;
+                }
+                if let Some(count) = prompt_count {
+                    info.prompt_count = count;
+                }
+                info.error = (!errors.is_empty()).then(|| errors.join("; "));
+            }
+        }
+        let resource_updates = runtime.take_pending_resource_updates();
+        let bound_update = resource_updates.iter().any(|(server, uris)| {
+            runtime
+                .context_bindings
+                .get(server)
+                .is_some_and(|configured| uris.iter().any(|uri| configured.contains(uri)))
+        });
+        if bound_update {
+            runtime.reload_context_resources();
+        }
+    }
+
+    fn mcp_reload(&mut self) -> Result<Value, RpcError> {
+        if let Some(session_id) = self.current_session.clone() {
+            let workspace = self.active_mcp_workspace();
+            let runtime = mcp::load_runtime(
+                &self.context.home,
+                Arc::new(ToolRegistry::empty()),
+                Duration::from_secs(self.config.agent.command_timeout_secs.clamp(1, 10)),
+                &self.sandbox,
+                &workspace,
+                &self.hub.emitter,
+            );
+            self.mcp_sessions.insert(session_id, runtime);
+            return self.mcp_inspect();
+        }
+        for tool in self.tools.snapshot() {
+            if tool.source() == ToolSource::Mcp {
+                self.tools.remove(tool.name());
+            }
+        }
+        let workspace = mcp_workspace(&self.context);
+        self.mcp = mcp::load_runtime(
+            &self.context.home,
+            self.tools.clone(),
+            Duration::from_secs(self.config.agent.command_timeout_secs.clamp(1, 10)),
+            &self.sandbox,
+            &workspace,
+            &self.hub.emitter,
+        );
+        self.mcp_default_loaded = true;
+        self.mcp_inspect()
+    }
+
+    fn active_mcp_workspace(&self) -> PathBuf {
+        self.current_session
+            .as_deref()
+            .and_then(|session_id| self.mcp_session_workspace(session_id))
+            .unwrap_or_else(|| mcp_workspace(&self.context))
+    }
+    fn mcp_resource_read(&mut self, params: Value) -> Result<Value, RpcError> {
+        self.ensure_active_mcp();
+        let params: McpResourceReadParams = parse_params(params, methods::MCP_RESOURCE_READ)?;
+        let server = params.server.trim();
+        let uri = params.uri.trim();
+        if server.is_empty() || uri.is_empty() {
+            return Err(rpc_error(
+                error_codes::INVALID_PARAMS,
+                "MCP server and resource uri must not be empty",
+            ));
+        }
+        let client = self
+            .active_mcp_runtime()
+            .clients
+            .get(server)
+            .cloned()
+            .ok_or_else(|| {
+                rpc_error(
+                    error_codes::INVALID_PARAMS,
+                    format!("MCP server is not connected: {server}"),
+                )
+            })?;
+        let result = client
+            .read_resource(server, uri)
+            .map_err(|error| rpc_error(error_codes::INTERNAL_ERROR, error.to_string()))?;
+        to_value(result)
+    }
+
+    fn mcp_resource_subscribe(&mut self, params: Value) -> Result<Value, RpcError> {
+        self.ensure_active_mcp();
+        let params: McpResourceSubscribeParams =
+            parse_params(params, methods::MCP_RESOURCE_SUBSCRIBE)?;
+        let server = params.server.trim();
+        let uri = params.uri.trim();
+        if server.is_empty() || uri.is_empty() {
+            return Err(rpc_error(
+                error_codes::INVALID_PARAMS,
+                "MCP server and resource uri must not be empty",
+            ));
+        }
+        let client = self
+            .active_mcp_runtime()
+            .clients
+            .get(server)
+            .cloned()
+            .ok_or_else(|| {
+                rpc_error(
+                    error_codes::INVALID_PARAMS,
+                    format!("MCP server is not connected: {server}"),
+                )
+            })?;
+        client
+            .subscribe_resource(uri)
+            .map_err(|error| rpc_error(error_codes::INTERNAL_ERROR, error.to_string()))?;
+        let runtime = self.active_mcp_runtime_mut();
+        if !runtime
+            .inspect
+            .subscriptions
+            .iter()
+            .any(|subscription| subscription.server == server && subscription.uri == uri)
+        {
+            runtime
+                .inspect
+                .subscriptions
+                .push(McpResourceSubscriptionInfo {
+                    server: server.to_owned(),
+                    uri: uri.to_owned(),
+                });
+        }
+        to_value(McpResourceSubscribeResult {
+            server: server.to_owned(),
+            uri: uri.to_owned(),
+            subscribed: true,
+        })
+    }
+
+    fn mcp_resource_unsubscribe(&mut self, params: Value) -> Result<Value, RpcError> {
+        self.ensure_active_mcp();
+        let params: McpResourceUnsubscribeParams =
+            parse_params(params, methods::MCP_RESOURCE_UNSUBSCRIBE)?;
+        let server = params.server.trim();
+        let uri = params.uri.trim();
+        if server.is_empty() || uri.is_empty() {
+            return Err(rpc_error(
+                error_codes::INVALID_PARAMS,
+                "MCP server and resource uri must not be empty",
+            ));
+        }
+        let client = self
+            .active_mcp_runtime()
+            .clients
+            .get(server)
+            .cloned()
+            .ok_or_else(|| {
+                rpc_error(
+                    error_codes::INVALID_PARAMS,
+                    format!("MCP server is not connected: {server}"),
+                )
+            })?;
+        client
+            .unsubscribe_resource(uri)
+            .map_err(|error| rpc_error(error_codes::INTERNAL_ERROR, error.to_string()))?;
+        self.active_mcp_runtime_mut()
+            .inspect
+            .subscriptions
+            .retain(|subscription| subscription.server != server || subscription.uri != uri);
+        to_value(McpResourceUnsubscribeResult {
+            server: server.to_owned(),
+            uri: uri.to_owned(),
+            subscribed: false,
+        })
+    }
+
+    fn mcp_prompt_get(&mut self, params: Value) -> Result<Value, RpcError> {
+        self.ensure_active_mcp();
+        let params: McpPromptGetParams = parse_params(params, methods::MCP_PROMPT_GET)?;
+        let server = params.server.trim();
+        let name = params.name.trim();
+        if server.is_empty() || name.is_empty() {
+            return Err(rpc_error(
+                error_codes::INVALID_PARAMS,
+                "MCP server and prompt name must not be empty",
+            ));
+        }
+        let client = self
+            .active_mcp_runtime()
+            .clients
+            .get(server)
+            .cloned()
+            .ok_or_else(|| {
+                rpc_error(
+                    error_codes::INVALID_PARAMS,
+                    format!("MCP server is not connected: {server}"),
+                )
+            })?;
+        let result = client
+            .get_prompt(server, name, &params.arguments)
+            .map_err(|error| rpc_error(error_codes::INTERNAL_ERROR, error.to_string()))?;
+        to_value(result)
+    }
+
+    fn hook_list(&self, params: Value) -> Result<Value, RpcError> {
+        let params: HookListParams = parse_params(params, methods::HOOK_LIST)?;
+        let filter = params.event.as_deref().map(normalize_hook_event);
+        let hooks = self
+            .hooks
+            .as_ref()
+            .map(|runner| runner.list())
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|hook| filter.as_deref().is_none_or(|event| event == hook.event))
+            .map(|hook| HookInfo {
+                event: hook.event.to_owned(),
+                index: hook.index,
+                command: hook.command,
+            })
+            .collect();
+        to_value(HookListResult { hooks })
+    }
+
+    fn workspace_diff(&mut self, params: Value) -> Result<Value, RpcError> {
+        let params: WorkspaceDiffParams = parse_params(params, methods::WORKSPACE_DIFF)?;
+        let session_id = self.resolve_session_id(params.session_id.as_deref())?;
+        let workspace = self.session_workspace(&session_id)?;
+        let base = params
+            .base
+            .map(|value| value.trim().to_owned())
+            .filter(|value| !value.is_empty());
+        if base
+            .as_deref()
+            .is_some_and(|value| value.starts_with('-') || value.chars().any(char::is_control))
+        {
+            return Err(rpc_error(
+                error_codes::INVALID_PARAMS,
+                "diff base must be a revision, not an option",
+            ));
+        }
+        let diff = collect_unified_diff(&workspace, base).map_err(|error| {
+            rpc_error(
+                error_codes::INTERNAL_ERROR,
+                format!("git diff failed: {error}"),
+            )
+        })?;
+        to_value(WorkspaceDiffResult {
+            workspace: workspace.to_string_lossy().into_owned(),
+            diff,
+        })
+    }
+
+    fn workspace_trust(&mut self, params: Value) -> Result<Value, RpcError> {
+        let params: WorkspaceTrustParams = parse_params(params, methods::WORKSPACE_TRUST)?;
+        let workspace = resolve_trust_workspace(params.workspace.as_deref())?;
+        let project_root =
+            config::project_root_with_markers(&workspace, &self.config.agent.project_root_markers);
+        if self.config.project_explicitly_untrusted(&workspace) {
+            return Err(rpc_error(
+                error_codes::POLICY_DENIED,
+                format!(
+                    "{} is marked as untrusted in config.toml",
+                    project_root.display()
+                ),
+            ));
+        }
+        config::set_project_trusted(&self.context.config_path, &project_root)
+            .map_err(config_write_error)?;
+        self.config.projects.insert(
+            project_root.to_string_lossy().into_owned(),
+            config::ProjectConfig {
+                trust_level: Some("trusted".to_owned()),
+            },
+        );
+        to_value(WorkspaceTrustResult {
+            workspace: workspace.to_string_lossy().into_owned(),
+            project_root: project_root.to_string_lossy().into_owned(),
+            trusted: self.config.project_trusted(&workspace),
+        })
+    }
+
+    fn workspace_trust_get(&self, params: Value) -> Result<Value, RpcError> {
+        let params: WorkspaceTrustGetParams = parse_params(params, methods::WORKSPACE_TRUST_GET)?;
+        let workspace = resolve_trust_workspace(params.workspace.as_deref())?;
+        let project_root =
+            config::project_root_with_markers(&workspace, &self.config.agent.project_root_markers);
+        to_value(WorkspaceTrustGetResult {
+            workspace: workspace.to_string_lossy().into_owned(),
+            project_root: project_root.to_string_lossy().into_owned(),
+            state: self.config.project_trust_state(&workspace),
+        })
+    }
+
+    fn workspace_worktree(&mut self, params: Value) -> Result<Value, RpcError> {
+        let params: WorkspaceWorktreeParams = parse_params(params, methods::WORKSPACE_WORKTREE)?;
+        let session_id = self.resolve_session_id(params.session_id.as_deref())?;
+        let workspace = self.session_workspace(&session_id)?;
+        if params.action != WorkspaceWorktreeAction::List {
+            if matches!(self.tool_access(), ToolAccess::ReadOnly) {
+                return Err(rpc_error(
+                    error_codes::POLICY_DENIED,
+                    "worktree mutation is unavailable in read-only permission mode",
+                ));
+            }
+            let active = self
+                .sessions
+                .lock()
+                .unwrap_or_else(|error| error.into_inner())
+                .get(&session_id)
+                .and_then(|state| state.active_turn.clone());
+            if let Some(active) = active {
+                return Err(rpc_error(
+                    error_codes::SESSION_BUSY,
+                    format!("cannot change worktrees while turn is running: {active}"),
+                ));
+            }
+        }
+        let policy = PolicyEngine::new(&workspace, self.effective_policy_config_for(&workspace))
+            .map_err(|error| {
+                rpc_error(
+                    error_codes::INVALID_PARAMS,
+                    format!("worktree policy setup failed: {error}"),
+                )
+            })?;
+        let cancel = AtomicBool::new(false);
+        let context = ToolContext {
+            policy: &policy,
+            cancel: &cancel,
+            sandbox: self.sandbox.clone(),
+            timeout: Duration::from_secs(30),
+            max_output_bytes: 64 * 1024,
+            turn_id: "workspace.worktree",
+            call_id: "workspace.worktree",
+            session_id: &session_id,
+            prompt_cache_key: None,
+            input: None,
+            permissions: None,
+        };
+        let mut args = json!({"action": params.action.as_str()});
+        if let Some(name) = params.name.as_deref() {
+            args["name"] = json!(name);
+        }
+        let outcome = WorktreeTool.execute(&context, &args).map_err(tool_error)?;
+        if !outcome.success {
+            let detail = if outcome.output.trim().is_empty() {
+                outcome.summary
+            } else {
+                outcome.output
+            };
+            return Err(rpc_error(
+                error_codes::INTERNAL_ERROR,
+                format!("git worktree {} failed: {}", params.action.as_str(), detail),
+            ));
+        }
+        let worktrees = if params.action == WorkspaceWorktreeAction::List {
+            parse_worktree_entries(&workspace, &outcome.output)
+                .into_iter()
+                .map(|entry| WorkspaceWorktreeEntry {
+                    name: entry.name,
+                    path: entry.path,
+                    head: entry.head,
+                    branch: entry.branch,
+                })
+                .collect()
+        } else {
+            Vec::new()
+        };
+        let name = params.name.as_deref().unwrap_or_default();
+        let summary = match params.action {
+            WorkspaceWorktreeAction::List => outcome.summary,
+            WorkspaceWorktreeAction::Create => {
+                let path = workspace.join(".kl").join("worktrees").join(name);
+                format!("created worktree {name} at {}", path.display())
+            }
+            WorkspaceWorktreeAction::Remove => format!("removed worktree {name}"),
+        };
+        to_value(WorkspaceWorktreeResult {
+            workspace: workspace.to_string_lossy().into_owned(),
+            action: params.action,
+            summary,
+            output: outcome.output,
+            worktrees,
+        })
     }
 
     fn workspace_init(&self, params: Value) -> Result<Value, RpcError> {
@@ -3330,43 +7531,6 @@ fn mcp_workspace(context: &ServerContext) -> PathBuf {
         .unwrap_or_else(|| context.home.clone())
 }
 
-fn register_mcp_tools(
-    home: &Path,
-    tools: &Arc<ToolRegistry>,
-    timeout: Duration,
-    sandbox: &SandboxManager,
-    workspace: &Path,
-) {
-    let config = match mcp::load_config(home) {
-        Ok(config) => config,
-        Err(error) => {
-            eprintln!(
-                "mcp: cannot read {}: {error}",
-                home.join("mcp.toml").display()
-            );
-            return;
-        }
-    };
-    let policy = SandboxPolicy::workspace(workspace);
-    for (name, server) in config.enabled_servers() {
-        let client = match mcp::McpClient::connect(server, timeout, sandbox, &policy) {
-            Ok(client) => Arc::new(client),
-            Err(error) => {
-                eprintln!("mcp: server {name} unavailable: {error}");
-                continue;
-            }
-        };
-        match client.list_tools() {
-            Ok(specs) => {
-                for spec in specs {
-                    tools.register(Arc::new(mcp::McpTool::new(name, spec, client.clone())));
-                }
-            }
-            Err(error) => eprintln!("mcp: server {name} tools/list failed: {error}"),
-        }
-    }
-}
-
 fn build_routes(
     catalog: &ProviderCatalog,
     config: &Config,
@@ -3443,12 +7607,28 @@ fn build_routes(
     Ok(routes)
 }
 
+fn prompt_cache_key_for_meta(meta: &SessionMeta) -> Option<String> {
+    let session_id = meta.parent_session_id.as_deref().unwrap_or(&meta.id);
+    meta.prompt_cache_key.resolve(session_id)
+}
+
+fn validate_prompt_cache_key_policy(policy: &PromptCacheKeyPolicy) -> Result<(), RpcError> {
+    if matches!(policy, PromptCacheKeyPolicy::Custom(key) if key.trim().is_empty()) {
+        return Err(rpc_error(
+            error_codes::INVALID_PARAMS,
+            "prompt_cache_key must not be empty",
+        ));
+    }
+    Ok(())
+}
+
 fn session_info(meta: &SessionMeta, message_count: usize, fallback_reasoning: &str) -> SessionInfo {
     SessionInfo {
         session_id: meta.id.clone(),
         workspace: meta.workspace.clone(),
         provider: meta.provider.clone(),
         model: meta.model.clone(),
+        name: meta.name.clone(),
         reasoning_effort: meta
             .reasoning_effort
             .clone()
@@ -3462,6 +7642,10 @@ fn session_info(meta: &SessionMeta, message_count: usize, fallback_reasoning: &s
         prompt: meta.prompt.clone(),
         last_message: meta.last_message.clone(),
         archived: false,
+        pinned: meta.pinned,
+        hidden: meta.hidden,
+        kind: meta.kind,
+        parent_session_id: meta.parent_session_id.clone(),
     }
 }
 
@@ -3472,6 +7656,23 @@ fn parse_params<T: DeserializeOwned>(params: Value, method: &str) -> Result<T, R
             format!("invalid {method} params: {error}"),
         )
     })
+}
+
+fn normalize_hook_event(value: &str) -> String {
+    let compact: String = value
+        .chars()
+        .filter(|character| *character != '_' && *character != '-')
+        .collect::<String>()
+        .to_ascii_lowercase();
+    match compact.as_str() {
+        "sessionstart" => "session_start".to_owned(),
+        "userpromptsubmit" => "user_prompt_submit".to_owned(),
+        "pretooluse" | "pretool" => "pre_tool".to_owned(),
+        "posttooluse" | "posttool" => "post_tool".to_owned(),
+        "subagentstop" => "subagent_stop".to_owned(),
+        "stop" => "stop".to_owned(),
+        _ => value.trim().to_ascii_lowercase(),
+    }
 }
 
 fn to_value<T: Serialize>(value: T) -> Result<Value, RpcError> {
@@ -3498,6 +7699,19 @@ fn plugin_error(error: PluginError) -> RpcError {
 
 fn config_write_error(error: ConfigError) -> RpcError {
     rpc_error(error_codes::INVALID_PARAMS, error.to_string())
+}
+
+fn ensure_images_supported(metadata: &ModelMetadata) -> Result<(), RpcError> {
+    if metadata.capabilities().vision {
+        return Ok(());
+    }
+    Err(rpc_error(
+        error_codes::INVALID_PARAMS,
+        format!(
+            "model `{}/{}` does not support image input",
+            metadata.provider, metadata.model
+        ),
+    ))
 }
 
 fn provider_error(error: kl_provider::ProviderError) -> RpcError {
@@ -3596,6 +7810,52 @@ fn review_mode(params: &ReviewRunParams) -> Result<ReviewMode, RpcError> {
     }
 }
 
+fn append_execpolicy_rule_files(policy: &mut kl_policy::PolicyConfig, rules_dir: &Path) {
+    let Ok(entries) = std::fs::read_dir(rules_dir) else {
+        return;
+    };
+    let mut files = entries
+        .filter_map(Result::ok)
+        .map(|entry| entry.path())
+        .filter(|path| {
+            path.is_file()
+                && path.extension().and_then(|extension| extension.to_str()) == Some("rules")
+        })
+        .collect::<Vec<_>>();
+    files.sort();
+    for path in files {
+        let path = path.to_string_lossy().into_owned();
+        if !policy.execpolicy_rules.contains(&path) {
+            policy.execpolicy_rules.push(path);
+        }
+    }
+}
+
+fn resolve_trust_workspace(workspace: Option<&str>) -> Result<PathBuf, RpcError> {
+    let requested = workspace.unwrap_or(".").trim();
+    if requested.is_empty() {
+        return Err(rpc_error(
+            error_codes::INVALID_PARAMS,
+            "workspace path must not be empty",
+        ));
+    }
+    let requested = expand_user_path(requested)
+        .map_err(|message| rpc_error(error_codes::INVALID_PARAMS, message))?;
+    let workspace = dunce::canonicalize(requested).map_err(|error| {
+        rpc_error(
+            error_codes::INVALID_PARAMS,
+            format!("workspace path is not accessible: {error}"),
+        )
+    })?;
+    if !workspace.is_dir() {
+        return Err(rpc_error(
+            error_codes::INVALID_PARAMS,
+            "workspace path must be a directory",
+        ));
+    }
+    Ok(workspace)
+}
+
 fn review_error(error: ReviewError) -> RpcError {
     rpc_error(error_codes::INVALID_PARAMS, error.to_string())
 }
@@ -3633,6 +7893,18 @@ fn tool_error(error: ToolError) -> RpcError {
     rpc_error(code, error.to_string())
 }
 
+fn process_error(error: ProcessError) -> RpcError {
+    let code = match &error {
+        ProcessError::Policy(_) => error_codes::POLICY_DENIED,
+        ProcessError::NotFound(_)
+        | ProcessError::NotRunning(_)
+        | ProcessError::NoPty(_)
+        | ProcessError::Invalid(_) => error_codes::INVALID_PARAMS,
+        ProcessError::Spawn(_) | ProcessError::Io(_) => error_codes::INTERNAL_ERROR,
+    };
+    rpc_error(code, error.to_string())
+}
+
 fn memory_scope(value: Option<&str>) -> Result<Option<MemoryScope>, RpcError> {
     match value {
         None => Ok(None),
@@ -3645,6 +7917,21 @@ fn memory_scope(value: Option<&str>) -> Result<Option<MemoryScope>, RpcError> {
     }
 }
 
+fn expand_user_path(raw: &str) -> Result<PathBuf, String> {
+    if raw == "~" || raw.starts_with("~/") || raw.starts_with("~\\") {
+        let home = std::env::var_os("USERPROFILE")
+            .or_else(|| std::env::var_os("HOME"))
+            .ok_or_else(|| "home directory is not available".to_owned())?;
+        let rest = raw[1..].trim_start_matches(['/', '\\']);
+        let mut path = PathBuf::from(home);
+        if !rest.is_empty() {
+            path.push(rest);
+        }
+        return Ok(path);
+    }
+    Ok(PathBuf::from(raw))
+}
+
 fn store_error(error: StoreError) -> RpcError {
     match error {
         StoreError::NotFound(id) => rpc_error(
@@ -3654,6 +7941,14 @@ fn store_error(error: StoreError) -> RpcError {
         StoreError::InvalidName => rpc_error(
             error_codes::INVALID_PARAMS,
             "session name must be 1-160 characters",
+        ),
+        StoreError::AttachmentNotFound(id) => rpc_error(
+            error_codes::INVALID_PARAMS,
+            format!("attachment not found: {id}"),
+        ),
+        StoreError::InvalidAttachment(id) => rpc_error(
+            error_codes::INVALID_PARAMS,
+            format!("invalid attachment id: {id}"),
         ),
         other => rpc_error(error_codes::INTERNAL_ERROR, other.to_string()),
     }

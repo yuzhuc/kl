@@ -1,0 +1,28 @@
+scenario: diff
+size: 96x24
+style_fnv64: 54847d998289af1a
+frame:
+  KL  /  Git diff   10 lines                                                                    
+  diff --git a/tui/src/ui/render.rs b/tui/src/ui/render.rs                                      
+  index 4c6f1a2..e9a90b1 100644                                                                 
+  --- a/tui/src/ui/render.rs                                                                    
+  +++ b/tui/src/ui/render.rs                                                                    
+  @@ -1240,6 +1240,9 @@ fn render_pager(                                                        
+       let body = render_pager_body(area, transcript);                                          
+  +    render_scrollbar(frame, body, total, scroll, theme);                                     
+  +    render_find_bar(frame, area, transcript);                                                
+  +    render_footer(frame, area, overlay);                                                     
+       hit.add(body, HitTarget::Pager);                                                         
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+  / overlay  1/1                                                                                
+  ↑↓ move · m table/markdown · v select · y copy · / find · esc close                           

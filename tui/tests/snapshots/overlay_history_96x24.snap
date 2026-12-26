@@ -1,0 +1,28 @@
+scenario: history
+size: 96x24
+style_fnv64: 50d04bcd0fa23130
+frame:
+  KL  /  Input history                                                                          
+  Type to search prompts across sessions; Enter inserts the selected prompt.                    
+  Search: overlay                                                                               
+                                                                                                
+    inspect the failing parser test  session-alpha · 14:30                                      
+  › review the overlay snapshots  session-beta · yesterday                                      
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+  ↑↓ choose · type filter · enter use · esc close                                               

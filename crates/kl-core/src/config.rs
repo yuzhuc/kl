@@ -1,12 +1,14 @@
+use kl_agent::{DEFAULT_PROJECT_DOC_MAX_BYTES, DEFAULT_PROJECT_ROOT_MARKERS};
 use kl_policy::{PolicyConfig, ToolAccess};
 use kl_protocol::{
     AgentConfigSetParams, ApprovalMode, DefaultModelResult, EmojiUsage, HeadingStyle,
-    OutputVerbosity, PersonalStyle, ProviderDeleteResult, ProviderEnabledResult, ProviderKeyResult,
+    OutputVerbosity, PersonalStyle, ProjectTrustState, ProviderDeleteResult, ProviderEnabledResult,
+    ProviderKeyResult, ProviderModelInput, ProviderModelUpsertParams, ProviderModelUpsertResult,
     ProviderProtocolUrls, ProviderSetApiKeyParams, ProviderSetEnabledParams, ProviderUpsertParams,
     ProviderUpsertResult, ReasoningEffort, ReasoningSummary, SetDefaultModelParams, ToneLevel,
     VisualAnswers,
 };
-use kl_provider::{ModelMetadata, Protocol};
+use kl_provider::{ModelCapabilities, ModelMetadata, Protocol};
 use kl_sandbox::SandboxConfig;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -22,6 +24,13 @@ pub struct Config {
     pub sandbox: SandboxConfig,
     pub audit: AuditConfig,
     pub providers: BTreeMap<String, ProviderEntry>,
+    pub projects: BTreeMap<String, ProjectConfig>,
+}
+
+#[derive(Debug, Clone, Default, Deserialize, Serialize)]
+#[serde(default)]
+pub struct ProjectConfig {
+    pub trust_level: Option<String>,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
@@ -191,6 +200,9 @@ pub struct AgentSettings {
     pub memory_enabled: bool,
     pub plugins_enabled: bool,
     pub custom_instructions: String,
+    pub project_doc_max_bytes: usize,
+    pub project_doc_fallback_filenames: Vec<String>,
+    pub project_root_markers: Vec<String>,
     pub personal_style: PersonalStyle,
     pub warmth: ToneLevel,
     pub enthusiasm: ToneLevel,
@@ -262,6 +274,9 @@ pub struct ModelConfig {
     pub reasoning_effort: Option<ReasoningEffort>,
     #[serde(default)]
     pub reasoning_efforts: Vec<ReasoningEffort>,
+    /// Optional complete capability override for models without catalog metadata.
+    #[serde(default)]
+    pub capabilities: Option<ModelCapabilities>,
 }
 
 #[derive(Debug, Clone)]
@@ -375,6 +390,8 @@ pub enum ConfigError {
     ScriptedFileMissing(String),
     #[error("cannot load scripted provider: {0}")]
     Scripted(String),
+    #[error("project `{workspace}` has invalid trust_level `{value}` (use trusted or untrusted)")]
+    InvalidProjectTrust { workspace: String, value: String },
 }
 
 impl Default for AgentSettings {
@@ -394,6 +411,12 @@ impl Default for AgentSettings {
             memory_enabled: true,
             plugins_enabled: true,
             custom_instructions: String::new(),
+            project_doc_max_bytes: DEFAULT_PROJECT_DOC_MAX_BYTES,
+            project_doc_fallback_filenames: Vec::new(),
+            project_root_markers: DEFAULT_PROJECT_ROOT_MARKERS
+                .iter()
+                .map(|marker| (*marker).to_owned())
+                .collect(),
             personal_style: PersonalStyle::default(),
             warmth: ToneLevel::default(),
             enthusiasm: ToneLevel::default(),
@@ -421,15 +444,36 @@ impl Config {
             return Ok(Self::default());
         }
         let text = std::fs::read_to_string(path)?;
-        let config: Self = toml::from_str(&text).map_err(|error| ConfigError::Parse {
+        let mut config: Self = toml::from_str(&text).map_err(|error| ConfigError::Parse {
             path: path.display().to_string(),
             message: redact_api_key(&error.to_string()),
         })?;
+        let config_dir = Self::config_dir(path);
+        for raw in &mut config.policy.execpolicy_rules {
+            let rule_path = PathBuf::from(&*raw);
+            if !rule_path.is_absolute() {
+                *raw = config_dir.join(rule_path).to_string_lossy().into_owned();
+            }
+        }
         config.validate()?;
         Ok(config)
     }
 
     pub fn validate(&self) -> Result<(), ConfigError> {
+        for (workspace, entry) in &self.projects {
+            if !workspace.trim().is_empty()
+                && entry
+                    .trust_level
+                    .as_deref()
+                    .is_none_or(|level| matches!(level, "trusted" | "untrusted"))
+            {
+                continue;
+            }
+            return Err(ConfigError::InvalidProjectTrust {
+                workspace: workspace.clone(),
+                value: entry.trust_level.clone().unwrap_or_default(),
+            });
+        }
         let scripted_configured =
             self.agent.provider == "scripted" && self.agent.scripted_path.is_some();
         // An empty provider table is a valid GUI-managed state: the user can still
@@ -457,6 +501,39 @@ impl Config {
             .unwrap_or_else(|| PathBuf::from("."))
     }
 
+    pub fn project_trusted(&self, workspace: &Path) -> bool {
+        self.project_trust_state(workspace) == ProjectTrustState::Trusted
+    }
+
+    pub fn project_trust_state(&self, workspace: &Path) -> ProjectTrustState {
+        let project_root = project_root_with_markers(workspace, &self.agent.project_root_markers);
+        let mut trusted = false;
+        for ancestor in workspace.ancestors() {
+            for (configured, entry) in &self.projects {
+                if !same_path(Path::new(configured), ancestor) {
+                    continue;
+                }
+                match entry.trust_level.as_deref() {
+                    Some("untrusted") => return ProjectTrustState::Untrusted,
+                    Some("trusted") => trusted = true,
+                    _ => {}
+                }
+            }
+            if same_path(ancestor, &project_root) {
+                break;
+            }
+        }
+        if trusted {
+            ProjectTrustState::Trusted
+        } else {
+            ProjectTrustState::Unset
+        }
+    }
+
+    pub fn project_explicitly_untrusted(&self, workspace: &Path) -> bool {
+        self.project_trust_state(workspace) == ProjectTrustState::Untrusted
+    }
+
     /// Global config only; provider files are redacted separately.
     pub fn redacted(&self) -> Value {
         json!({
@@ -475,6 +552,9 @@ impl Config {
                 "memory_enabled": self.agent.memory_enabled,
                 "plugins_enabled": self.agent.plugins_enabled,
                 "custom_instructions": self.agent.custom_instructions,
+                "project_doc_max_bytes": self.agent.project_doc_max_bytes,
+                "project_doc_fallback_filenames": self.agent.project_doc_fallback_filenames,
+                "project_root_markers": self.agent.project_root_markers,
                 "personal_style": self.agent.personal_style,
                 "warmth": self.agent.warmth,
                 "enthusiasm": self.agent.enthusiasm,
@@ -497,7 +577,34 @@ impl Config {
             "sandbox": self.sandbox,
             "audit": self.audit,
             "providers": self.providers,
+            "projects": self.projects,
         })
+    }
+}
+
+pub fn project_root_with_markers(workspace: &Path, markers: &[String]) -> PathBuf {
+    if !markers.is_empty() {
+        for ancestor in workspace.ancestors() {
+            if markers
+                .iter()
+                .any(|marker| !marker.is_empty() && ancestor.join(marker).exists())
+            {
+                return ancestor.to_path_buf();
+            }
+        }
+    }
+    workspace.to_path_buf()
+}
+
+fn same_path(left: &Path, right: &Path) -> bool {
+    let left = left.to_string_lossy();
+    let left = left.trim_end_matches(['/', '\\']);
+    let right = right.to_string_lossy();
+    let right = right.trim_end_matches(['/', '\\']);
+    if cfg!(windows) {
+        left.eq_ignore_ascii_case(right)
+    } else {
+        left == right
     }
 }
 
@@ -580,7 +687,8 @@ impl ProviderCatalog {
                             .filter(|effort| **effort != ReasoningEffort::Default)
                             .map(|effort| effort.as_str().to_owned())
                             .collect(),
-                    ),
+                    )
+                    .with_capabilities(model.capabilities),
                 );
             }
             catalog.providers.push(LoadedProvider {
@@ -860,6 +968,28 @@ fn write_toml_atomic(path: &Path, value: &toml::Value) -> Result<(), ConfigError
     write_bytes_atomic(path, text.as_bytes(), false)
 }
 
+pub fn set_project_trusted(config_path: &Path, project_root: &Path) -> Result<(), ConfigError> {
+    let key = project_root.to_string_lossy().into_owned();
+    if key.trim().is_empty() {
+        return Err(ConfigError::InvalidProjectTrust {
+            workspace: key,
+            value: "trusted".to_owned(),
+        });
+    }
+    let mut value = read_toml_value(config_path)?;
+    let projects = ensure_table(&mut value, "projects")?;
+    let entry = projects
+        .entry(key.clone())
+        .or_insert_with(|| toml::Value::Table(Default::default()))
+        .as_table_mut()
+        .ok_or_else(|| ConfigError::SerializeToml(format!("`projects.{key}` must be a table")))?;
+    entry.insert(
+        "trust_level".to_owned(),
+        toml::Value::String("trusted".to_owned()),
+    );
+    write_toml_atomic(config_path, &value)
+}
+
 fn write_bytes_atomic(path: &Path, bytes: &[u8], private: bool) -> Result<(), ConfigError> {
     let parent = path.parent().unwrap_or_else(|| Path::new("."));
     std::fs::create_dir_all(parent)?;
@@ -942,6 +1072,92 @@ fn compact_f64(value: f32) -> f64 {
     value.to_string().parse::<f64>().unwrap_or(value as f64)
 }
 
+fn parse_model_config(
+    provider: &str,
+    input: &ProviderModelInput,
+) -> Result<ModelConfig, ConfigError> {
+    let protocol =
+        parse_protocol(&input.protocol).ok_or_else(|| ConfigError::UnsupportedProtocol {
+            provider: provider.to_owned(),
+            model: input.id.clone(),
+            protocol: input.protocol.clone(),
+        })?;
+    Ok(ModelConfig {
+        id: input.id.clone(),
+        name: clean(input.name.clone()),
+        protocol,
+        context_window: input.context_window,
+        compact_threshold: input.compact_threshold,
+        max_output_tokens: input.max_output_tokens,
+        url: clean(input.url.clone()),
+        enabled: input.enabled,
+        reasoning_effort: (input.reasoning_effort != ReasoningEffort::Default)
+            .then_some(input.reasoning_effort),
+        reasoning_efforts: input.reasoning_efforts.clone(),
+        capabilities: None,
+    })
+}
+
+fn apply_model_table(
+    mut model_table: toml::map::Map<String, toml::Value>,
+    model: &ModelConfig,
+) -> toml::Value {
+    model_table.insert("id".to_owned(), toml::Value::String(model.id.clone()));
+    model_table.insert(
+        "protocol".to_owned(),
+        toml::Value::String(model.protocol.as_str().to_owned()),
+    );
+    model_table.insert(
+        "context_window".to_owned(),
+        toml::Value::Integer(i64::from(model.context_window)),
+    );
+    model_table.insert(
+        "compact_threshold".to_owned(),
+        toml::Value::Float(compact_f64(model.compact_threshold)),
+    );
+    model_table.insert(
+        "max_output_tokens".to_owned(),
+        toml::Value::Integer(i64::from(model.max_output_tokens)),
+    );
+    if let Some(name) = &model.name {
+        model_table.insert("name".to_owned(), toml::Value::String(name.clone()));
+    } else {
+        model_table.remove("name");
+    }
+    if let Some(url) = &model.url {
+        model_table.insert("url".to_owned(), toml::Value::String(url.clone()));
+    } else {
+        model_table.remove("url");
+    }
+    model_table.insert("enabled".to_owned(), toml::Value::Boolean(model.enabled));
+    match &model.reasoning_effort {
+        Some(effort) => {
+            model_table.insert(
+                "reasoning_effort".to_owned(),
+                toml::Value::String(effort.as_str().to_owned()),
+            );
+        }
+        None => {
+            model_table.remove("reasoning_effort");
+        }
+    }
+    if model.reasoning_efforts.is_empty() {
+        model_table.remove("reasoning_efforts");
+    } else {
+        model_table.insert(
+            "reasoning_efforts".to_owned(),
+            toml::Value::Array(
+                model
+                    .reasoning_efforts
+                    .iter()
+                    .map(|effort| toml::Value::String(effort.as_str().to_owned()))
+                    .collect(),
+            ),
+        );
+    }
+    toml::Value::Table(model_table)
+}
+
 pub fn provider_upsert(
     config_path: &Path,
     params: &ProviderUpsertParams,
@@ -989,28 +1205,7 @@ pub fn provider_upsert(
     let models = params
         .models
         .iter()
-        .map(|model| {
-            let protocol = parse_protocol(&model.protocol).ok_or_else(|| {
-                ConfigError::UnsupportedProtocol {
-                    provider: params.id.clone(),
-                    model: model.id.clone(),
-                    protocol: model.protocol.clone(),
-                }
-            })?;
-            Ok(ModelConfig {
-                id: model.id.clone(),
-                name: clean(model.name.clone()),
-                protocol,
-                context_window: model.context_window,
-                compact_threshold: model.compact_threshold,
-                max_output_tokens: model.max_output_tokens,
-                url: clean(model.url.clone()),
-                enabled: model.enabled,
-                reasoning_effort: (model.reasoning_effort != ReasoningEffort::Default)
-                    .then_some(model.reasoning_effort),
-                reasoning_efforts: model.reasoning_efforts.clone(),
-            })
-        })
+        .map(|model| parse_model_config(&params.id, model))
         .collect::<Result<Vec<_>, ConfigError>>()?;
     let api_key_env = clean(params.api_key_env.clone());
     let file = ProviderFile {
@@ -1046,61 +1241,10 @@ pub fn provider_upsert(
             .models
             .iter()
             .map(|model| {
-                let mut model_table = existing_by_id.get(&model.id).cloned().unwrap_or_default();
-                model_table.insert("id".to_owned(), toml::Value::String(model.id.clone()));
-                model_table.insert(
-                    "protocol".to_owned(),
-                    toml::Value::String(model.protocol.as_str().to_owned()),
-                );
-                model_table.insert(
-                    "context_window".to_owned(),
-                    toml::Value::Integer(i64::from(model.context_window)),
-                );
-                model_table.insert(
-                    "compact_threshold".to_owned(),
-                    toml::Value::Float(compact_f64(model.compact_threshold)),
-                );
-                model_table.insert(
-                    "max_output_tokens".to_owned(),
-                    toml::Value::Integer(i64::from(model.max_output_tokens)),
-                );
-                if let Some(name) = &model.name {
-                    model_table.insert("name".to_owned(), toml::Value::String(name.clone()));
-                } else {
-                    model_table.remove("name");
-                }
-                if let Some(url) = &model.url {
-                    model_table.insert("url".to_owned(), toml::Value::String(url.clone()));
-                } else {
-                    model_table.remove("url");
-                }
-                model_table.insert("enabled".to_owned(), toml::Value::Boolean(model.enabled));
-                match &model.reasoning_effort {
-                    Some(effort) => {
-                        model_table.insert(
-                            "reasoning_effort".to_owned(),
-                            toml::Value::String(effort.as_str().to_owned()),
-                        );
-                    }
-                    None => {
-                        model_table.remove("reasoning_effort");
-                    }
-                }
-                if model.reasoning_efforts.is_empty() {
-                    model_table.remove("reasoning_efforts");
-                } else {
-                    model_table.insert(
-                        "reasoning_efforts".to_owned(),
-                        toml::Value::Array(
-                            model
-                                .reasoning_efforts
-                                .iter()
-                                .map(|effort| toml::Value::String(effort.as_str().to_owned()))
-                                .collect(),
-                        ),
-                    );
-                }
-                toml::Value::Table(model_table)
+                apply_model_table(
+                    existing_by_id.get(&model.id).cloned().unwrap_or_default(),
+                    model,
+                )
             })
             .collect::<Vec<_>>();
         table.insert("models".to_owned(), toml::Value::Array(models_value));
@@ -1184,6 +1328,80 @@ pub fn provider_upsert(
         path: provider_path.display().to_string(),
         models: file.models.len(),
         enabled: params.enabled,
+    })
+}
+
+pub fn provider_model_upsert(
+    config_path: &Path,
+    params: &ProviderModelUpsertParams,
+) -> Result<ProviderModelUpsertResult, ConfigError> {
+    if !is_valid_provider_id(&params.provider) {
+        return Err(ConfigError::InvalidProviderId(params.provider.clone()));
+    }
+    let config_value = read_toml_value(config_path)?;
+    let config_dir = Config::config_dir(config_path);
+    let stored_path = config_value
+        .get("providers")
+        .and_then(toml::Value::as_table)
+        .and_then(|providers| providers.get(&params.provider))
+        .and_then(toml::Value::as_table)
+        .ok_or_else(|| ConfigError::UnknownProvider(params.provider.clone()))?
+        .get("path")
+        .and_then(toml::Value::as_str)
+        .filter(|path| !path.trim().is_empty())
+        .map(str::to_owned)
+        .unwrap_or_else(|| format!("providers/{}.toml", params.provider));
+    let provider_path = resolve_path(&config_dir, &stored_path);
+    let mut provider_value = read_toml_value(&provider_path)?;
+    let mut file: ProviderFile =
+        provider_value
+            .clone()
+            .try_into()
+            .map_err(|error| ConfigError::ProviderFileParse {
+                provider: params.provider.clone(),
+                path: provider_path.display().to_string(),
+                message: redact_api_key(&error.to_string()),
+            })?;
+    let existing_index = file
+        .models
+        .iter()
+        .position(|model| model.id == params.model.id);
+    let mut model = parse_model_config(&params.provider, &params.model)?;
+    if let Some(index) = existing_index {
+        model.capabilities = file.models[index].capabilities;
+        file.models[index] = model.clone();
+    } else {
+        file.models.push(model.clone());
+    }
+    validate_provider_file(&params.provider, &provider_path, &file)?;
+
+    let table = provider_value.as_table_mut().ok_or_else(|| {
+        ConfigError::SerializeToml("provider file root must be a table".to_owned())
+    })?;
+    let models = table
+        .entry("models".to_owned())
+        .or_insert_with(|| toml::Value::Array(Vec::new()))
+        .as_array_mut()
+        .ok_or_else(|| ConfigError::SerializeToml("`models` must be an array".to_owned()))?;
+    let existing_table = existing_index
+        .and_then(|index| models.get(index))
+        .and_then(toml::Value::as_table)
+        .cloned()
+        .unwrap_or_default();
+    let model_table = apply_model_table(existing_table, &model);
+    if let Some(index) = existing_index {
+        models[index] = model_table;
+    } else {
+        models.push(model_table);
+    }
+    let count = models.len();
+    write_toml_atomic(&provider_path, &provider_value)?;
+    Ok(ProviderModelUpsertResult {
+        provider: params.provider.clone(),
+        model: model.id,
+        created: existing_index.is_none(),
+        path: provider_path.display().to_string(),
+        models: count,
     })
 }
 

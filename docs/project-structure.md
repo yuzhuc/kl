@@ -4,26 +4,27 @@
 
 ```text
 crates/       Rust core and capability crates
-tui/          C# Terminal.Gui client and tests
-gui/          C# Avalonia desktop client and tests
-sdk/          reusable C# client library
+tui/          native Rust Ratatui terminal client crate
+gui/    official Tauri 3 (CEF) + React/Vite desktop GUI
+sdk/          Rust client SDK (rlib + cdylib) split into modules
 schemas/      protocol and plugin schemas
-benchmarks/   acceptance tasks and fixtures
 scripts/      Python build, validation, benchmark and demo tooling
 docs/         architecture, security, plugin and ADR docs
-plan/         product, UI, hot-update plans and the project handoff note
-tests/        cross-language contract and provider fixtures
+docs/plan/    product overview, GUI/Codex migration plans and the hot-update draft
+tests/        protocol, provider and TLS fixtures
+tests/benchmarks/  acceptance tasks and fixtures
+tests/examples/    demo task templates for the scripted demos
 plugins/      plugin examples
 ```
 
-Cargo caches stay in `target/`; .NET intermediates stay in project `bin/` and
-`obj/` directories. `python scripts/build.py` stages final GUI/TUI files in the
-`bin/` directory under the repository root, while benchmark workspaces are disposable.
-Local-only directories such as `.codex/` and `tools/` (cross-compile helpers) sit
-in the same root and are gitignored.
+Cargo caches stay in `target/` and `gui/src-tauri/target/`;
+`python scripts/build.py` stages final GUI/TUI files in `bin/`. Local-only
+directories such as `.codex/` and `tools/` are gitignored.
+
 Per-crate documentation lives in [`../crates/README.md`](../crates/README.md),
-SDK documentation in [`../sdk/README.md`](../sdk/README.md), and script
-documentation in [`../scripts/README.md`](../scripts/README.md).
+SDK documentation in [`../sdk/README.md`](../sdk/README.md), TUI documentation
+in [`../tui/README.md`](../tui/README.md), and script documentation in
+[`../scripts/README.md`](../scripts/README.md).
 
 ## Rust crates
 
@@ -42,50 +43,67 @@ documentation in [`../scripts/README.md`](../scripts/README.md).
 | `kl-index` | Shallow repository index and test selection |
 | `kl-plugin-host` | Sidecar/WASM plugin host and integrity checks |
 | `kl-exec` | Process spawning, timeout, cancellation and bounded output |
+| `kl-sdk` (`sdk/`) | Rust transport, handshake, session lifecycle, reconnect client and C ABI |
+| `kl-tui` | Native Ratatui terminal UI over `kl-sdk` |
 
-## C# projects
+The `kl-sdk` workspace member lives at `sdk/` and `kl-tui` at `tui/` in the
+repository root.
 
-| Project | Responsibility |
+## SDK layout
+
+| Path | Responsibility |
 |---|---|
-| `tui/Kl.Tui` | Terminal.Gui v2 UI, commands, approvals and terminal rendering |
-| `tui/Kl.Tui.Tests` | TUI, protocol, server and core integration tests |
-| `gui/Kl.Gui` | Avalonia desktop client over `Kl.Client` |
-| `gui/Kl.Gui.Tests` | GUI view-model and service tests |
-| `gui/Kl.Gui.HeadlessTests` | Avalonia headless layout, click and interaction tests for the shell, panels and settings |
-| `gui/Kl.Gui/Views/` | Settings and browser UserControls split out of `MainWindow.axaml` |
-| `sdk/Kl.Client` | JSON-RPC connection, session client, DTOs and endpoint discovery |
+| `sdk/src/lib.rs` | Public module exports |
+| `sdk/src/protocol.rs` | Re-export of `kl-protocol` plus client identity and error constants |
+| `sdk/src/client/` | Core discovery, connection, transport, TLS, JSON-RPC and handshake; split into `mod.rs`, `rpc.rs`, `transport.rs`, `discovery.rs`, `connection.rs` and `tests.rs` |
+| `sdk/src/session/` | Session lifecycle, reconnect, writer lease, event de-duplication, turns, approvals, user input and attachments; split into `mod.rs`, `types.rs`, `connection.rs`, `lease.rs`, `events.rs` and `turns.rs` |
+| `sdk/src/ffi/` | C ABI boundary split into `mod.rs`, `handles.rs`, `options.rs`, `events.rs`, `core.rs`, `session.rs` and `tests.rs` |
 
-The GUI can start the local core as a detached `kl-core --daemon` process; the
-SDK resolves the per-home endpoint from `~/.kl/server.json`, so a second window
-reuses the running core instead of spawning another one. Window close hides the
-GUI (the core keeps running) and the tray quit action calls `kl.shutdown`.
+## Tauri GUI
 
-The TUI and the GUI both use `Kl.Client` and do not own an agent loop.
-`KlSessionClient` supports stdio, local-server connect, attach/replay, sequence
-de-duplication, reconnect from `LastSeq`, protocol-backed rich history and
-read-only observer sessions when another client holds the write lease. The GUI
-adds `gui/Kl.Gui/Services/CoreSessionService.cs`, `CoreSessionPresenter.cs`,
-`CoreProtocolModels.cs` and `ViewModels/MainWindowViewModel.Core.cs`; it renders
-Core sessions and events but keeps provider/model/credential management and all
-execution inside Core.
+`gui/` is the official desktop GUI. It is a Tauri 3 application using the
+bundled CEF/Chromium runtime (`tauri-runtime-cef`) with a
+React/Vite frontend in `gui/src/` and a Rust backend in
+`gui/src-tauri/src/`:
+
+| Path | Responsibility |
+|---|---|
+| `gui/src/App.tsx` | Main React shell: pages, composer, settings, session events and panels |
+| `gui/src/core.ts` | Typed Tauri command/event bridge for Core, state, files, browser and terminal |
+| `gui/src-tauri/src/core.rs` | Connects to `kl-core` through `kl-sdk`, forwards RPCs and emits `core-event` |
+| `gui/src-tauri/src/files.rs` | App state, filesystem, Git, import and PR commands |
+| `gui/src-tauri/src/terminal.rs` | portable-pty terminal sessions |
+| `gui/src-tauri/src/browser.rs` | Embedded browser webview commands |
+
+The Tauri GUI connects to Core through `kl-sdk`; it does not implement an agent
+loop, provider client, policy engine or sandbox. Session state, provider
+calls, tool execution, approvals, audit and persistence stay inside `kl-core`.
+
+## Legacy GUI reference
+
+The previous C# Avalonia implementation (and the `Kl.SdkBridge` P/Invoke
+bridge) was removed after the Tauri GUI reached parity. Design and behavior
+references remain in `docs/gui/` (`mvp-spec.md`, `tauri-parity.md`).
 
 ## Protocol and fixtures
 
-- `schemas/protocol/v1/` — envelope, event and method schemas.
-- `schemas/plugin/manifest-v1.schema.json` — plugin manifest.
-- `tests/fixtures/protocol/` — shared Rust/.NET contract fixtures.
-- `tests/fixtures/providers/` — live-smoke status and recorded fixtures.
-- `tests/fixtures/tls/` — throwaway certificate for the TLS transport test only.
-- `benchmarks/fixtures/` — self-contained task workspaces.
+- `schemas/protocol/v1/`: envelope, event and method schemas.
+- `schemas/plugin/manifest-v1.schema.json`: plugin manifest.
+- `schemas/protocol/v1/fixtures/`: shared protocol contract fixtures.
+- `tests/fixtures/providers/`: live-smoke status and recorded fixtures.
+- `tests/fixtures/tls/`: throwaway certificate for the TLS transport test only.
+- `tests/benchmarks/fixtures/`: self-contained task workspaces.
+- `tests/examples/`: demo task workspaces copied by the scripted demos.
 
 ## Build and release
 
 - Rust: `cargo build --release -p kl-core`.
-- TUI: `dotnet build tui/Kl.Tui/Kl.Tui.csproj`.
-- GUI: `dotnet build gui/Kl.Gui/Kl.Gui.csproj`.
-- Build: `python scripts/build.py` publishes final GUI/TUI files to the `bin`
-  directory under the repository root and stages `kl-core.exe` and
-  `kl-sandbox-runner.exe` next to each client.
-- Packaging: `python scripts/package.py` builds a self-contained release archive
-  (`--gui` adds the Avalonia client under `gui/` on Windows and macOS RIDs).
+- SDK: `cargo build -p kl-sdk`.
+- TUI: `cargo build -p kl-tui`.
+- GUI: `cd gui; npm ci; npm test; npm run tauri -- build --no-bundle`.
+- Build: `python scripts/build.py` publishes final GUI/TUI files to `bin/`
+  and stages `kl-core` and `kl-sandbox-runner` next to each client.
+- Packaging: `python scripts/package.py --rid <rid> --rust-target <target>`
+  builds a release archive; `--gui` adds the Tauri GUI under `gui/` on Windows
+  and macOS RIDs.
 - Release: manual `workflow_dispatch` only, tag `v<version>-rcN`, archives only.

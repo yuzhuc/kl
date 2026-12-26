@@ -130,44 +130,38 @@ pub enum ReviewError {
     #[error("review parse error: {0}")]
     Parse(String),
 }
+pub fn collect_unified_diff(
+    workspace: impl AsRef<Path>,
+    base: Option<String>,
+) -> Result<String, ReviewError> {
+    let workspace = workspace.as_ref();
+    let mut diff = collect_tracked_diff(workspace, base, 3)?;
+    for (path, text) in untracked_files(workspace)? {
+        append_untracked_diff(&mut diff, &path, &text);
+    }
+    Ok(diff)
+}
+
 pub fn collect_context(
     workspace: impl AsRef<Path>,
     base: Option<String>,
 ) -> Result<ReviewContext, ReviewError> {
     let workspace = workspace.as_ref().to_path_buf();
-    let range = base.clone().unwrap_or_else(|| "HEAD".to_owned());
-    let _ = git(&workspace, &["update-index", "--refresh"]);
-    let diff = git(
-        &workspace,
-        &["diff", "--no-ext-diff", "--unified=0", &range],
-    )?;
+    let mut diff = collect_tracked_diff(&workspace, base.clone(), 0)?;
     let mut changed_files = parse_diff(&workspace, &diff);
-    let untracked = git(&workspace, &["ls-files", "--others", "--exclude-standard"])?;
-    let mut diff = diff;
-    for raw in untracked
-        .lines()
-        .map(str::trim)
-        .filter(|line| !line.is_empty())
-    {
-        let path = raw.replace('\\', "/");
+    for (path, text) in untracked_files(&workspace)? {
         if changed_files.iter().any(|file| file.path == path) {
             continue;
         }
-        let full_path = workspace.join(&path);
-        let Ok(text) = std::fs::read_to_string(&full_path) else {
-            continue;
-        };
-        diff.push_str(&format!("\n--- /dev/null\n+++ b/{path}\n"));
-        let mut added = Vec::new();
-        for (index, line) in text.lines().enumerate() {
-            diff.push('+');
-            diff.push_str(line);
-            diff.push('\n');
-            added.push(AddedLine {
+        append_untracked_diff(&mut diff, &path, &text);
+        let added = text
+            .lines()
+            .enumerate()
+            .map(|(index, line)| AddedLine {
                 number: (index + 1) as u32,
                 text: line.to_owned(),
-            });
-        }
+            })
+            .collect();
         changed_files.push(ChangedFile {
             path,
             added,
@@ -180,6 +174,42 @@ pub fn collect_context(
         diff,
         changed_files,
     })
+}
+
+fn collect_tracked_diff(
+    workspace: &Path,
+    base: Option<String>,
+    unified: u32,
+) -> Result<String, ReviewError> {
+    let range = base.unwrap_or_else(|| "HEAD".to_owned());
+    let _ = git(workspace, &["update-index", "--refresh"]);
+    let unified = format!("--unified={unified}");
+    git(workspace, &["diff", "--no-ext-diff", &unified, &range])
+}
+
+fn untracked_files(workspace: &Path) -> Result<Vec<(String, String)>, ReviewError> {
+    let untracked = git(workspace, &["ls-files", "--others", "--exclude-standard"])?;
+    let mut files = Vec::new();
+    for raw in untracked
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+    {
+        let path = raw.replace('\\', "/");
+        if let Ok(text) = std::fs::read_to_string(workspace.join(&path)) {
+            files.push((path, text));
+        }
+    }
+    Ok(files)
+}
+
+fn append_untracked_diff(diff: &mut String, path: &str, text: &str) {
+    diff.push_str(&format!("\n--- /dev/null\n+++ b/{path}\n"));
+    for line in text.lines() {
+        diff.push('+');
+        diff.push_str(line);
+        diff.push('\n');
+    }
 }
 
 fn parse_diff(workspace: &Path, diff: &str) -> Vec<ChangedFile> {

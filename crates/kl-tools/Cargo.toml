@@ -8,6 +8,7 @@ description = "KL built-in tools: files, search, shell and git"
 
 [dependencies]
 kl-policy = { path = "../kl-policy" }
+kl-protocol = { path = "../kl-protocol" }
 kl-exec = { path = "../kl-exec" }
 kl-provider = { path = "../kl-provider" }
 kl-sandbox = { path = "../kl-sandbox" }
@@ -20,6 +21,7 @@ walkdir = "2"
 globset = "0.4"
 similar = "2"
 portable-pty = "0.9"
+image = { version = "0.25", default-features = false, features = ["png"] }
 
 [dev-dependencies]
 tempfile = "3"

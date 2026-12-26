@@ -35,9 +35,10 @@ use windows_sys::Win32::Security::Isolation::{
 };
 use windows_sys::Win32::Security::{
     ACCESS_ALLOWED_ACE, ACE_HEADER, ACL, ACL_REVISION, ACL_SIZE_INFORMATION, AclSizeInformation,
-    AddAce, CONTAINER_INHERIT_ACE, DACL_SECURITY_INFORMATION, EqualSid, FreeSid, GetAce,
-    GetAclInformation, InitializeAcl, OBJECT_INHERIT_ACE, PROTECTED_DACL_SECURITY_INFORMATION,
-    PSID, SECURITY_ATTRIBUTES, SECURITY_CAPABILITIES,
+    AddAce, CONTAINER_INHERIT_ACE, CreateWellKnownSid, DACL_SECURITY_INFORMATION, EqualSid,
+    FreeSid, GetAce, GetAclInformation, InitializeAcl, OBJECT_INHERIT_ACE,
+    PROTECTED_DACL_SECURITY_INFORMATION, PSID, SECURITY_ATTRIBUTES, SECURITY_CAPABILITIES,
+    SECURITY_MAX_SID_SIZE, SID_AND_ATTRIBUTES, WinCapabilityInternetClientSid,
 };
 
 use windows_sys::Win32::System::JobObjects::{
@@ -46,6 +47,7 @@ use windows_sys::Win32::System::JobObjects::{
     SetInformationJobObject, TerminateJobObject,
 };
 use windows_sys::Win32::System::Pipes::CreatePipe;
+use windows_sys::Win32::System::SystemServices::SE_GROUP_ENABLED;
 use windows_sys::Win32::System::Threading::{
     CREATE_NO_WINDOW, CREATE_SUSPENDED, CreateProcessW, DeleteProcThreadAttributeList,
     EXTENDED_STARTUPINFO_PRESENT, GetExitCodeProcess, INFINITE, InitializeProcThreadAttributeList,
@@ -143,7 +145,7 @@ impl SandboxBackend for AppContainerBackend {
         grant_policy(&effective_policy, sid)?;
         grant_program(spec, sid)?;
         grant_program(&runner_spec, sid)?;
-        let mut child = launch(&runner_spec, sid)?;
+        let mut child = launch(&runner_spec, sid, policy.allow_network)?;
         child.cleanup_dirs.push(config_dir);
         Ok(crate::SandboxChild::from_app_container(child))
     }
@@ -609,7 +611,11 @@ fn protect_sensitive_path(path: &Path, sid: PSID) -> Result<(), String> {
     }
     Ok(())
 }
-fn launch(spec: &CommandSpec, sid: &Sid) -> Result<AppContainerChild, SandboxError> {
+fn launch(
+    spec: &CommandSpec,
+    sid: &Sid,
+    allow_network: bool,
+) -> Result<AppContainerChild, SandboxError> {
     let security = SECURITY_ATTRIBUTES {
         nLength: size_of::<SECURITY_ATTRIBUTES>() as u32,
         lpSecurityDescriptor: null_mut(),
@@ -666,10 +672,50 @@ fn launch(spec: &CommandSpec, sid: &Sid) -> Result<AppContainerChild, SandboxErr
         )));
     }
 
+    let mut internet_sid = [0u8; SECURITY_MAX_SID_SIZE as usize];
+    let mut capability_attributes = [SID_AND_ATTRIBUTES {
+        Sid: null_mut(),
+        Attributes: 0,
+    }];
+    let (capabilities_ptr, capability_count) = if allow_network {
+        let mut sid_size = SECURITY_MAX_SID_SIZE;
+        let ok = unsafe {
+            CreateWellKnownSid(
+                WinCapabilityInternetClientSid,
+                null_mut(),
+                internet_sid.as_mut_ptr().cast(),
+                &mut sid_size,
+            )
+        };
+        if ok == 0 {
+            unsafe {
+                DeleteProcThreadAttributeList(attribute_list);
+            }
+            cleanup_handles(
+                stdin_read,
+                stdin_write,
+                stdout_read,
+                stdout_write,
+                stderr_read,
+                stderr_write,
+            );
+            return Err(SandboxError::Spawn(format!(
+                "CreateWellKnownSid failed: {}",
+                last_error()
+            )));
+        }
+        capability_attributes[0] = SID_AND_ATTRIBUTES {
+            Sid: internet_sid.as_mut_ptr().cast(),
+            Attributes: SE_GROUP_ENABLED as u32,
+        };
+        (capability_attributes.as_mut_ptr(), 1)
+    } else {
+        (null_mut(), 0)
+    };
     let capabilities = SECURITY_CAPABILITIES {
         AppContainerSid: sid.ptr(),
-        Capabilities: null_mut(),
-        CapabilityCount: 0,
+        Capabilities: capabilities_ptr,
+        CapabilityCount: capability_count,
         Reserved: 0,
     };
     let attribute_ok = unsafe {

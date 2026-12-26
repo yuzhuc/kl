@@ -1,0 +1,28 @@
+scenario: agent_center
+size: 96x24
+style_fnv64: 34b64938203a137a
+frame:
+  KL  /  Agent command center                                                                   
+  group: workspace  ·  status: all  ·  sort: updated  ·  hidden: off  ·  2 shown                
+                                                                                                
+    ▾ Pinned  1                                      │id: session-alpha                         
+  › ★ Ship agent center  ·  scripted/scripted  ·  12 │name: Ship agent center                   
+    ▾ D:\project  1                                  │workspace: D:\project                     
+    ↳ [subagent] Review tests  ·  scripted/scripted  │provider/model: scripted/scripted         
+                                                     │created: 2026-01-01T00:00:00Z             
+                                                     │updated: 2026-01-03T00:00:00Z             
+                                                     │messages: 12                              
+                                                     │turn: idle                                
+                                                     │archived: false                           
+                                                     │pinned: true                              
+                                                     │hidden: false                             
+                                                     │kind: main                                
+                                                     │parent: (none)                            
+                                                     │                                          
+                                                     │                                          
+                                                     │                                          
+                                                     │                                          
+                                                     │                                          
+                                                     │                                          
+                                                     │                                          
+  ↑↓ · enter resume · n new · / search · tab all · ctrl+g workspace · ? help · esc              

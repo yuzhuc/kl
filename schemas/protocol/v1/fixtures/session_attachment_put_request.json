@@ -1,0 +1,12 @@
+{
+  "jsonrpc": "2.0",
+  "kl_protocol": 1,
+  "id": 11,
+  "method": "session.attachment.put",
+  "params": {
+    "session_id": "session-1",
+    "name": "screen.png",
+    "media_type": "image/png",
+    "data_base64": "iVBORw0KGgo="
+  }
+}

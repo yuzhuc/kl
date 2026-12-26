@@ -1,0 +1,28 @@
+scenario: statusline
+size: 96x24
+style_fnv64: 1356de67159a689e
+frame:
+  KL  /  Status line                                                                            
+  Choose which items appear in the bottom status line.                                          
+                                                                                                
+    ■ model  shown in the bottom status line                                                    
+  › ■ context  shown in the bottom status line                                                  
+    □ goal  shown in the bottom status line                                                     
+    ■ state  shown in the bottom status line                                                    
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+  ↑↓ choose · space toggle · enter save · esc close                                             

@@ -1,0 +1,28 @@
+scenario: plan_update
+size: 80x24
+style_fnv64: 46bf4033a30ddac9
+frame:
+                                                                                
+  >_ KL (v0.1.0)                                                                
+     D:\project                                                                 
+• Updated Plan · 1/3 complete                                                   
+  └ Track the migration without losing transcript context                       
+  ✔ Wire protocol events and session items                                      
+  □ Render plan steps in the TUI transcript                                     
+  □ Verify replay, attach and export paths                                      
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+ › Ask KL to inspect, edit, or test your code.                                  
+? shortcuts · / commands         scripted/scripted · effort medium · ask · ctx -

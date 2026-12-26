@@ -1,47 +1,45 @@
 # KL GUI specification
 
-> Status: implemented Core client and Codex-style desktop shell
+> Status: official GUI implementation contract
 >
-> Baseline: `dev` `55128de` (history squashed 2026-11-25)
+> Stack: Tauri 3 + bundled CEF/Chromium runtime, React/Vite frontend, Rust backend
 >
-> Stack: Avalonia 12.1.4, .NET 10
+> Shared client: `sdk/` (`kl-sdk`) via `gui/src-tauri/src/core.rs`
 >
-> Shared client: `sdk/Kl.Client`
+> Legacy reference: the removed Avalonia + C# bridge; design and behavior notes
+> are kept in this folder
 >
-> Verification: GUI projects `390 passed / 0 failed` (322 view-model/service + 68 headless); TUI `55 passed`
->
-> Product/design authority: [`plan/gui方案.md`](../../plan/gui方案.md); this file remains the GUI implementation and Core-contract reference.
+> Product/design authority: [`plan/gui方案.md`](../plan/gui方案.md); parity ledger: [`tauri-parity.md`](tauri-parity.md); migration state: [`plan/gui-tauri迁移与剩余差异.md`](../plan/gui-tauri迁移与剩余差异.md). This file documents the current Tauri GUI and its Core contract.
 
 ## 1. Goal
 
-`gui/Kl.Gui` is a desktop client for local KL sessions. It uses
-`Kl.Client` and renders protocol events; session state, provider calls, tools,
-policy, sandboxing, approvals, audit and persistence stay inside `kl-core`.
+`gui/` is the official desktop client for local KL sessions. Its Rust
+backend uses `kl-sdk` to connect to `kl-core`, and the React/Vite frontend
+renders protocol events. Session state, provider calls, tools, policy,
+sandboxing, approvals, audit and persistence stay inside `kl-core`.
 
 ## 2. Boundary
 
 - No Agent, Policy, Sandbox, Tool or Audit implementation in `gui/`.
-- No manual JSON-RPC framing in views or view-models.
+- No manual JSON-RPC framing in React components; Core access goes through
+  `gui/src/core.ts` and Tauri commands.
 - No direct provider API calls from the GUI.
 - No direct reads of Core session/event/config files.
-- GUI state lives under `~/.kl/gui`; Core session history comes from
-  `session.history`.
-- Python is build tooling only and is not a runtime dependency.
+- GUI state (`state.json`) lives in the Tauri platform app-data directory; Core
+  session history comes from `session.history`.
+- Python and Node are build tooling only and are not runtime dependencies.
 
 ## 3. Transport and lifecycle
 
-`CoreSessionService` owns the complete Core session lifecycle. `Kl.Client`
-selects stdio or a discovered local server. The SDK provides attach/replay,
-`session_id + seq` de-duplication, reconnect from LastSeq, writer lease and
-read-only observer sessions.
+`gui/src-tauri/src/core.rs` owns the Core connection. It uses `kl-sdk`
+to start or connect to `kl-core`, performs `kl.handshake`, forwards RPCs and
+emits `core-event` notifications to the React frontend. `kl-sdk` provides stdio,
+local-server and TCP/TLS primitives, attach/replay, `session_id + seq`
+de-duplication, writer leases and read-only observer sessions.
 
-The local core normally runs as a detached `kl-core --daemon` process. The GUI
-publishes the per-home endpoint through `~/.kl/server.json`, reuses a live daemon
-and starts one when needed. Closing the window hides the GUI to the tray; the
-tray icon toggles visibility (raising the window when it is covered) and its
-quit action sends `kl.shutdown` before exiting the UI. `--tray` starts hidden
-for login startup, which writes HKCU Run on Windows, an autostart entry on Linux
-or a LaunchAgent on macOS.
+The current Tauri GUI uses a local `kl-core` child over stdio. The legacy
+`gui/` reference kept detached `kl-core --daemon` reuse, close-to-tray behavior
+and login startup; those lifecycle features are still pending in `gui/`.
 
 When the transport drops, the GUI retries by itself: four attempts with
 backoff. On the local-server transport it re-attaches and replays events after
@@ -71,11 +69,9 @@ re-takes the write lease without reopening the session.
   tabs, a tab strip, and collapse controls. It docks on the right by default at
   462px (260px when docked at the bottom) and resizes between 320/180px and
   600px while the chat keeps a 352px minimum width.
-- Browser tabs render through WebView2 with an address pill, Codex-style open
-  and search cards, URL/search/file-path input and local file support. The
-  profile lives in `~/.kl/gui/webview2`, separate from the user's Edge profile;
-  the runtime is preinstalled on Windows 11.
-- Terminal tabs keep the local ConPTY lifecycle, multiple shells and their
+- Browser tabs use the Tauri embedded webview with an address pill, open/search
+  cards and URL/search/file-path input.
+- Terminal tabs use the local portable-pty lifecycle, multiple shells and their
   process lifetimes.
 - Opening, collapsing and resizing are animated, and dragging the splitter
   grabs the live extent so a closing panel can be caught mid-animation.
@@ -165,9 +161,9 @@ re-takes the write lease without reopening the session.
 | ContextCompacted | Add compact summary item |
 | Error | Add error item; connection loss raises the Core banner |
 
-Events arrive off the UI thread and are marshalled with
-`Dispatcher.UIThread.Post`. Tool events carry `CallId` and are routed per call,
-so overlapping tools keep independent cards, output and status.
+Events arrive from Tauri as `core-event` notifications and are applied to React
+state on the frontend. Tool events carry `CallId` and are routed per call, so
+overlapping tools keep independent cards, output and status.
 
 ## 9. Settings, plugins and automation
 
@@ -206,16 +202,19 @@ so overlapping tools keep independent cards, output and status.
 - About: version, privacy and the Core/GUI split.
 - Library: local prompt/note entries stored in GUI state, insertable into the
   composer. It is GUI-local by design; Core owns session data only.
-- Localization: all GUI copy is bilingual (zh-Hans / English) through
-  `Resources/i18n/catalog.json`; XAML uses `{DynamicResource S.xxxx}` and C#
-  uses `Loc.T`/`Loc.F`. The language follows the system UI by default and
-  switches live from Appearance. Core payloads, user data, paths, protocol
-  values and model prompts are not translated.
+- Localization: GUI copy is bilingual (zh-Hans / English) through the Tauri
+  frontend i18n packs under `gui/src/i18n/`. The language follows the
+  system UI by default and switches live from Appearance. Core payloads, user
+  data, paths, protocol values and model prompts are not translated.
 - Plugins: shared `~/.kl/plugins` catalog and explicit import/open-directory
   actions.
 - Automation: tasks run through temporary Core sessions; results stay bounded.
 
 ## 10. Current work status
+
+The rows below track the Codex-style feature set inherited from the legacy
+Avalonia reference. The official build and release path is `gui/`; legacy
+tray/daemon/login-startup items remain reference-only until ported.
 
 | Work | Status |
 |---|---|
@@ -226,7 +225,7 @@ so overlapping tools keep independent cards, output and status.
 | G5 Approval/cancel/error | Done |
 | G6 Settings/status | Done for current Core-backed scope |
 | G7 Ruler, Markdown code, drag/drop and previews | Done |
-| G8 Tests/local build | Done: GUI test suites pass (view-model/service plus Avalonia headless layout, click and language-switch flows), `bin/gui` build available |
+| G8 Tests/local build | Tauri build passes `npm test`, `npm run build`, `cargo test --manifest-path src-tauri/Cargo.toml`; `bin/gui` build is produced by `scripts/build.py` |
 | G9 Release archive and automatic reconnect UX | Done: auto reconnect with backoff, observer takeover, `--gui` release packaging on win-x64, win-arm64 and osx-arm64 |
 | G10 Parallel tools, model/key settings, library and motion | Done: per-`CallId` tool routing, Core-backed model/API-key form, local library page, activity chevron rotation, panel/menu/dialog fades, page fades, pulsing run state, sidebar section height animation |
 | G11 Composer `/` and `@` menus | Done: slash commands with Core actions, workspace file mentions with prefix ranking, keyboard and click selection |
@@ -243,15 +242,16 @@ so overlapping tools keep independent cards, output and status.
 | G22 Localization | Done: complete zh-Hans / English catalog, live switching from Appearance, system-language default, migrated state values (approval mode, automation status, timestamps) and an i18n checker |
 | G23 Composer reasoning effort | Done: per-turn `reasoning_effort` through `turn.start`, tiers generated from the model's `reasoning_efforts` (with fallback), per-model saved choice in GUI state, raw-id labels, strength-coloured text, a fixed effort slot in a centred chip and a self-sizing model list |
 | G24 Right-hand browser/terminal panel | Done: browser tabs over WebView2 with an isolated profile, terminal tabs over ConPTY, tab strip and collapse controls, right/bottom docking with drag-to-resize |
-| G25 Background core, tray and login startup | Done: detached `kl-core --daemon` with per-home discovery and reuse, close-to-tray, tray toggle/raise, tray quit stopping Core, Windows/Linux/macOS login entries launching `--tray`; tray verified on Windows, login entries not yet verified on real hosts |
+| G25 Background core, tray and login startup | Migrated to `gui/`: tray icon/menu, close-to-tray with confirm modal, `--tray` quiet start, `--new-window`, file-lock single instance, login startup (Run key / XDG autostart / LaunchAgent), per-platform reduce-motion query. Frontend staged splash overlay (hidden on tray/smoke/capture) plus Rust automation scheduler and structured settings panes migrated; see `docs/gui/tauri-parity.md` |
 
 ## 11. Verification
 
 Run from the repository root:
 
 ```powershell
-dotnet test kl.sln -c Release --nologo
 python scripts/build.py
+cargo test --manifest-path gui/src-tauri/Cargo.toml
+(Set-Location gui; npm test; npm run build)
 bin\gui\kl.exe
 ```
 
@@ -265,3 +265,4 @@ Required checks before release:
 - Core disconnect/retry and observer state;
 - Windows x64 package smoke;
 - scripted-provider end-to-end smoke (send, tool row, expanded Shell panel).
+

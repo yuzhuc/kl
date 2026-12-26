@@ -1,6 +1,6 @@
 ---
 title: 架構
-description: KL 如何隔離 Rust Core、C# 用戶端和模型供應商。
+description: KL 如何隔離 Rust Core、SDK 用戶端和模型供應商。
 sidebar:
   order: 1
 ---
@@ -8,21 +8,25 @@ sidebar:
 ## 程序模型
 
 ```text
-TUI（C#）       GUI（C#）       無介面 / CI
-    \              |              /
-     +--------- Kl.Client -------+
+TUI (tui/)       GUI (gui/)       Headless / CI
+    \                  /                      |
+     +-------- kl-sdk (Rust) -----------------+
                     |
-        JSON-RPC 2.0 / stdio 或本機通訊端
+        JSON-RPC 2.0 over stdio or local socket
+          (optional TCP/TLS remote Core)
                     |
-              Rust Core（kl-core）
-   工作階段 / 代理 / 工具 / 策略 / 沙箱 / 稽核
+              Rust Core (kl-core)
+   sessions / agent / tools / policy / sandbox / audit
                     |
-        模型 API、MCP 伺服器和外掛
+       provider APIs, MCP servers and plugins
 ```
 
-Rust Core 是可信任的執行邊界。對協定用戶端而言，只有 Core 會執行工具、呼叫模型、
-寫入工作階段或評估策略。C# TUI、GUI 和無介面用戶端透過 `Kl.Client` 發起請求並
-呈現事件。
+Rust Core 是可信任的執行邊界。對協定用戶端而言，只有 Core 會執行工具、呼叫模型、寫入
+工作階段或評估策略。原生 Rust TUI 和 Tauri GUI 的 Rust 後端都使用 `kl-sdk`；無介面
+用戶端也可以直接使用 `kl-sdk` 發起請求並呈現事件。
+
+正式桌面用戶端是 `gui/` 中的 Tauri 2 應用程式：前端使用 React/Vite，Rust 後端透過
+`kl-sdk` 連接 Core。舊版 Avalonia 實作保留在 `gui/`，僅供參考，不參與正式建置與發行。
 
 GUI 的內建終端機是例外：它是由用戶端直接啟動的使用者互動式 Shell，不受 KL
 沙箱、核准或稽核保護。
@@ -44,13 +48,17 @@ GUI 的內建終端機是例外：它是由用戶端直接啟動的使用者互�
 | `kl-exec` | 工具使用的命令規格與執行後端 |
 | `kl-review` | 審查模式、嚴重層級與發現項目 |
 | `kl-index` | 倉庫符號索引與索引檔案 |
+| `sdk/` (`kl-sdk`) | Rust 傳輸、握手、工作階段生命週期、重連和 C ABI |
+| `kl-tui` | 基於 `kl-sdk` 的原生 Ratatui 終端機介面 |
 
-## C# 用戶端
+## 用戶端
 
-- `Kl.Client` 提供傳輸、請求/回應、工作階段狀態和事件串流。
-- `Kl.Tui` 提供 Terminal.Gui v2 聊天介面、核准和斜線命令。
-- `Kl.Gui` 是 Avalonia 桌面用戶端，提供工作階段、工具活動、模型控制、設定、
-  瀏覽器面板和本機終端機分頁。
+- `kl-sdk` 提供原生 Rust 傳輸、請求/回應、工作階段狀態和事件串流，原始碼拆分為
+  `client`、`session`、`protocol` 和 `ffi` 模組。
+- `kl-tui` 提供 Ratatui 終端機聊天介面、核准和斜線命令。
+- `gui/` 是正式 Tauri 2 + React/Vite 桌面用戶端；`gui/src-tauri/src/`
+  中的 Rust 後端透過 `kl-sdk` 連接 Core，並向 React 前端傳送事件。
+- `gui/` 是舊版 Avalonia + C# 橋接參考專案。
 
 ## 協定與工作階段
 

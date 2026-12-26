@@ -1,0 +1,32 @@
+scenario: approval
+size: 90x28
+style_fnv64: 31b19ece6e59947c
+frame:
+                                                                                          
+  >_ KL (v0.1.0)                                                                          
+     D:\project                                                                           
+                                                                                          
+                                                                                          
+                                                                                          
+      ╭ Action required ───────────────────────────────────────────────────────────╮      
+      │shell  run tests                                                            │      
+      │resource: cargo test                                                        │      
+      │reason: verify the patch                                                    │      
+      │ cargo test --workspace                                                     │      
+      │                                                                            │      
+      │                                                                            │      
+      │                                                                            │      
+      │                                                                            │      
+      │                                                                            │      
+      │   1. Allow                                                                 │      
+      │ › 2. Allow for this session                                                │      
+      │   3. No, continue without running it                                       │      
+      │   4. No, and tell KL what to do differently                                │      
+      │y allow · a/s session · d deny · n/c cancel · ←/→ choose · enter confirm    │      
+      ╰────────────────────────────────────────────────────────────────────────────╯      
+                                                                                          
+                                                                                          
+                                                                                          
+                                                                                          
+ › Ask KL to inspect, edit, or test your code.                                            
+? shortcuts · / commands                   scripted/scripted · effort medium · ask · ctx -

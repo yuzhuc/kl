@@ -1,0 +1,28 @@
+scenario: ps
+size: 96x24
+style_fnv64: 0903cd366d1787ed
+frame:
+  KL  /  Background processes                                                                   
+                                                                                                
+    proc-1 · running  cargo test --workspace · PID 1420 · PTY                                   
+  › proc-2 · exited (0)  git status --short · PID 1392                                          
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+  ↑↓ choose · enter terminal · r refresh · /stop stop all · esc close                           

@@ -1,6 +1,6 @@
 # CC-Switch CLI 设置页与供应商页参考
 
-> Status: external settings-page reference, not a KL implementation specification. Current KL settings UI lives in `gui/Kl.Gui/MainWindow.axaml` and `ViewModels/MainWindowViewModel.Settings.cs`; the Terminal.Gui TUI edits configuration through CLI subcommands (`kl provider|model|config|plugin`).
+> Status: external settings-page reference, not a KL implementation specification. The official KL settings UI lives in `gui/src/App.tsx`; the native Ratatui TUI exposes configuration through CLI subcommands and in-app overlays (`kl provider|model|config|plugin`). The legacy Avalonia settings page in `gui/` remains a reference.
 
 
 > 参考对象：`SaladDay/cc-switch-cli`  
@@ -563,8 +563,9 @@ KL 建议：
 
 本参考只用于 GUI 设置页；TUI 没有设置页（`/settings` 只打印 CLI 入口提示）。
 
-- `gui/Kl.Gui/`：设置页状态、导航、表单与展示；
-- `gui/Kl.Gui.Tests/`：设置页视图模型与解析逻辑测试；
+- `gui/src/App.tsx`：设置页状态、导航、表单与展示；
+- `gui/src-tauri/src/core.rs`：通过 `kl-sdk` 访问 Core；
+- `gui/src/core.ts`：前端调用 Core RPC 的桥接层；
 - 复用现有 Core 方法：
   - `provider.list`
   - `provider.upsert`
@@ -572,7 +573,7 @@ KL 建议：
   - `provider.set_enabled`
   - `config.set_default_model`
 
-不要在 C# 重复实现 TOML 解析/写盘，不要把 base URL 拼接逻辑放进 Rust Core。
+不要在 GUI 重复实现 TOML 解析/写盘，不要把 base URL 拼接逻辑放进 Rust Core。
 
 ---
 
@@ -580,7 +581,7 @@ KL 建议：
 
 ### 布局
 
-- [ ] `kl` 默认进入 Terminal.Gui 聊天页；
+- [ ] `kl` 默认进入原生 Ratatui 聊天页；
 - [ ] GUI 用 Ctrl+, 打开设置页；
 - [ ] 设置页为左导航 + 右内容，导航分 个人 / 集成 / 编码；
 - [ ] 左栏包含模型、提供商、插件等分页；

@@ -473,9 +473,16 @@ fn find_rollout(home: &Path, id: &str) -> std::path::PathBuf {
 }
 
 fn rollout_meta(rollout_text: &str) -> Value {
-    let line = rollout_text.lines().next().expect("meta line");
-    let value: Value = serde_json::from_str(line).expect("meta json");
-    value["meta"].clone()
+    // The store appends the newest meta line; readers take the last one.
+    let line = rollout_text
+        .lines()
+        .rev()
+        .find_map(|line| {
+            let value: Value = serde_json::from_str(line).ok()?;
+            (value.get("type").and_then(Value::as_str) == Some("meta")).then_some(value)
+        })
+        .expect("meta line");
+    line["meta"].clone()
 }
 
 #[test]
@@ -529,5 +536,225 @@ scripted_path = "script.json"
         "{listed}"
     );
     assert!(home.join("archived_sessions").read_dir().unwrap().count() == 0);
+    core.shutdown();
+}
+fn write_scripted_config(root: &Path, script: &str) -> std::path::PathBuf {
+    std::fs::write(root.join("script.json"), script).unwrap();
+    let config = root.join("kl.toml");
+    std::fs::write(
+        &config,
+        r#"
+[agent]
+provider = "scripted"
+model = "scripted"
+scripted_path = "script.json"
+max_iterations = 4
+"#,
+    )
+    .unwrap();
+    config
+}
+
+#[test]
+fn session_history_pagination_prompt_search_and_rewind_work() {
+    let temp = tempfile::tempdir().unwrap();
+    let workspace = temp.path().join("workspace");
+    std::fs::create_dir_all(&workspace).unwrap();
+    let config = write_scripted_config(
+        temp.path(),
+        r#"[{"text":"first reply"},{"text":"second reply"},{"text":"third reply"}]"#,
+    );
+    let home = temp.path().join("home");
+    let mut core = CoreProcess::start(&config, &home);
+    core.request("kl.handshake", handshake_params());
+    let created = core.request(
+        "session.create",
+        json!({"workspace": workspace.to_string_lossy()}),
+    );
+    let session_id = created["result"]["session_id"].as_str().unwrap().to_owned();
+
+    for prompt in ["first prompt", "second prompt"] {
+        let started = core.request(
+            "turn.start",
+            json!({"session_id": session_id, "prompt": prompt}),
+        );
+        assert!(started.get("error").is_none(), "{started}");
+        let completed = core.wait_for_turn();
+        assert_eq!(event_type(&completed), Some("turn.completed"));
+    }
+
+    let full = core.request(
+        "session.history",
+        json!({"session_id": session_id, "limit": 20}),
+    );
+    let messages = full["result"]["messages"].as_array().unwrap();
+    assert_eq!(messages.len(), 4, "{full}");
+    let second_reply = messages
+        .iter()
+        .filter(|entry| entry["role"] == "assistant")
+        .filter_map(|entry| entry["text"].as_str())
+        .nth(1)
+        .expect("second assistant reply")
+        .to_owned();
+    let second_seq = messages
+        .iter()
+        .find(|entry| entry["role"] == "user" && entry["text"] == "second prompt")
+        .and_then(|entry| entry["seq"].as_u64())
+        .expect("second user seq");
+
+    let latest = core.request(
+        "session.history",
+        json!({"session_id": session_id, "limit": 2}),
+    );
+    assert_eq!(latest["result"]["messages"].as_array().unwrap().len(), 2);
+    let before_seq = latest["result"]["next_before_seq"].as_u64().unwrap();
+    let older = core.request(
+        "session.history",
+        json!({"session_id": session_id, "limit": 10, "before_seq": before_seq}),
+    );
+    assert_eq!(older["result"]["messages"].as_array().unwrap().len(), 2);
+    assert_eq!(older["result"]["messages"][0]["text"], "first prompt");
+
+    let item_page = core.request(
+        "session.item.list",
+        json!({"session_id": session_id, "limit": 2}),
+    );
+    let items = item_page["result"]["items"].as_array().unwrap();
+    assert_eq!(items.len(), 2, "{item_page}");
+    assert_eq!(items[0]["payload"]["type"], "user_message");
+    assert_eq!(items[1]["payload"]["type"], "agent_message");
+    let cursor = item_page["result"]["next_cursor"].as_str().unwrap();
+    let older_items = core.request(
+        "session.item.list",
+        json!({"session_id": session_id, "limit": 2, "cursor": cursor}),
+    );
+    assert_eq!(
+        older_items["result"]["items"].as_array().unwrap().len(),
+        2,
+        "{older_items}"
+    );
+    let item_id = items[1]["item_id"].as_str().unwrap();
+    let item = core.request(
+        "session.item.read",
+        json!({"session_id": session_id, "item_id": item_id}),
+    );
+    assert_eq!(item["result"]["item"]["item_id"], item_id, "{item}");
+    assert_eq!(item["result"]["item"]["payload"]["text"], second_reply);
+
+    let rewound = core.request(
+        "session.rewind",
+        json!({"session_id": session_id, "from_seq": second_seq}),
+    );
+    assert!(rewound.get("error").is_none(), "{rewound}");
+    assert_eq!(rewound["result"]["prompt"], "second prompt");
+    assert_eq!(rewound["result"]["from_seq"], second_seq);
+
+    let after = core.request(
+        "session.history",
+        json!({"session_id": session_id, "limit": 20}),
+    );
+    let messages = after["result"]["messages"].as_array().unwrap();
+    assert_eq!(messages.len(), 2, "{after}");
+    assert_eq!(messages[0]["text"], "first prompt");
+    assert!(
+        messages
+            .iter()
+            .all(|entry| entry["text"] != "second prompt")
+    );
+
+    let page = core.request(
+        "prompt.history.search",
+        json!({"query": "PROMPT", "cursor": 0, "limit": 1}),
+    );
+    let entries = page["result"]["entries"].as_array().unwrap();
+    assert_eq!(entries.len(), 1, "{page}");
+    assert_eq!(entries[0]["text"], "second prompt");
+    assert_eq!(page["result"]["next_cursor"], 1);
+    let rest = core.request(
+        "prompt.history.search",
+        json!({"query": "prompt", "cursor": 1, "limit": 10}),
+    );
+    assert_eq!(rest["result"]["entries"][0]["text"], "first prompt");
+    assert!(rest["result"].get("next_cursor").is_none());
+    core.shutdown();
+}
+
+#[test]
+fn session_list_filters_sorts_searches_and_paginates() {
+    let temp = tempfile::tempdir().unwrap();
+    let workspace_a = temp.path().join("workspace-a");
+    let workspace_b = temp.path().join("workspace-b");
+    std::fs::create_dir_all(&workspace_a).unwrap();
+    std::fs::create_dir_all(&workspace_b).unwrap();
+    let config = write_scripted_config(temp.path(), r#"[{"text":"unused"}]"#);
+    let home = temp.path().join("home");
+    let mut core = CoreProcess::start(&config, &home);
+    core.request("kl.handshake", handshake_params());
+
+    let mut ids = Vec::new();
+    for (workspace, name) in [
+        (&workspace_a, "charlie"),
+        (&workspace_b, "alpha"),
+        (&workspace_a, "bravo"),
+    ] {
+        let created = core.request(
+            "session.create",
+            json!({"workspace": workspace.to_string_lossy()}),
+        );
+        let id = created["result"]["session_id"].as_str().unwrap().to_owned();
+        let renamed = core.request("session.rename", json!({"session_id": id, "name": name}));
+        assert!(renamed.get("error").is_none(), "{renamed}");
+        ids.push(id);
+    }
+
+    let page = core.request("session.list", json!({"sort": "title", "limit": 2}));
+    let sessions = page["result"]["sessions"].as_array().unwrap();
+    assert_eq!(sessions[0]["task"], "alpha");
+    assert_eq!(sessions[1]["task"], "bravo");
+    assert_eq!(page["result"]["next_cursor"], 2);
+    let rest = core.request(
+        "session.list",
+        json!({"sort": "title", "cursor": 2, "limit": 2}),
+    );
+    assert_eq!(rest["result"]["sessions"][0]["task"], "charlie");
+    assert!(rest["result"].get("next_cursor").is_none());
+
+    let scoped = core.request(
+        "session.list",
+        json!({"workspace": workspace_a.to_string_lossy(), "archived": false, "sort": "title"}),
+    );
+    let names = scoped["result"]["sessions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|session| session["task"].as_str().unwrap())
+        .collect::<Vec<_>>();
+    assert_eq!(names, vec!["bravo", "charlie"]);
+
+    let archived = core.request(
+        "session.archive",
+        json!({"session_id": ids[0], "archived": true}),
+    );
+    assert_eq!(archived["result"]["archived"], true);
+    let archived_list = core.request("session.list", json!({"archived": true}));
+    assert_eq!(
+        archived_list["result"]["sessions"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+    let active_list = core.request("session.list", json!({"archived": false}));
+    assert!(
+        active_list["result"]["sessions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|session| session["session_id"] != ids[0])
+    );
+    let searched = core.request("session.list", json!({"query": "bravo", "archived": false}));
+    let found = searched["result"]["sessions"].as_array().unwrap();
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0]["task"], "bravo");
     core.shutdown();
 }

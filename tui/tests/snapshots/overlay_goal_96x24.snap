@@ -1,0 +1,28 @@
+scenario: goal
+size: 96x24
+style_fnv64: d9ab527b5a544c3b
+frame:
+  KL  /  Session goal                                                                           
+                                                                                                
+    resume  Continue the active goal                                                            
+  › edit  Change objective or token budget                                                      
+    clear  Remove the active goal                                                               
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+  ↑↓ choose · enter run · r refresh · esc close                                                 

@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parent.parent
 
 
 def parse_args() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="Launch and close a packaged KL GUI in isolation.")
+    parser = argparse.ArgumentParser(description="Launch and close a packaged KL Tauri GUI in isolation.")
     parser.add_argument("--rid", required=True)
     parser.add_argument("--output")
     return parser.parse_args()

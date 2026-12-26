@@ -1,13 +1,59 @@
+use crate::permissions::sandbox_policy;
 use crate::shell::{apply_env_policy, describe_output};
 use crate::{PolicyRequest, Tool, ToolContext, ToolError, ToolOutcome, string_arg, truncate_text};
 use kl_exec::CommandSpec;
 use kl_policy::{Action, Effect};
-use kl_sandbox::SandboxPolicy;
 use serde_json::{Value, json};
 use std::fs;
 use std::path::{Path, PathBuf};
 
 pub struct WorktreeTool;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WorktreeEntry {
+    pub name: String,
+    pub path: String,
+    pub head: String,
+    pub branch: Option<String>,
+}
+
+pub fn parse_worktree_entries(workspace: &Path, output: &str) -> Vec<WorktreeEntry> {
+    let root = workspace.join(".kl").join("worktrees");
+    output
+        .split("\n\n")
+        .filter_map(|block| {
+            let mut path = None;
+            let mut head = String::new();
+            let mut branch = None;
+            for line in block.lines() {
+                if let Some(value) = line.strip_prefix("worktree ") {
+                    path = Some(value.trim().to_owned());
+                } else if let Some(value) = line.strip_prefix("HEAD ") {
+                    head = value.trim().to_owned();
+                } else if let Some(value) = line.strip_prefix("branch ") {
+                    let value = value.trim();
+                    branch = Some(
+                        value
+                            .strip_prefix("refs/heads/")
+                            .unwrap_or(value)
+                            .to_owned(),
+                    );
+                }
+            }
+            let path = PathBuf::from(path?);
+            if !path.starts_with(&root) {
+                return None;
+            }
+            let name = path.file_name()?.to_str()?.to_owned();
+            Some(WorktreeEntry {
+                name,
+                path: path.to_string_lossy().into_owned(),
+                head,
+                branch,
+            })
+        })
+        .collect()
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum WorktreeAction {
@@ -326,7 +372,7 @@ fn git_spec(context: &ToolContext<'_>, args: Vec<String>) -> CommandSpec {
 }
 
 fn run(context: &ToolContext<'_>, spec: &CommandSpec) -> Result<kl_exec::CommandOutput, ToolError> {
-    let policy = SandboxPolicy::workspace(context.policy.workspace());
+    let policy = sandbox_policy(context.policy);
     context
         .sandbox
         .run(spec, context.cancel, &policy)
@@ -375,6 +421,12 @@ mod tests {
             sandbox: Arc::new(SandboxManager::policy_only()),
             timeout: Duration::from_secs(20),
             max_output_bytes: 64 * 1024,
+            turn_id: "turn-1",
+            call_id: "call-1",
+            session_id: "session-1",
+            prompt_cache_key: None,
+            input: None,
+            permissions: None,
         }
     }
 
@@ -409,6 +461,29 @@ mod tests {
                 .action,
             Action::GitRead
         );
+    }
+
+    #[test]
+    fn parses_managed_entries_and_ignores_unmanaged_paths() {
+        let workspace = tempfile::tempdir().unwrap();
+        let root = workspace.path().join(".kl").join("worktrees");
+        let feature = root.join("feature");
+        let detached = root.join("detached");
+        let outside = workspace.path().join("outside");
+        let output = format!(
+            "worktree {}\nHEAD abc123\nbranch refs/heads/main\n\nworktree {}\nHEAD def456\ndetached\n\nworktree {}\nHEAD ignored\n",
+            feature.display(),
+            detached.display(),
+            outside.display()
+        );
+        let entries = parse_worktree_entries(workspace.path(), &output);
+        assert_eq!(entries.len(), 2);
+        assert_eq!(entries[0].name, "feature");
+        assert_eq!(entries[0].head, "abc123");
+        assert_eq!(entries[0].branch.as_deref(), Some("main"));
+        assert_eq!(entries[1].name, "detached");
+        assert_eq!(entries[1].head, "def456");
+        assert_eq!(entries[1].branch, None);
     }
 
     #[test]

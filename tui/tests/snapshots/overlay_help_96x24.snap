@@ -1,0 +1,28 @@
+scenario: help
+size: 96x24
+style_fnv64: 2064d9bfa1f9c960
+frame:
+  KL  /  Keyboard shortcuts                                                                     
+                                                                                                
+  LLM coding agent in the terminal                                                              
+                                                                                                
+  Enter send/steer                                                                              
+  Ctrl+O copy                                                                                   
+  Ctrl+T transcript                                                                             
+  F3 find                                                                                       
+  Esc close                                                                                     
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+  ↑↓ scroll · esc close                                                                         

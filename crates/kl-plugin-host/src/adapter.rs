@@ -111,6 +111,10 @@ impl Tool for SidecarTool {
         self.parameters.clone()
     }
 
+    fn defer_loading(&self) -> bool {
+        true
+    }
+
     fn policy_request(&self, _args: &Value) -> Result<PolicyRequest, ToolError> {
         Ok(PolicyRequest {
             action: Action::Plugin,

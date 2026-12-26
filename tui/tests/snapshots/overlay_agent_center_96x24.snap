@@ -1,0 +1,28 @@
+scenario: agent_center
+size: 96x24
+style_fnv64: e334d4eeffbf8275
+frame:
+  KL  /  Agent command center                                                                   
+  group: workspace  ·  status: all  ·  sort: updated  ·  hidden: off  ·  2 shown                
+                                                                                                
+    Ship release notes  ready · D:\project · scripted/scripted                                  
+  › ↳ [subagent] Review tests  needs you · waiting approval                                     
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+  ↑↓ move · enter resume · n new · / search · tab status · ctrl+g group · esc close             

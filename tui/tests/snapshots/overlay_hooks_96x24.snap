@@ -1,0 +1,28 @@
+scenario: hooks
+size: 96x24
+style_fnv64: 9e34101fc8e188a2
+frame:
+  KL  /  Lifecycle hooks                                                                        
+                                                                                                
+    pre_tool_use  cargo fmt check · 10s timeout                                                 
+  › post_tool_use  audit wrapper · enabled                                                      
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+  ↑↓ browse · enter inspect · r refresh · esc close                                             

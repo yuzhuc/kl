@@ -45,6 +45,66 @@ url = "https://gateway.example/custom/responses"
 }
 
 #[test]
+fn project_document_discovery_settings_load_and_use_defaults() {
+    let temp = tempfile::tempdir().unwrap();
+    let config_path = temp.path().join("config.toml");
+    std::fs::write(
+        &config_path,
+        r#"
+[agent]
+project_doc_max_bytes = 4096
+project_doc_fallback_filenames = ["RULES.md", "GUIDE.md"]
+project_root_markers = [".repo-root"]
+"#,
+    )
+    .unwrap();
+    let config = Config::load(&config_path).unwrap();
+    assert_eq!(config.agent.project_doc_max_bytes, 4096);
+    assert_eq!(
+        config.agent.project_doc_fallback_filenames,
+        ["RULES.md", "GUIDE.md"]
+    );
+    assert_eq!(config.agent.project_root_markers, [".repo-root"]);
+    let redacted = config.redacted();
+    assert_eq!(redacted["agent"]["project_doc_max_bytes"], 4096);
+    assert_eq!(
+        redacted["agent"]["project_doc_fallback_filenames"][0],
+        "RULES.md"
+    );
+
+    std::fs::write(&config_path, "").unwrap();
+    let defaults = Config::load(&config_path).unwrap();
+    assert_eq!(
+        defaults.agent.project_doc_max_bytes,
+        kl_agent::DEFAULT_PROJECT_DOC_MAX_BYTES
+    );
+    assert!(defaults.agent.project_doc_fallback_filenames.is_empty());
+    assert_eq!(defaults.agent.project_root_markers, [".git"]);
+}
+
+#[test]
+fn configured_project_root_markers_bound_trust_lookup() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().join("repo");
+    let workspace = root.join("crates").join("app");
+    std::fs::create_dir_all(&workspace).unwrap();
+    std::fs::write(root.join(".repo-root"), "").unwrap();
+    let mut config = Config::default();
+    config.projects.insert(
+        root.to_string_lossy().into_owned(),
+        ProjectConfig {
+            trust_level: Some("trusted".to_owned()),
+        },
+    );
+    assert!(!config.project_trusted(&workspace));
+    config.agent.project_root_markers = vec![".repo-root".to_owned()];
+    assert!(config.project_trusted(&workspace));
+
+    config.agent.project_root_markers.clear();
+    assert!(!config.project_trusted(&workspace));
+}
+
+#[test]
 fn incomplete_urls_are_rejected() {
     assert!(!is_complete_url("http://"));
     assert!(!is_complete_url("http:///v1/chat"));
@@ -84,6 +144,44 @@ max_output_tokens = 100
     std::fs::write(&provider_path, provider).unwrap();
     let error = ProviderCatalog::load(&config, temp.path(), temp.path()).unwrap_err();
     assert!(matches!(error, ConfigError::InvalidMaxOutput { .. }));
+}
+
+#[test]
+fn provider_file_capability_override_is_loaded() {
+    let temp = tempfile::tempdir().unwrap();
+    let config_path = temp.path().join("config.toml");
+    std::fs::write(
+        &config_path,
+        r#"
+[providers.test]
+enabled = true
+path = "test.toml"
+"#,
+    )
+    .unwrap();
+    std::fs::write(
+        temp.path().join("test.toml"),
+        r#"
+[protocols]
+openai-chat = "https://example.test/chat"
+[[models]]
+id = "custom-chat"
+protocol = "openai-chat"
+context_window = 1000
+compact_threshold = 0.5
+max_output_tokens = 100
+capabilities = { tools = true, parallel_tools = true, output_verbosity = true }
+"#,
+    )
+    .unwrap();
+    let config = Config::load(&config_path).unwrap();
+    let catalog = ProviderCatalog::load(&config, temp.path(), temp.path()).unwrap();
+    let capabilities = catalog.providers[0].models[0].capabilities();
+    assert_eq!(
+        capabilities.names(),
+        ["tools", "parallel_tools", "output_verbosity"]
+    );
+    assert!(!capabilities.vision);
 }
 
 #[test]
@@ -312,6 +410,7 @@ fn provider_upsert_persists_model_enabled_and_reasoning() {
         ReasoningEffort::Medium,
         ReasoningEffort::High,
         ReasoningEffort::Max,
+        ReasoningEffort::Persistent,
     ];
 
     provider_upsert(&config_path, &params).unwrap();
@@ -328,7 +427,8 @@ fn provider_upsert_persists_model_enabled_and_reasoning() {
             "low".to_owned(),
             "medium".to_owned(),
             "high".to_owned(),
-            "max".to_owned()
+            "max".to_owned(),
+            "persistent".to_owned()
         ]
     );
     assert!(matches!(
@@ -481,6 +581,84 @@ note = "keep-model"
             assert!(!name.contains(".tmp"), "temporary file left behind: {name}");
         }
     }
+}
+
+#[test]
+fn provider_model_upsert_preserves_siblings_unknown_fields_and_capabilities() {
+    let temp = tempfile::tempdir().unwrap();
+    let config_path = temp.path().join("config.toml");
+    let provider_dir = temp.path().join("providers");
+    std::fs::create_dir_all(&provider_dir).unwrap();
+    std::fs::write(
+        &config_path,
+        r#"
+[providers.opencode]
+enabled = true
+path = "providers/opencode.toml"
+"#,
+    )
+    .unwrap();
+    std::fs::write(
+        provider_dir.join("opencode.toml"),
+        r#"
+[protocols]
+openai-responses = "https://gateway.example/responses"
+
+[[models]]
+id = "keep-me"
+protocol = "openai-responses"
+context_window = 1000
+compact_threshold = 0.5
+max_output_tokens = 100
+note = "keep-model"
+
+[[models]]
+id = "update-me"
+protocol = "openai-responses"
+context_window = 1000
+compact_threshold = 0.5
+max_output_tokens = 100
+note = "update-note"
+capabilities = { tools = true, vision = false }
+"#,
+    )
+    .unwrap();
+
+    let result = provider_model_upsert(
+        &config_path,
+        &ProviderModelUpsertParams {
+            provider: "opencode".to_owned(),
+            model: ProviderModelInput {
+                id: "update-me".to_owned(),
+                name: Some("Updated".to_owned()),
+                protocol: "openai-responses".to_owned(),
+                context_window: 2000,
+                compact_threshold: 0.7,
+                max_output_tokens: 200,
+                url: None,
+                enabled: false,
+                reasoning_effort: ReasoningEffort::High,
+                reasoning_efforts: vec![ReasoningEffort::Low, ReasoningEffort::High],
+            },
+        },
+    )
+    .unwrap();
+    assert_eq!(result.models, 2);
+    assert!(!result.created);
+
+    let text = std::fs::read_to_string(provider_dir.join("opencode.toml")).unwrap();
+    let value: toml::Value = toml::from_str(&text).unwrap();
+    let models = value["models"].as_array().unwrap();
+    assert_eq!(models.len(), 2);
+    assert_eq!(models[0]["id"].as_str(), Some("keep-me"));
+    assert_eq!(models[0]["note"].as_str(), Some("keep-model"));
+    assert_eq!(models[1]["id"].as_str(), Some("update-me"));
+    assert_eq!(models[1]["note"].as_str(), Some("update-note"));
+    assert_eq!(models[1]["name"].as_str(), Some("Updated"));
+    assert_eq!(models[1]["context_window"].as_integer(), Some(2000));
+    assert_eq!(models[1]["enabled"].as_bool(), Some(false));
+    assert_eq!(models[1]["reasoning_effort"].as_str(), Some("high"));
+    assert_eq!(models[1]["capabilities"]["vision"].as_bool(), Some(false));
 }
 
 #[test]
@@ -719,4 +897,72 @@ fn upsert_params(id: &str, enabled: bool) -> ProviderUpsertParams {
         enabled,
         api_key_env: None,
     }
+}
+
+#[test]
+fn execpolicy_rule_paths_resolve_relative_to_config() {
+    let temp = tempfile::tempdir().unwrap();
+    let config_path = temp.path().join("config.toml");
+    std::fs::write(
+        &config_path,
+        r#"
+[policy]
+execpolicy_rules = ["rules/default.rules"]
+resolve_host_executables = true
+"#,
+    )
+    .unwrap();
+    let config = Config::load(&config_path).unwrap();
+    assert_eq!(
+        PathBuf::from(&config.policy.execpolicy_rules[0]),
+        temp.path().join("rules").join("default.rules")
+    );
+    assert!(config.policy.resolve_host_executables);
+}
+
+#[test]
+fn project_trust_is_persisted_and_explicit_untrust_wins() {
+    let temp = tempfile::tempdir().unwrap();
+    let repo = temp.path().join("repo");
+    let nested = repo.join("nested");
+    std::fs::create_dir_all(repo.join(".git")).unwrap();
+    std::fs::create_dir_all(&nested).unwrap();
+    let config_path = temp.path().join("config.toml");
+    std::fs::write(&config_path, "[policy]\nauto_approve_shell = true\n").unwrap();
+
+    let repo = dunce::canonicalize(&repo).unwrap();
+    let nested = dunce::canonicalize(&nested).unwrap();
+    set_project_trusted(&config_path, &repo).unwrap();
+    let mut config = Config::load(&config_path).unwrap();
+    assert!(config.project_trusted(&nested));
+    assert_eq!(
+        config.project_trust_state(&nested),
+        ProjectTrustState::Trusted
+    );
+    assert!(config.policy.auto_approve_shell);
+
+    config.projects.insert(
+        nested.to_string_lossy().into_owned(),
+        ProjectConfig {
+            trust_level: Some("untrusted".to_owned()),
+        },
+    );
+    assert!(!config.project_trusted(&nested));
+    assert_eq!(
+        config.project_trust_state(&nested),
+        ProjectTrustState::Untrusted
+    );
+}
+
+#[test]
+fn invalid_project_trust_level_is_rejected() {
+    let temp = tempfile::tempdir().unwrap();
+    let config_path = temp.path().join("config.toml");
+    std::fs::write(
+        &config_path,
+        "[projects.\"C:\\\\work\"]\ntrust_level = \"sometimes\"\n",
+    )
+    .unwrap();
+    let error = Config::load(&config_path).unwrap_err();
+    assert!(matches!(error, ConfigError::InvalidProjectTrust { .. }));
 }

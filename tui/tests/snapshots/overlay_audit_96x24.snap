@@ -1,0 +1,28 @@
+scenario: audit
+size: 96x24
+style_fnv64: a7dcf62b4c49dbaf
+frame:
+  KL  /  Audit                                                                                  
+                                                                                                
+    14:32:08 · shell  allowed · cargo test -p kl-tui │request 9b2c                              
+  › 14:31:52 · apply_patch  allowed · 3 resources    │method tool.call                          
+                                                     │tool shell                                
+                                                     │resources ["cargo test -p kl-tui"]        
+                                                     │decision allow                            
+                                                     │                                          
+                                                     │                                          
+                                                     │                                          
+                                                     │                                          
+                                                     │                                          
+                                                     │                                          
+                                                     │                                          
+                                                     │                                          
+                                                     │                                          
+                                                     │                                          
+                                                     │                                          
+                                                     │                                          
+                                                     │                                          
+                                                     │                                          
+                                                     │                                          
+                                                     │                                          
+  ↑↓ choose · enter inspect · esc close                                                         

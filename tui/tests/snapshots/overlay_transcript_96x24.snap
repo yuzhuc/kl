@@ -1,0 +1,28 @@
+scenario: transcript
+size: 96x24
+style_fnv64: ccb342116fb595e3
+frame:
+  KL  /  Transcript   8 lines · details                                                         
+  > Review the codex migration status                                                           
+  I compared the CLI, Core and TUI surfaces.                                                    
+                                                                                                
+  1. Overlay rendering now has a full regression baseline.                                      
+  2. Transcript paging keeps selection, scroll and Find state.                                  
+  3. Terminal images remain the next media integration batch.                                   
+                                                                                                
+  Edited tui/src/ui/render.rs and tui/tests/ui_snapshots.rs                                     
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+  / overlay  1/1                                                                                
+  ↑↓ move · m table/markdown · v select · y copy · / find · esc close                           

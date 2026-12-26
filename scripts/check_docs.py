@@ -79,7 +79,7 @@ def check_allow_session(read: ReadFile) -> list[str]:
         for value in [
             must(read, "README.md", re.compile(r"allow for this session"), "the session approval note"),
             must(read, "docs/security/policy.md", re.compile(r"`allow_session`"), "the allow_session decision"),
-            must(read, "tui/Kl.Tui/SessionUi.cs", re.compile(r"allow_session"), "the allow_session decision"),
+            must(read, "tui/src/app.rs", re.compile(r"ApprovalDecision::AllowSession"), "the allow_session decision"),
         ]
         if value is not None
     ]
@@ -102,19 +102,19 @@ def check_tool_metadata(read: ReadFile) -> list[str]:
 
 
 def check_benchmark_tasks(read: ReadFile) -> list[str]:
-    text = read("benchmarks/tasks.json")
+    text = read("tests/benchmarks/tasks.json")
     if text is None:
-        return ["benchmarks/tasks.json: file is missing"]
+        return ["tests/benchmarks/tasks.json: file is missing"]
     try:
         tasks = json.loads(text)
     except json.JSONDecodeError as error:
-        return [f"benchmarks/tasks.json: invalid JSON ({error})"]
+        return [f"tests/benchmarks/tasks.json: invalid JSON ({error})"]
 
     problems: list[str] = []
     if not isinstance(tasks, list):
-        problems.append("benchmarks/tasks.json: expected a JSON array")
+        problems.append("tests/benchmarks/tasks.json: expected a JSON array")
     elif len(tasks) != 23:
-        problems.append(f"benchmarks/tasks.json: expected 23 tasks, found {len(tasks)}")
+        problems.append(f"tests/benchmarks/tasks.json: expected 23 tasks, found {len(tasks)}")
     note = must(read, "README.md", re.compile(r"23-task acceptance harness"), "the 23-task harness note")
     if note is not None:
         problems.append(note)

@@ -1,0 +1,14 @@
+{
+  "jsonrpc": "2.0",
+  "kl_protocol": 1,
+  "id": 11,
+  "result": {
+    "attachment": {
+      "attachment_id": "attachment-1",
+      "kind": "image",
+      "name": "screen.png",
+      "media_type": "image/png",
+      "byte_len": 8
+    }
+  }
+}

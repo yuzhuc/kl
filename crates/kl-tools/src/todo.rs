@@ -354,6 +354,12 @@ mod tests {
             sandbox: Arc::new(SandboxManager::policy_only()),
             timeout: Duration::from_secs(10),
             max_output_bytes: 64 * 1024,
+            turn_id: "turn-1",
+            call_id: "call-1",
+            session_id: "session-1",
+            prompt_cache_key: None,
+            input: None,
+            permissions: None,
         }
     }
 

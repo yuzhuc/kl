@@ -1,0 +1,71 @@
+name: codex-tui-upstream
+
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  drift:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: actions/checkout@v4
+        with:
+          repository: openai/codex
+          ref: main
+          path: .codex-upstream
+          fetch-depth: 1
+      - name: Verify KL TUI against Codex main
+        id: parity
+        continue-on-error: true
+        run: node scripts/codex-tui-sync.mjs --upstream .codex-upstream --report codex-tui-drift.json
+      - name: Prepare tracking issue body
+        if: steps.parity.outcome == 'failure'
+        shell: bash
+        run: |
+          {
+            echo "The scheduled Codex TUI parity check found upstream drift or a KL contract mismatch."
+            echo
+            echo "Verified reference: \`$(node -p "require('./tui/parity/codex-main.json').reference_commit")\`"
+            echo
+            echo '```json'
+            cat codex-tui-drift.json
+            echo '```'
+            echo
+            echo "Review the diff, update kl-tui, then run:"
+            echo
+            echo '```bash'
+            echo "node scripts/codex-tui-sync.mjs --upstream .codex-upstream --update --verified <upstream-sha>"
+            echo '```'
+          } > codex-tui-drift.md
+      - name: Create or update one tracking issue
+        if: steps.parity.outcome == 'failure'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          number=$(gh issue list --state open --search '"Codex TUI upstream drift" in:title' --json number --jq '.[0].number')
+          if [ -n "$number" ]; then
+            gh issue edit "$number" --body-file codex-tui-drift.md
+          else
+            gh issue create --title "Codex TUI upstream drift" --body-file codex-tui-drift.md
+          fi
+      - name: Upload parity report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: codex-tui-parity-report
+          path: codex-tui-drift.json
+          if-no-files-found: ignore
+      - name: Fail when parity needs attention
+        if: steps.parity.outcome == 'failure'
+        run: exit 1

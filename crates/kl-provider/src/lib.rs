@@ -16,7 +16,7 @@ pub use scripted::ScriptedProvider;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 use std::io::{BufRead, Read};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, RwLock};
@@ -78,6 +78,85 @@ impl Protocol {
     }
 }
 
+pub(crate) fn wire_reasoning_effort(effort: &str) -> &str {
+    if effort.eq_ignore_ascii_case("persistent") {
+        "disabled"
+    } else {
+        effort
+    }
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ModelCapabilities {
+    pub tools: bool,
+    pub parallel_tools: bool,
+    pub vision: bool,
+    pub image_detail_original: bool,
+    pub prompt_cache: bool,
+    pub structured_output: bool,
+    pub reasoning_effort: bool,
+    pub reasoning_summary: bool,
+    pub output_verbosity: bool,
+    pub audio: bool,
+    pub realtime: bool,
+    pub code_mode: bool,
+    pub search_tool: bool,
+}
+
+impl ModelCapabilities {
+    /// Capabilities provided by the native protocol adapters before model catalog
+    /// metadata or an explicit model override narrows them.
+    pub fn from_protocol(protocol: Protocol) -> Self {
+        let native = matches!(
+            protocol,
+            Protocol::OpenAiChat | Protocol::Anthropic | Protocol::OpenAiResponses
+        );
+        let tools = native || matches!(protocol, Protocol::Scripted | Protocol::Plugin);
+        Self {
+            tools,
+            parallel_tools: tools,
+            vision: native,
+            structured_output: matches!(protocol, Protocol::OpenAiChat | Protocol::OpenAiResponses),
+            reasoning_effort: matches!(protocol, Protocol::OpenAiChat | Protocol::OpenAiResponses),
+            reasoning_summary: matches!(protocol, Protocol::OpenAiResponses),
+            output_verbosity: matches!(protocol, Protocol::OpenAiChat | Protocol::OpenAiResponses),
+            search_tool: matches!(protocol, Protocol::OpenAiResponses),
+            ..Self::default()
+        }
+    }
+
+    pub fn names(&self) -> Vec<String> {
+        let entries = [
+            (self.tools, "tools"),
+            (self.parallel_tools, "parallel_tools"),
+            (self.vision, "vision"),
+            (self.image_detail_original, "image_detail_original"),
+            (self.prompt_cache, "prompt_cache"),
+            (self.structured_output, "structured_output"),
+            (self.reasoning_effort, "reasoning_effort"),
+            (self.reasoning_summary, "reasoning_summary"),
+            (self.output_verbosity, "output_verbosity"),
+            (self.audio, "audio"),
+            (self.realtime, "realtime"),
+            (self.code_mode, "code_mode"),
+            (self.search_tool, "search_tool"),
+        ];
+        entries
+            .into_iter()
+            .filter(|(enabled, _)| *enabled)
+            .map(|(_, name)| name.to_owned())
+            .collect()
+    }
+
+    fn normalized(mut self) -> Self {
+        if !self.tools {
+            self.parallel_tools = false;
+        }
+        self
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ModelMetadata {
     pub provider: String,
@@ -97,6 +176,12 @@ pub struct ModelMetadata {
     pub reasoning_efforts: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub catalog: Option<ModelCatalogEntry>,
+    #[serde(
+        default,
+        rename = "capabilities",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub capability_override: Option<ModelCapabilities>,
 }
 
 impl ModelMetadata {
@@ -122,6 +207,7 @@ impl ModelMetadata {
             reasoning_effort: None,
             reasoning_efforts: Vec::new(),
             catalog: None,
+            capability_override: None,
         }
     }
 
@@ -149,6 +235,26 @@ impl ModelMetadata {
         self.catalog = catalog;
         self
     }
+
+    pub fn with_capabilities(mut self, capabilities: Option<ModelCapabilities>) -> Self {
+        self.capability_override = capabilities;
+        self
+    }
+
+    pub fn capabilities(&self) -> ModelCapabilities {
+        if let Some(capabilities) = self.capability_override {
+            return capabilities.normalized();
+        }
+        let mut capabilities = ModelCapabilities::from_protocol(self.protocol);
+        if let Some(catalog) = self.catalog {
+            capabilities.tools &= catalog.supports_tools;
+            capabilities.vision &= catalog.supports_vision;
+            capabilities.prompt_cache = catalog.supports_cache;
+            capabilities.reasoning_summary &= catalog.supports_reasoning_summary;
+            capabilities.output_verbosity &= catalog.supports_verbosity;
+        }
+        capabilities.normalized()
+    }
 }
 
 fn default_true() -> bool {
@@ -165,10 +271,26 @@ pub enum Role {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ImageAttachment {
+    pub attachment_id: String,
+    pub name: String,
+    pub media_type: String,
+    pub byte_len: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ImageData {
+    pub media_type: String,
+    pub bytes: Vec<u8>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", content = "data")]
 pub enum ContentPart {
     #[serde(rename = "text")]
     Text(String),
+    #[serde(rename = "image")]
+    Image(ImageAttachment),
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -177,6 +299,10 @@ pub struct ToolCall {
     pub name: String,
     /// Raw JSON string emitted by the model.
     pub arguments: String,
+}
+
+fn is_false(value: &bool) -> bool {
+    !*value
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -188,6 +314,10 @@ pub struct ChatMessage {
     pub tool_call_id: Option<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub tool_calls: Vec<ToolCall>,
+    /// Internal model context such as goal continuation prompts. It stays in
+    /// model history but is omitted from user-visible transcript projection.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub internal: bool,
 }
 
 impl ChatMessage {
@@ -197,15 +327,27 @@ impl ChatMessage {
             content: vec![ContentPart::Text(text.into())],
             tool_call_id: None,
             tool_calls: Vec::new(),
+            internal: false,
         }
     }
 
     pub fn user(text: impl Into<String>) -> Self {
+        Self::user_with_content(vec![ContentPart::Text(text.into())])
+    }
+
+    pub fn internal_user(text: impl Into<String>) -> Self {
+        let mut message = Self::user(text);
+        message.internal = true;
+        message
+    }
+
+    pub fn user_with_content(content: Vec<ContentPart>) -> Self {
         Self {
             role: Role::User,
-            content: vec![ContentPart::Text(text.into())],
+            content,
             tool_call_id: None,
             tool_calls: Vec::new(),
+            internal: false,
         }
     }
 
@@ -224,6 +366,7 @@ impl ChatMessage {
             },
             tool_call_id: None,
             tool_calls,
+            internal: false,
         }
     }
 
@@ -233,6 +376,23 @@ impl ChatMessage {
             content: vec![ContentPart::Text(text.into())],
             tool_call_id: Some(call_id.into()),
             tool_calls: Vec::new(),
+            internal: false,
+        }
+    }
+
+    pub fn tool_with_images(
+        call_id: impl Into<String>,
+        text: impl Into<String>,
+        images: Vec<ImageAttachment>,
+    ) -> Self {
+        let mut content = vec![ContentPart::Text(text.into())];
+        content.extend(images.into_iter().map(ContentPart::Image));
+        Self {
+            role: Role::Tool,
+            content,
+            tool_call_id: Some(call_id.into()),
+            tool_calls: Vec::new(),
+            internal: false,
         }
     }
 
@@ -249,6 +409,7 @@ impl ChatMessage {
             .iter()
             .map(|part| match part {
                 ContentPart::Text(text) => text.as_str(),
+                ContentPart::Image(_) => "",
             })
             .collect::<Vec<_>>()
             .join("")
@@ -280,6 +441,20 @@ pub struct ChatRequest {
     pub temperature: f32,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reasoning_effort: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub output_schema: Option<Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reasoning_summary: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub output_verbosity: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prompt_cache_key: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prompt_cache_ttl: Option<String>,
+    #[serde(default)]
+    pub web_search: bool,
+    #[serde(skip)]
+    pub images: BTreeMap<String, ImageData>,
 }
 
 impl ChatRequest {
@@ -292,7 +467,29 @@ impl ChatRequest {
             max_tokens: 4096,
             temperature: 0.2,
             reasoning_effort: None,
+            output_schema: None,
+            reasoning_summary: None,
+            output_verbosity: None,
+            prompt_cache_key: None,
+            prompt_cache_ttl: None,
+            web_search: false,
+            images: BTreeMap::new(),
         }
+    }
+
+    pub fn set_image(
+        &mut self,
+        attachment_id: impl Into<String>,
+        media_type: impl Into<String>,
+        bytes: Vec<u8>,
+    ) {
+        self.images.insert(
+            attachment_id.into(),
+            ImageData {
+                media_type: media_type.into(),
+                bytes,
+            },
+        );
     }
 }
 
@@ -312,6 +509,12 @@ pub enum ChatEvent {
     TextDelta(String),
     #[serde(rename = "reasoning_delta")]
     ReasoningDelta(String),
+    #[serde(rename = "web_search")]
+    WebSearch {
+        call_id: String,
+        status: String,
+        query: Option<String>,
+    },
     #[serde(rename = "tool_call_delta")]
     ToolCallDelta {
         index: usize,
@@ -488,6 +691,7 @@ pub struct ProviderModelInfo {
     pub enabled: bool,
     pub reasoning_effort: Option<String>,
     pub reasoning_efforts: Vec<String>,
+    pub capabilities: Vec<String>,
     pub key_configured: bool,
     pub available: bool,
     pub detail: String,
@@ -683,6 +887,7 @@ impl ProviderRouter {
                     enabled: route.metadata.enabled,
                     reasoning_effort: route.metadata.reasoning_effort.clone(),
                     reasoning_efforts: route.metadata.reasoning_efforts.clone(),
+                    capabilities: route.metadata.capabilities().names(),
                     key_configured: available,
                     available,
                     detail,

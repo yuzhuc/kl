@@ -211,6 +211,31 @@ fn two_clients_attach_and_lease_one_writer() {
 }
 
 #[test]
+fn workspace_trust_round_trips_over_jsonrpc() {
+    let server = TestServer::start();
+    let mut client = server.connect();
+    client.handshake();
+    let repo = server.temp.path().join("trust-repo");
+    let nested = repo.join("nested");
+    std::fs::create_dir_all(repo.join(".git")).unwrap();
+    std::fs::create_dir_all(&nested).unwrap();
+    let workspace = nested.to_string_lossy().into_owned();
+
+    let before = client.request("workspace.trust.get", json!({"workspace": workspace}));
+    assert_eq!(before["result"]["state"], "unset", "{before}");
+
+    let trusted = client.request("workspace.trust", json!({"workspace": workspace}));
+    assert_eq!(trusted["result"]["trusted"], true, "{trusted}");
+
+    let after = client.request("workspace.trust.get", json!({"workspace": workspace}));
+    assert_eq!(after["result"]["state"], "trusted", "{after}");
+    assert_eq!(
+        after["result"]["project_root"],
+        trusted["result"]["project_root"]
+    );
+}
+
+#[test]
 fn session_mutations_respect_another_clients_lease() {
     let server = TestServer::start();
     let mut first = server.connect();

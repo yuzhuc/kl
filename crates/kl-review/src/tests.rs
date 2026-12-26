@@ -59,3 +59,46 @@ fn strict_keeps_low_confidence_and_quick_filters_it() {
     assert_eq!(strict.findings.len(), 1);
     assert!(strict.findings[0].low_confidence);
 }
+
+#[test]
+fn unified_diff_includes_context_and_untracked_files() {
+    let temp = tempfile::tempdir().unwrap();
+    let git = |args: &[&str]| {
+        let output = std::process::Command::new("git")
+            .arg("-C")
+            .arg(temp.path())
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "git {args:?} failed: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+    };
+    git(&["init", "-q"]);
+    git(&["config", "user.email", "test@example.com"]);
+    git(&["config", "user.name", "test"]);
+    std::fs::write(
+        temp.path().join("tracked.txt"),
+        "line1\nline2\nline3\nline4\nline5\n",
+    )
+    .unwrap();
+    git(&["add", "tracked.txt"]);
+    git(&["commit", "-qm", "initial"]);
+    std::fs::write(
+        temp.path().join("tracked.txt"),
+        "line1\nline2\nline3\nchanged\nline5\n",
+    )
+    .unwrap();
+    std::fs::write(temp.path().join("new.txt"), "untracked\n").unwrap();
+
+    let diff = collect_unified_diff(temp.path(), None).unwrap();
+    assert!(diff.contains("-line4"), "{diff}");
+    assert!(diff.contains("+changed"), "{diff}");
+    assert!(diff.contains(" line3"), "{diff}");
+    assert!(
+        diff.contains("--- /dev/null\n+++ b/new.txt\n+untracked"),
+        "{diff}"
+    );
+}

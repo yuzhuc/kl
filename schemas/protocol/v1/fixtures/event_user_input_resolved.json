@@ -1,0 +1,18 @@
+{
+  "jsonrpc": "2.0",
+  "kl_protocol": 1,
+  "method": "event",
+  "params": {
+    "session_id": "session-1",
+    "seq": 4,
+    "event": {
+      "type": "user.input.resolved",
+      "data": {
+        "turn_id": "turn-1",
+        "call_id": "call-1",
+        "request_id": "turn-1:call-1:input",
+        "action": "submit"
+      }
+    }
+  }
+}

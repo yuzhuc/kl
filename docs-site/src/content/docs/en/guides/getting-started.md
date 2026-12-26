@@ -6,17 +6,19 @@ sidebar:
 ---
 
 KL is a local-first AI coding agent. The Rust Core (`kl-core`) owns sessions,
-providers, tools, policy, sandboxing and audit. The TUI and GUI are C# clients
-that access Core through the shared `Kl.Client` protocol library.
+providers, tools, policy, sandboxing and audit. The native Rust TUI and the
+official Tauri GUI (`gui/`) both use `kl-sdk` to access Core over the
+same protocol.
 
 ## Prerequisites
 
 - Rust stable, pinned by `rust-toolchain.toml`
-- .NET 10 SDK
+- Node.js 22+ for building the Tauri GUI
 - Python 3.11+ for development tooling only
 - Git
 
-Release bundles include their runtime. Source builds require Rust and .NET.
+Release bundles include their runtime. Source builds require Rust and Node (the
+latter only for `gui/`).
 
 ## Build from source
 
@@ -35,19 +37,28 @@ bin/tui
 
 Useful options:
 
-- `--framework-dependent`: smaller builds that require the .NET 10 Runtime.
-- `--single-file`: embed the runtime and dependencies in the client executable.
 - `--skip-checks`: skip validation for a faster packaging loop.
+
+For GUI-only development:
+
+```powershell
+cd gui
+npm ci
+npm test
+npm run build
+npm run tauri -- build --no-bundle
+cargo test --manifest-path src-tauri/Cargo.toml
+```
 
 ## Run KL
 
 The TUI provides diagnostics, chat, one-shot runs and review commands:
 
 ```powershell
-dotnet run --project tui/Kl.Tui -- doctor
-dotnet run --project tui/Kl.Tui -- chat --workspace .
-dotnet run --project tui/Kl.Tui -- run "fix the failing test" --workspace . --yes
-dotnet run --project tui/Kl.Tui -- review --workspace .
+cargo run -p kl-tui -- doctor
+cargo run -p kl-tui -- chat --workspace .
+cargo run -p kl-tui -- run "fix the failing test" --workspace . --yes
+cargo run -p kl-tui -- review --workspace .
 ```
 
 After a source build, start the desktop GUI with:
@@ -56,30 +67,32 @@ After a source build, start the desktop GUI with:
 bin/run-gui.bat
 ```
 
-Closing the GUI hides it to the tray. The local Core keeps running so other
-clients can reuse it; the tray quit action stops Core.
+The Tauri GUI currently connects to a local Core over stdio. The older tray,
+background-daemon and login-startup flows remain in the legacy `gui/` reference
+project and have not yet been ported.
 
 ## Component checks
 
 ```powershell
 cargo check --workspace
-cargo test --workspace --lib
-dotnet build kl.sln
-dotnet test kl.sln --no-build --no-restore -m:4
+cargo build -p kl-sandbox --bins
+cargo test --workspace
+cargo test --manifest-path gui/src-tauri/Cargo.toml
+(Set-Location gui; npm test; npm run build)
 ```
 
 ## Configuration
 
-KL stores local state under `~/.kl/`:
+KL stores Core-owned local state under `~/.kl/`:
 
 - `config.toml`: providers, models, policy, sandbox and review settings
 - `credentials/<provider>.key`: provider keys managed by Core
 - `sessions/`: Core-owned sessions and events
-- `gui/state.json`: GUI layout and workspace state
 - `mcp.toml`: enabled MCP servers
 
-For component builds, point `KL_CORE_PATH` at a built `kl-core` binary or keep
-the Core binary under `target/`.
+The Tauri GUI stores its UI state in the platform app-data directory managed by
+Tauri. For component builds, point `KL_CORE_PATH` at a built `kl-core` binary or
+keep the Core binary under `target/`.
 
 ## Next steps
 

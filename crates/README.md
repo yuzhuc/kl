@@ -2,13 +2,14 @@
 
 The Rust side of KL. `kl-core` is the trusted execution engine: it owns
 sessions, the agent loop, tools, policy, sandboxing, providers, audit and
-persistence. Every other crate is a capability layer used by `kl-core`, by the
-TUI and GUI through the wire protocol, or by both.
+persistence. The remaining crates are capability layers used by `kl-core`,
+client SDK/TUI crates, or both. The native terminal client lives at
+[`../tui/`](../tui/README.md).
 
 ## Layering
 
 ```text
-kl-protocol        wire contract shared by Rust and C#
+kl-protocol        shared Rust wire contract
     |
 kl-provider  kl-policy  kl-store  kl-exec
     |
@@ -17,6 +18,13 @@ kl-sandbox  kl-tools  kl-plugin-host  kl-audit  kl-index  kl-review
                   kl-agent
                      |
                   kl-core
+```
+
+Client side:
+
+```text
+tui/ (kl-tui)        -> sdk/ (kl-sdk) -> kl-protocol
+gui/ backend   -> sdk/ (kl-sdk) -> kl-protocol
 ```
 
 ## Crates
@@ -31,11 +39,13 @@ kl-sandbox  kl-tools  kl-plugin-host  kl-audit  kl-index  kl-review
 | [`kl-policy`](kl-policy/README.md) | Path, command, plugin and approval policy |
 | [`kl-sandbox`](kl-sandbox/README.md) | OS sandbox backends, probing and strict-mode enforcement |
 | [`kl-exec`](kl-exec/README.md) | Process execution with timeout, cancellation and output bounds |
-| [`kl-store`](kl-store/README.md) | Session rollout files, event log and message projection |
+| [`kl-store`](kl-store/README.md) | Session rollout files, event log, message projection and text search |
 | [`kl-audit`](kl-audit/README.md) | Append-only JSONL audit plus the SQLite query index |
 | [`kl-review`](kl-review/README.md) | Deterministic diff/security review with optional model findings |
 | [`kl-index`](kl-index/README.md) | Shallow repository index and test selection |
 | [`kl-plugin-host`](kl-plugin-host/README.md) | Manifest v1, sidecar/WASM supervision and integrity checks |
+| [`sdk/`](../sdk/README.md) (`kl-sdk`) | Native Rust client SDK split into `client`, `session`, `protocol` and `ffi` modules |
+| [`kl-tui`](../tui/README.md) | Native Ratatui terminal client over `kl-sdk` |
 
 ## Build and test
 

@@ -1,19 +1,21 @@
-//! Shared wire fixtures are consumed by both the Rust core and the .NET CLI
+//! Shared wire fixtures are consumed by the Rust core and the client crates
 //! tests. A failure here means the two sides have drifted.
 
 use kl_protocol::{
-    AgentConfigResult, AgentConfigSetParams, ApprovalMode, CoreEvent, EventNotification,
-    HandshakeParams, HandshakeResult, IncomingMessage, OutputVerbosity, PermissionsResult,
-    PermissionsSetParams, PersonalStyle, PingParams, PingResult, ProviderListResult,
-    ReasoningEffort, RequestId, ReviewResult, ReviewRunParams, SessionCompactParams,
+    AgentConfigResult, AgentConfigSetParams, ApprovalMode, AttachmentKind, CoreEvent,
+    EventNotification, HandshakeParams, HandshakeResult, IncomingMessage, OutputVerbosity,
+    PermissionsResult, PermissionsSetParams, PersonalStyle, PingParams, PingResult,
+    ProviderListResult, ReasoningEffort, RequestId, ReviewResult, ReviewRunParams,
+    SessionAttachmentPutParams, SessionAttachmentPutResult, SessionCompactParams,
     SessionCompactResult, SessionHistoryParams, SessionHistoryResult, SessionStatusParams,
-    SessionStatusResult, ToneLevel, WorkspaceInitParams, WorkspaceInitResult, error_codes, methods,
+    SessionStatusResult, ToneLevel, UserInputAction, UserInputAnswer, UserInputRespondParams,
+    UserInputRespondResult, WorkspaceInitParams, WorkspaceInitResult, error_codes, methods,
 };
 use serde_json::Value;
 use std::path::PathBuf;
 
 fn fixtures() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/protocol")
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../schemas/protocol/v1/fixtures")
 }
 
 fn read(name: &str) -> Value {
@@ -105,9 +107,67 @@ fn user_message_event_matches_shared_contract() {
         CoreEvent::UserMessage {
             turn_id: "turn-1".to_owned(),
             text: "fix it".to_owned(),
+            attachments: Vec::new(),
         }
     );
     assert_eq!(serde_json::to_value(notification).unwrap(), value);
+}
+
+#[test]
+fn attachment_fixtures_match_shared_contract() {
+    let request = read("session_attachment_put_request.json");
+    let message: IncomingMessage = serde_json::from_value(request).unwrap();
+    assert_eq!(
+        message.method.as_deref(),
+        Some(methods::SESSION_ATTACHMENT_PUT)
+    );
+    let params: SessionAttachmentPutParams = serde_json::from_value(message.params).unwrap();
+    assert_eq!(params.name, "screen.png");
+    assert_eq!(params.media_type, "image/png");
+
+    let response = read("session_attachment_put_result.json");
+    let result: SessionAttachmentPutResult =
+        serde_json::from_value(response["result"].clone()).unwrap();
+    assert_eq!(result.attachment.kind, AttachmentKind::Image);
+    assert_eq!(result.attachment.byte_len, 8);
+}
+
+#[test]
+fn user_input_fixtures_match_shared_contract() {
+    let request = read("user_input_respond_request.json");
+    let message: IncomingMessage = serde_json::from_value(request).unwrap();
+    assert_eq!(message.method.as_deref(), Some(methods::USER_INPUT_RESPOND));
+    let params: UserInputRespondParams = serde_json::from_value(message.params).unwrap();
+    assert_eq!(params.action, UserInputAction::Submit);
+    assert_eq!(
+        params.answers.get("name"),
+        Some(&UserInputAnswer::Text("Ada".to_owned()))
+    );
+    assert_eq!(
+        params.answers.get("confirm"),
+        Some(&UserInputAnswer::Boolean(true))
+    );
+
+    let response = read("user_input_respond_result.json");
+    let result: UserInputRespondResult =
+        serde_json::from_value(response["result"].clone()).unwrap();
+    assert!(result.accepted);
+
+    let requested = read("event_user_input_requested.json");
+    let notification: EventNotification = serde_json::from_value(requested).unwrap();
+    assert!(matches!(
+        notification.params.event,
+        CoreEvent::UserInputRequested { source, .. } if source == "ask_user"
+    ));
+    let resolved = read("event_user_input_resolved.json");
+    let notification: EventNotification = serde_json::from_value(resolved).unwrap();
+    assert!(matches!(
+        notification.params.event,
+        CoreEvent::UserInputResolved {
+            action: UserInputAction::Submit,
+            ..
+        }
+    ));
 }
 
 #[test]
@@ -121,8 +181,44 @@ fn provider_list_result_matches_shared_contract() {
     assert_eq!(result.models[0].name, "GPT-5 Chat");
     assert!(result.models[0].enabled);
     assert!(result.models[0].key_configured);
+    assert_eq!(
+        result.models[0].capabilities,
+        [
+            "tools",
+            "parallel_tools",
+            "vision",
+            "prompt_cache",
+            "structured_output",
+            "reasoning_effort",
+            "output_verbosity"
+        ]
+    );
     assert_eq!(result.models[1].protocol, "anthropic");
+    assert_eq!(
+        result.models[1].capabilities,
+        ["tools", "parallel_tools", "vision"]
+    );
     assert_eq!(result.models[2].protocol, "openai-responses");
+    assert!(
+        result.models[2]
+            .capabilities
+            .contains(&"prompt_cache".to_owned())
+    );
+    assert!(
+        result.models[2]
+            .capabilities
+            .contains(&"structured_output".to_owned())
+    );
+    assert!(
+        result.models[2]
+            .capabilities
+            .contains(&"reasoning_summary".to_owned())
+    );
+    assert!(
+        result.models[2]
+            .capabilities
+            .contains(&"output_verbosity".to_owned())
+    );
     assert_eq!(
         result.models[2].url,
         "https://gateway.example/custom/responses"
@@ -314,7 +410,7 @@ fn command_support_messages_match_shared_contract() {
 
 #[test]
 fn method_schema_is_valid_json_with_command_definitions() {
-    let path = fixtures().join("../../../schemas/protocol/v1/methods.schema.json");
+    let path = fixtures().join("../methods.schema.json");
     let text = std::fs::read_to_string(&path)
         .unwrap_or_else(|error| panic!("failed to read {}: {error}", path.display()));
     let schema: Value = serde_json::from_str(&text).unwrap();
@@ -325,6 +421,37 @@ fn method_schema_is_valid_json_with_command_definitions() {
         "sessionCompactResult",
         "workspaceInitResult",
         "agentConfigResult",
+        "sessionAttachmentPutParams",
+        "sessionAttachmentPutResult",
+        "userInputRespondParams",
+        "userInputRespondResult",
+        "queuedTurn",
+        "queueListParams",
+        "queueListResult",
+        "queueEnqueueParams",
+        "queueEnqueueResult",
+        "queueRemoveParams",
+        "queueRemoveResult",
+        "queueRunNextParams",
+        "queueRunNextResult",
+        "turnSteerParams",
+        "turnSteerResult",
+        "processStatus",
+        "processInfo",
+        "processListParams",
+        "processListResult",
+        "processSpawnParams",
+        "processSpawnResult",
+        "processReadParams",
+        "processReadResult",
+        "processWriteParams",
+        "processWriteResult",
+        "processResizeParams",
+        "processResizeResult",
+        "processTerminateParams",
+        "processTerminateResult",
+        "processCleanParams",
+        "processCleanResult",
     ] {
         assert!(
             schema["$defs"].get(definition).is_some(),

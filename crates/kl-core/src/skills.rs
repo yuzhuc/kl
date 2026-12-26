@@ -1,12 +1,14 @@
 use kl_policy::Action;
 use kl_tools::{PolicyRequest, Tool, ToolContext, ToolError, ToolOutcome};
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
 const SUMMARY_MAX_BYTES: usize = 4 * 1024;
 const SKILL_FILE: &str = "SKILL.md";
+const SETTINGS_FILE: &str = "skills.toml";
 const BODY_MAX_BYTES: usize = 64 * 1024;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -14,15 +16,95 @@ pub struct SkillSummary {
     pub name: String,
     pub description: String,
     pub path: PathBuf,
+    pub enabled: bool,
 }
 
-pub fn discover(home: &Path, workspace: &Path) -> Vec<SkillSummary> {
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+struct SkillSettings {
+    #[serde(default)]
+    extra_roots: Vec<String>,
+    #[serde(default)]
+    disabled: Vec<String>,
+}
+
+fn load_settings(home: &Path) -> Result<SkillSettings, String> {
+    let path = home.join(SETTINGS_FILE);
+    let text = match fs::read_to_string(&path) {
+        Ok(text) => text,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            return Ok(SkillSettings::default());
+        }
+        Err(error) => return Err(format!("cannot read {}: {error}", path.display())),
+    };
+    toml::from_str(&text).map_err(|error| format!("cannot parse {}: {error}", path.display()))
+}
+
+fn save_settings(home: &Path, settings: &SkillSettings) -> Result<(), String> {
+    fs::create_dir_all(home).map_err(|error| format!("cannot create home: {error}"))?;
+    let path = home.join(SETTINGS_FILE);
+    let text = toml::to_string(settings)
+        .map_err(|error| format!("cannot encode skills settings: {error}"))?;
+    fs::write(&path, text).map_err(|error| format!("cannot write {}: {error}", path.display()))
+}
+
+/// Discovers every skill, including disabled items and configured extra roots.
+pub fn discover_all(home: &Path, workspace: &Path) -> Vec<SkillSummary> {
+    let settings = match load_settings(home) {
+        Ok(settings) => settings,
+        Err(error) => {
+            eprintln!("skills: ignoring invalid settings: {error}");
+            SkillSettings::default()
+        }
+    };
     let mut skills = BTreeMap::new();
     collect_skills(&home.join("skills"), &mut skills);
     // Codex keeps built-in skills in `skills/.system/<name>`.
     collect_skills(&home.join("skills").join(".system"), &mut skills);
     collect_skills(&workspace.join(".kl").join("skills"), &mut skills);
+    for root in &settings.extra_roots {
+        let root = PathBuf::from(root);
+        let root = if root.is_absolute() {
+            root
+        } else {
+            home.join(root)
+        };
+        collect_skills(&root, &mut skills);
+    }
+    let disabled: BTreeSet<&str> = settings.disabled.iter().map(String::as_str).collect();
+    for skill in skills.values_mut() {
+        skill.enabled = !disabled.contains(skill.name.as_str());
+    }
     skills.into_values().collect()
+}
+
+/// Discovers skills currently visible to the model and skill tool.
+pub fn discover(home: &Path, workspace: &Path) -> Vec<SkillSummary> {
+    discover_all(home, workspace)
+        .into_iter()
+        .filter(|skill| skill.enabled)
+        .collect()
+}
+
+pub(crate) fn set_enabled(
+    home: &Path,
+    workspace: &Path,
+    name: &str,
+    enabled: bool,
+) -> Result<SkillSummary, ToolError> {
+    validate_skill_name(name)?;
+    let mut settings = load_settings(home).map_err(ToolError::Io)?;
+    let skill = discover_all(home, workspace)
+        .into_iter()
+        .find(|skill| skill.name == name)
+        .ok_or_else(|| ToolError::NotFound(format!("unknown skill: {name}")))?;
+    settings.disabled.retain(|item| item != name);
+    if !enabled {
+        settings.disabled.push(name.to_owned());
+        settings.disabled.sort();
+        settings.disabled.dedup();
+    }
+    save_settings(home, &settings).map_err(ToolError::Io)?;
+    Ok(SkillSummary { enabled, ..skill })
 }
 
 const SKILL_CREATOR: &str = "---
@@ -65,12 +147,19 @@ pub fn install_system_skills(home: &Path) {
     let _ = fs::write(&path, SKILL_CREATOR);
 }
 
+#[cfg(test)]
 pub fn summary_prompt(skills: &[SkillSummary]) -> String {
+    summary_prompt_with_truncation(skills).0
+}
+
+pub fn summary_prompt_with_truncation(skills: &[SkillSummary]) -> (String, bool) {
     let mut prompt = String::new();
-    for skill in skills {
+    let mut truncated = false;
+    for (index, skill) in skills.iter().enumerate() {
         let line = format!("{}: {}\n", skill.name, skill.description);
         let remaining = SUMMARY_MAX_BYTES.saturating_sub(prompt.len());
         if remaining == 0 {
+            truncated = index < skills.len();
             break;
         }
         if line.len() <= remaining {
@@ -82,22 +171,39 @@ pub fn summary_prompt(skills: &[SkillSummary]) -> String {
             end -= 1;
         }
         prompt.push_str(&line[..end]);
+        truncated = true;
         break;
     }
-    prompt
+    (prompt, truncated)
 }
 
 pub(crate) fn load_body(home: &Path, workspace: &Path, name: &str) -> Result<String, ToolError> {
     validate_skill_name(name)?;
-    let skill = discover(home, workspace)
+    let skill = discover_all(home, workspace)
         .into_iter()
         .find(|skill| skill.name == name)
         .ok_or_else(|| ToolError::NotFound(format!("unknown skill: {name}")))?;
+    if !skill.enabled {
+        return Err(ToolError::NotFound(format!("skill is disabled: {name}")));
+    }
+    read_skill_body(&skill)
+}
+
+pub(crate) fn read_body(home: &Path, workspace: &Path, name: &str) -> Result<String, ToolError> {
+    validate_skill_name(name)?;
+    let skill = discover_all(home, workspace)
+        .into_iter()
+        .find(|skill| skill.name == name)
+        .ok_or_else(|| ToolError::NotFound(format!("unknown skill: {name}")))?;
+    read_skill_body(&skill)
+}
+
+fn read_skill_body(skill: &SkillSummary) -> Result<String, ToolError> {
     let bytes = fs::read(&skill.path)
         .map_err(|error| ToolError::Io(format!("cannot read {}: {error}", skill.path.display())))?;
     let text = String::from_utf8_lossy(&bytes);
     let (_, body) = split_frontmatter(&text)
-        .ok_or_else(|| ToolError::Io(format!("{name} has no frontmatter")))?;
+        .ok_or_else(|| ToolError::Io(format!("{} has no frontmatter", skill.name)))?;
     Ok(truncate_body(body))
 }
 
@@ -190,6 +296,12 @@ impl Tool for SkillTool {
 }
 
 fn collect_skills(directory: &Path, skills: &mut BTreeMap<String, SkillSummary>) {
+    let Ok(metadata) = fs::symlink_metadata(directory) else {
+        return;
+    };
+    if !metadata.file_type().is_dir() || metadata.file_type().is_symlink() {
+        return;
+    }
     let Ok(entries) = fs::read_dir(directory) else {
         return;
     };
@@ -228,6 +340,7 @@ fn collect_skills(directory: &Path, skills: &mut BTreeMap<String, SkillSummary>)
                 name,
                 description,
                 path,
+                enabled: true,
             },
         );
     }

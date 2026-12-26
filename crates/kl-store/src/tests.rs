@@ -33,6 +33,279 @@ fn create_save_load_round_trip() {
 }
 
 #[test]
+fn session_permission_grants_round_trip() {
+    let temp = tempfile::tempdir().unwrap();
+    let store = SessionStore::new(temp.path()).unwrap();
+    let mut data = store
+        .create("D:\\work", "openai", "gpt-test", "high")
+        .unwrap();
+    let grant = RequestPermissionProfile {
+        network: Some(kl_protocol::NetworkPermissions {
+            enabled: Some(true),
+        }),
+        file_system: Some(kl_protocol::FileSystemPermissions {
+            entries: vec![kl_protocol::FileSystemSandboxEntry {
+                path: kl_protocol::FileSystemPath::Path {
+                    path: "D:\\shared".to_owned(),
+                },
+                access: kl_protocol::FileSystemAccessMode::Write,
+                missing_path_behavior: None,
+            }],
+            glob_scan_max_depth: None,
+        }),
+    };
+    data.permission_grants.push(grant.clone());
+    store.save(&data).unwrap();
+    assert_eq!(
+        store.load(&data.meta.id).unwrap().permission_grants,
+        vec![grant]
+    );
+}
+
+#[test]
+fn prompt_cache_key_policy_round_trips_in_session_meta() {
+    let temp = tempfile::tempdir().unwrap();
+    let store = SessionStore::new(temp.path()).unwrap();
+    let custom = PromptCacheKeyPolicy::Custom("shared-prefix".to_owned());
+    let mut data = store
+        .create_with_prompt_cache_key("D:\\work", "openai", "gpt-test", "high", custom.clone())
+        .unwrap();
+    assert_eq!(
+        store.load(&data.meta.id).unwrap().meta.prompt_cache_key,
+        custom
+    );
+
+    data.meta.prompt_cache_key = PromptCacheKeyPolicy::Omit;
+    store.save(&data).unwrap();
+    assert_eq!(
+        store.load(&data.meta.id).unwrap().meta.prompt_cache_key,
+        PromptCacheKeyPolicy::Omit
+    );
+
+    let ephemeral = store
+        .create_ephemeral_with_prompt_cache_key(
+            "D:\\work",
+            "openai",
+            "gpt-test",
+            "high",
+            PromptCacheKeyPolicy::Omit,
+        )
+        .unwrap();
+    assert_eq!(
+        store
+            .load(&ephemeral.meta.id)
+            .unwrap()
+            .meta
+            .prompt_cache_key,
+        PromptCacheKeyPolicy::Omit
+    );
+}
+
+#[test]
+fn ephemeral_sessions_stay_in_memory_and_leave_no_files() {
+    let temp = tempfile::tempdir().unwrap();
+    let store = SessionStore::new(temp.path()).unwrap();
+    let mut data = store
+        .create_ephemeral("D:\\work", "openai", "gpt-test", "high")
+        .unwrap();
+    data.messages.push(serde_json::json!({
+        "role": "user",
+        "content": [{"type": "text", "data": "private"}]
+    }));
+    store.save(&data).unwrap();
+    store
+        .append_event(
+            &data.meta.id,
+            1,
+            &CoreEvent::SessionCreated {
+                session_id: data.meta.id.clone(),
+            },
+        )
+        .unwrap();
+    let attachment = store
+        .put_attachment(
+            &data.meta.id,
+            "note.txt",
+            "text/plain",
+            AttachmentKind::Text,
+            b"secret",
+        )
+        .unwrap();
+
+    assert!(store.is_ephemeral(&data.meta.id));
+    assert_eq!(store.load(&data.meta.id).unwrap().messages.len(), 1);
+    assert_eq!(store.read_events(&data.meta.id).unwrap().len(), 1);
+    assert_eq!(
+        store
+            .read_attachment(&data.meta.id, &attachment.attachment_id)
+            .unwrap()
+            .1,
+        b"secret"
+    );
+    assert!(store.list().unwrap().is_empty());
+    assert!(
+        !temp
+            .path()
+            .join("sessions")
+            .read_dir()
+            .unwrap()
+            .any(|_| true)
+    );
+    assert!(!temp.path().join("attachments").exists());
+    assert!(!temp.path().join("history.jsonl").exists());
+
+    let reloaded = SessionStore::new(temp.path()).unwrap();
+    assert!(matches!(
+        reloaded.load(&data.meta.id),
+        Err(StoreError::NotFound(_))
+    ));
+    store.delete(&data.meta.id).unwrap();
+    assert!(!store.is_ephemeral(&data.meta.id));
+}
+
+#[test]
+fn copy_attachments_bridges_ephemeral_and_persistent_sessions() {
+    let temp = tempfile::tempdir().unwrap();
+    let store = SessionStore::new(temp.path()).unwrap();
+    let source = store
+        .create_ephemeral("D:\\work", "openai", "gpt-test", "high")
+        .unwrap();
+    let attachment = store
+        .put_attachment(
+            &source.meta.id,
+            "note.txt",
+            "text/plain",
+            AttachmentKind::Text,
+            b"secret",
+        )
+        .unwrap();
+    let target = store
+        .create("D:\\work", "openai", "gpt-test", "high")
+        .unwrap();
+    store
+        .copy_attachments(&source.meta.id, &target.meta.id)
+        .unwrap();
+    assert_eq!(
+        store
+            .read_attachment(&target.meta.id, &attachment.attachment_id)
+            .unwrap()
+            .1,
+        b"secret"
+    );
+
+    let ephemeral_target = store
+        .create_ephemeral("D:\\work", "openai", "gpt-test", "high")
+        .unwrap();
+    store
+        .copy_attachments(&target.meta.id, &ephemeral_target.meta.id)
+        .unwrap();
+    assert_eq!(
+        store
+            .read_attachment(&ephemeral_target.meta.id, &attachment.attachment_id)
+            .unwrap()
+            .1,
+        b"secret"
+    );
+}
+
+#[test]
+fn subagent_relationship_and_status_round_trip() {
+    let temp = tempfile::tempdir().unwrap();
+    let store = SessionStore::new(temp.path()).unwrap();
+    let parent = store
+        .create("D:\\work", "openai", "gpt-test", "high")
+        .unwrap();
+    let child = store
+        .create_subagent(
+            &parent.meta.id,
+            &parent.meta.workspace,
+            &parent.meta.provider,
+            &parent.meta.model,
+            "high",
+            Some("scout"),
+        )
+        .unwrap();
+
+    assert_eq!(child.meta.kind, SessionKind::Subagent);
+    assert_eq!(
+        child.meta.parent_session_id.as_deref(),
+        Some(parent.meta.id.as_str())
+    );
+    assert_eq!(child.meta.name.as_deref(), Some("scout"));
+    let loaded = store.load(&child.meta.id).unwrap();
+    assert_eq!(loaded.meta.kind, SessionKind::Subagent);
+
+    let closed = store.set_status(&child.meta.id, "closed").unwrap();
+    assert_eq!(closed.status.as_deref(), Some("closed"));
+    assert_eq!(
+        store.load(&child.meta.id).unwrap().meta.status.as_deref(),
+        Some("closed")
+    );
+    assert!(matches!(
+        store.create_subagent(
+            &parent.meta.id,
+            &parent.meta.workspace,
+            &parent.meta.provider,
+            &parent.meta.model,
+            "high",
+            Some(" "),
+        ),
+        Err(StoreError::InvalidName)
+    ));
+}
+
+#[test]
+fn pinned_and_hidden_metadata_survive_reload() {
+    let temp = tempfile::tempdir().unwrap();
+    let store = SessionStore::new(temp.path()).unwrap();
+    let data = store
+        .create("D:\\work", "openai", "gpt-test", "high")
+        .unwrap();
+    assert!(!data.meta.pinned);
+    assert!(!data.meta.hidden);
+
+    let pinned = store.set_pinned(&data.meta.id, true).unwrap();
+    assert!(pinned.pinned);
+    let hidden = store.set_hidden(&data.meta.id, true).unwrap();
+    assert!(hidden.hidden);
+
+    let reloaded = SessionStore::new(temp.path()).unwrap();
+    let loaded = reloaded.load(&data.meta.id).unwrap();
+    assert!(loaded.meta.pinned);
+    assert!(loaded.meta.hidden);
+}
+
+#[test]
+fn side_relationship_round_trips_through_rollout() {
+    let temp = tempfile::tempdir().unwrap();
+    let store = SessionStore::new(temp.path()).unwrap();
+    let parent = store
+        .create("D:\\work", "openai", "gpt-test", "high")
+        .unwrap();
+    let side = store
+        .create_side(
+            &parent.meta.id,
+            &parent.meta.workspace,
+            &parent.meta.provider,
+            &parent.meta.model,
+            "high",
+        )
+        .unwrap();
+
+    assert_eq!(side.meta.kind, SessionKind::Side);
+    assert_eq!(
+        side.meta.parent_session_id.as_deref(),
+        Some(parent.meta.id.as_str())
+    );
+    let loaded = store.load(&side.meta.id).unwrap();
+    assert_eq!(loaded.meta.kind, SessionKind::Side);
+    assert_eq!(
+        loaded.meta.parent_session_id.as_deref(),
+        Some(parent.meta.id.as_str())
+    );
+}
+
+#[test]
 fn approval_rules_round_trip() {
     let temp = tempfile::tempdir().unwrap();
     let store = SessionStore::new(temp.path()).unwrap();
@@ -44,6 +317,78 @@ fn approval_rules_round_trip() {
 
     let loaded = store.load(&data.meta.id).unwrap();
     assert_eq!(loaded.approval_rules, vec!["shell:echo hi"]);
+}
+
+#[test]
+fn queued_turns_round_trip_and_missing_field_defaults_to_empty() {
+    let temp = tempfile::tempdir().unwrap();
+    let store = SessionStore::new(temp.path()).unwrap();
+    let mut data = store
+        .create("D:\\work", "openai", "gpt-test", "high")
+        .unwrap();
+    data.queued_turns.push(QueuedTurn {
+        id: "q1".to_owned(),
+        prompt: "follow up".to_owned(),
+        attachment_ids: vec!["attachment-1".to_owned()],
+    });
+    store.save(&data).unwrap();
+    let loaded = store.load(&data.meta.id).unwrap();
+    assert_eq!(loaded.queued_turns, data.queued_turns);
+
+    let path = store.resolve_path(&data.meta.id).unwrap();
+    let mut lines: Vec<Value> = std::fs::read_to_string(&path)
+        .unwrap()
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    let state = lines
+        .iter_mut()
+        .rev()
+        .find(|line| line["type"] == "state")
+        .expect("state line");
+    state.as_object_mut().unwrap().remove("queued_turns");
+    let text = lines
+        .into_iter()
+        .map(|line| line.to_string())
+        .collect::<Vec<_>>()
+        .join("\n")
+        + "\n";
+    std::fs::write(&path, text).unwrap();
+
+    assert!(store.load(&data.meta.id).unwrap().queued_turns.is_empty());
+}
+
+#[test]
+fn goal_round_trips_and_internal_messages_stay_out_of_previews() {
+    let temp = tempfile::tempdir().unwrap();
+    let store = SessionStore::new(temp.path()).unwrap();
+    let mut data = store
+        .create("D:\\work", "openai", "gpt-test", "high")
+        .unwrap();
+    let goal = kl_protocol::SessionGoal {
+        objective: "finish the migration".to_owned(),
+        status: kl_protocol::GoalStatus::Active,
+        token_budget: Some(10_000),
+        tokens_used: 42,
+        time_used_seconds: 3,
+        created_at_unix_ms: 1_760_000_000_000,
+        updated_at_unix_ms: 1_760_000_003_000,
+    };
+    data.goal = Some(goal.clone());
+    data.messages.push(serde_json::json!({
+        "role": "user",
+        "internal": true,
+        "content": [{"type": "text", "data": "continue the active goal"}]
+    }));
+    store.save(&data).unwrap();
+
+    let loaded = store.load(&data.meta.id).unwrap();
+    assert_eq!(loaded.goal, Some(goal));
+    assert_eq!(loaded.messages.len(), 1);
+    let meta = store.list().unwrap().into_iter().next().unwrap();
+    assert_eq!(meta.task, None);
+    assert_eq!(meta.prompt, None);
+    assert_eq!(meta.last_message, None);
 }
 
 #[test]
@@ -180,6 +525,7 @@ fn projects_tool_calls_and_results_as_valid_pairs() {
             CoreEvent::UserMessage {
                 turn_id: "turn-1".to_owned(),
                 text: "fix it".to_owned(),
+                attachments: Vec::new(),
             },
         ),
         stored_event(
@@ -320,6 +666,7 @@ fn reads_events_then_projects_messages() {
             &CoreEvent::UserMessage {
                 turn_id: "turn-1".to_owned(),
                 text: "fix it".to_owned(),
+                attachments: Vec::new(),
             },
         )
         .unwrap();
@@ -360,6 +707,7 @@ fn load_falls_back_to_paired_tools_and_compaction_summary() {
             CoreEvent::UserMessage {
                 turn_id: "turn-1".to_owned(),
                 text: "fix it".to_owned(),
+                attachments: Vec::new(),
             },
         ),
         (
@@ -501,6 +849,29 @@ fn rename_overrides_derived_task_and_survives_save() {
         store.load(&data.meta.id).unwrap().meta.task.as_deref(),
         Some("Renamed task")
     );
+}
+
+#[test]
+fn context_start_persists_without_dropping_history() {
+    let temp = tempfile::tempdir().unwrap();
+    let store = SessionStore::new(temp.path()).unwrap();
+    let mut data = store
+        .create("D:/work", "openai", "gpt-test", "high")
+        .unwrap();
+    for text in ["first", "second", "third"] {
+        data.messages.push(serde_json::json!({
+            "role": "user",
+            "content": [{"type": "text", "data": text}]
+        }));
+    }
+    data.context_start = 2;
+    store.save(&data).unwrap();
+
+    let loaded = store.load(&data.meta.id).unwrap();
+    assert_eq!(loaded.messages.len(), 3);
+    assert_eq!(loaded.context_start, 2);
+    assert_eq!(loaded.messages[0]["content"][0]["data"], "first");
+    assert_eq!(loaded.messages[2]["content"][0]["data"], "third");
 }
 
 #[test]
@@ -761,6 +1132,7 @@ fn load_keeps_an_empty_state_empty() {
             &CoreEvent::UserMessage {
                 turn_id: "t1".to_owned(),
                 text: "hidden".to_owned(),
+                attachments: Vec::new(),
             },
         )
         .unwrap();
@@ -787,6 +1159,7 @@ fn load_keeps_repeated_assistant_text() {
             &CoreEvent::UserMessage {
                 turn_id: "t1".to_owned(),
                 text: "hi".to_owned(),
+                attachments: Vec::new(),
             },
         )
         .unwrap();
@@ -815,6 +1188,7 @@ fn load_keeps_repeated_assistant_text() {
             &CoreEvent::UserMessage {
                 turn_id: "t2".to_owned(),
                 text: "again".to_owned(),
+                attachments: Vec::new(),
             },
         )
         .unwrap();
@@ -905,4 +1279,162 @@ fn concurrent_save_does_not_drop_appended_events() {
     });
 
     assert_eq!(store.read_events(&id).unwrap().len(), 40);
+}
+
+#[test]
+fn prompt_history_search_is_reverse_filtered_and_paginated() {
+    let temp = tempfile::tempdir().unwrap();
+    let store = SessionStore::new(temp.path()).unwrap();
+    let data = store
+        .create("D:/work", "openai", "gpt-test", "high")
+        .unwrap();
+    for (seq, text) in [
+        (1u64, "Fix the build"),
+        (2, "unrelated prompt"),
+        (3, "fix tests too"),
+    ] {
+        store
+            .append_event(
+                &data.meta.id,
+                seq,
+                &CoreEvent::UserMessage {
+                    turn_id: format!("turn-{seq}"),
+                    text: text.to_owned(),
+                    attachments: Vec::new(),
+                },
+            )
+            .unwrap();
+    }
+    let mut history = std::fs::read_to_string(temp.path().join("history.jsonl")).unwrap();
+    history.push_str("not-json\n\n");
+    std::fs::write(temp.path().join("history.jsonl"), history).unwrap();
+
+    let (first, next) = store.search_history("FIX", 0, 1).unwrap();
+    assert_eq!(first.len(), 1);
+    assert_eq!(first[0].text, "fix tests too");
+    assert_eq!(first[0].session_id, data.meta.id);
+    assert!(first[0].timestamp.is_some());
+    assert_eq!(next, Some(1));
+
+    let (second, next) = store.search_history("fix", 1, 1).unwrap();
+    assert_eq!(second.len(), 1);
+    assert_eq!(second[0].text, "Fix the build");
+    assert_eq!(next, None);
+    assert!(store.search_history("missing", 0, 10).unwrap().0.is_empty());
+}
+
+#[test]
+fn message_search_matches_visible_roles_case_insensitively_and_skips_hidden_rows() {
+    let messages = vec![
+        serde_json::json!({
+            "role": "system",
+            "content": [{"type": "text", "data": "needle in system"}]
+        }),
+        serde_json::json!({
+            "role": "user",
+            "content": [{"type": "text", "data": "Please fix the NEEDLE parser"}]
+        }),
+        serde_json::json!({
+            "role": "user",
+            "internal": true,
+            "content": [{"type": "text", "data": "needle continuation"}]
+        }),
+        serde_json::json!({
+            "role": "tool",
+            "content": [{"type": "text", "data": "needle tool output"}]
+        }),
+        serde_json::json!({
+            "role": "assistant",
+            "content": [{"type": "text", "data": "parser.rs updated"}]
+        }),
+    ];
+
+    let matches = search_messages(&messages, "needle");
+    assert_eq!(matches.len(), 1);
+    assert_eq!(matches[0].message_index, 1);
+    assert_eq!(matches[0].role, "user");
+    assert_eq!(
+        &matches[0].snippet[matches[0].match_start..matches[0].match_end],
+        "NEEDLE"
+    );
+    assert!(search_messages(&messages, "   ").is_empty());
+}
+
+#[test]
+fn message_search_returns_utf8_byte_ranges_and_bounded_snippets() {
+    let prefix = "上下文".repeat(70);
+    let suffix = "结尾".repeat(70);
+    let text = format!("{prefix} 关键 Needle 位置 {suffix}");
+    let messages = vec![serde_json::json!({
+        "role": "assistant",
+        "content": [{"type": "text", "data": text}]
+    })];
+
+    let matches = search_messages(&messages, "nEEdLe");
+    assert_eq!(matches.len(), 1);
+    let hit = &matches[0];
+    assert_eq!(&hit.snippet[hit.match_start..hit.match_end], "Needle");
+    assert!(hit.snippet.starts_with("... "));
+    assert!(hit.snippet.ends_with(" ..."));
+    assert!(hit.snippet.chars().count() < 140);
+}
+
+#[test]
+fn message_search_snippet_normalizes_newlines_without_moving_byte_offsets() {
+    let messages = vec![serde_json::json!({
+        "role": "user",
+        "content": [{"type": "text", "data": "line one\nline two Needle\nline three"}]
+    })];
+
+    let matches = search_messages(&messages, "needle");
+    assert_eq!(matches.len(), 1);
+    let hit = &matches[0];
+    assert_eq!(&hit.snippet[hit.match_start..hit.match_end], "Needle");
+    assert!(!hit.snippet.contains('\n'));
+}
+
+#[test]
+fn discovered_tools_round_trip_and_old_snapshots_default_to_empty() {
+    let temp = tempfile::tempdir().unwrap();
+    let store = SessionStore::new(temp.path()).unwrap();
+    let mut data = store
+        .create("D:\\work", "openai", "gpt-test", "high")
+        .unwrap();
+    data.discovered_tools = vec![
+        "mcp__github__search_issues".to_owned(),
+        "plugin__notes__append".to_owned(),
+    ];
+    store.save(&data).unwrap();
+    assert_eq!(
+        store.load(&data.meta.id).unwrap().discovered_tools,
+        data.discovered_tools
+    );
+
+    let path = store.stored_path(&data.meta.id).unwrap();
+    let text = std::fs::read_to_string(&path).unwrap();
+    let mut lines = text
+        .lines()
+        .map(|line| serde_json::from_str::<Value>(line).unwrap())
+        .collect::<Vec<_>>();
+    for line in &mut lines {
+        if line["type"] == "state" {
+            line.as_object_mut().unwrap().remove("discovered_tools");
+        }
+    }
+    let rewritten = lines
+        .into_iter()
+        .map(|line| line.to_string())
+        .collect::<Vec<_>>()
+        .join("\n")
+        + "\n";
+    std::fs::write(path, rewritten).unwrap();
+
+    let reloaded = SessionStore::new(temp.path()).unwrap();
+    assert!(
+        reloaded
+            .load(&data.meta.id)
+            .unwrap()
+            .discovered_tools
+            .is_empty()
+    );
 }

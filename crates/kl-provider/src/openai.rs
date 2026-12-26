@@ -1,8 +1,9 @@
 use crate::{
-    CancellationToken, ChatEvent, ChatMessage, ChatOutcome, ChatRequest, FinishReason, Protocol,
-    ProtocolAdapter, ProviderError, ProviderErrorKind, Role, ToolCall, ToolDefinition, Usage,
-    http_post_stream, read_sse,
+    CancellationToken, ChatEvent, ChatMessage, ChatOutcome, ChatRequest, ContentPart, FinishReason,
+    Protocol, ProtocolAdapter, ProviderError, ProviderErrorKind, Role, ToolCall, ToolDefinition,
+    Usage, http_post_stream, read_sse,
 };
+use base64::Engine as _;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::io::{BufRead, BufReader};
@@ -172,6 +173,21 @@ impl ProtocolAdapter for OpenAiChatAdapter {
         cancel: &CancellationToken,
         on_event: &mut dyn FnMut(ChatEvent),
     ) -> Result<ChatOutcome, ProviderError> {
+        if request.reasoning_summary.is_some() {
+            return Err(ProviderError::config(
+                "OpenAI Chat adapter does not support reasoning summaries",
+            ));
+        }
+        if request.prompt_cache_ttl.is_some() {
+            return Err(ProviderError::config(
+                "OpenAI Chat adapter does not support prompt cache TTL",
+            ));
+        }
+        if request.web_search {
+            return Err(ProviderError::config(
+                "OpenAI Chat adapter does not support hosted web search",
+            ));
+        }
         let Some(api_key) = &self.api_key else {
             return Err(ProviderError::config(
                 "OpenAI Chat API key is not configured",
@@ -196,7 +212,46 @@ pub fn openai_body(request: &ChatRequest) -> Value {
     if !request.system.is_empty() {
         messages.push(json!({"role": "system", "content": request.system}));
     }
-    messages.extend(request.messages.iter().map(openai_message));
+    for message in &request.messages {
+        messages.push(openai_message(message, request));
+        if message.role == Role::Tool
+            && message
+                .content
+                .iter()
+                .any(|part| matches!(part, ContentPart::Image(_)))
+        {
+            let mut content = vec![json!({
+                "type": "text",
+                "text": format!(
+                    "Image returned by tool call {}.",
+                    message.tool_call_id.as_deref().unwrap_or("unknown")
+                )
+            })];
+            for part in &message.content {
+                let ContentPart::Image(image) = part else {
+                    continue;
+                };
+                if let Some(data) = request.images.get(&image.attachment_id) {
+                    content.push(json!({
+                        "type": "image_url",
+                        "image_url": {
+                            "url": format!(
+                                "data:{};base64,{}",
+                                data.media_type,
+                                base64::engine::general_purpose::STANDARD.encode(&data.bytes)
+                            )
+                        }
+                    }));
+                } else {
+                    content.push(json!({
+                        "type": "text",
+                        "text": format!("[Image unavailable: {}]", image.name)
+                    }));
+                }
+            }
+            messages.push(json!({"role": "user", "content": content}));
+        }
+    }
 
     let mut body = json!({
         "model": request.model,
@@ -208,7 +263,23 @@ pub fn openai_body(request: &ChatRequest) -> Value {
     });
 
     if let Some(effort) = &request.reasoning_effort {
-        body["reasoning_effort"] = json!(effort);
+        body["reasoning_effort"] = json!(crate::wire_reasoning_effort(effort));
+    }
+    if let Some(verbosity) = &request.output_verbosity {
+        body["verbosity"] = json!(verbosity);
+    }
+    if let Some(key) = &request.prompt_cache_key {
+        body["prompt_cache_key"] = json!(key);
+    }
+    if let Some(schema) = &request.output_schema {
+        body["response_format"] = json!({
+            "type": "json_schema",
+            "json_schema": {
+                "name": "kl_output_schema",
+                "strict": true,
+                "schema": schema,
+            }
+        });
     }
     if !request.tools.is_empty() {
         body["tools"] = Value::Array(request.tools.iter().map(openai_tool).collect());
@@ -216,10 +287,46 @@ pub fn openai_body(request: &ChatRequest) -> Value {
     body
 }
 
-fn openai_message(message: &ChatMessage) -> Value {
+fn openai_message(message: &ChatMessage, request: &ChatRequest) -> Value {
     match message.role {
         Role::System => json!({"role": "system", "content": message.text()}),
-        Role::User => json!({"role": "user", "content": message.text()}),
+        Role::User => {
+            if !message
+                .content
+                .iter()
+                .any(|part| matches!(part, ContentPart::Image(_)))
+            {
+                json!({"role": "user", "content": message.text()})
+            } else {
+                let content = message
+                    .content
+                    .iter()
+                    .map(|part| match part {
+                        ContentPart::Text(text) => json!({"type": "text", "text": text}),
+                        ContentPart::Image(image) => request
+                            .images
+                            .get(&image.attachment_id)
+                            .map(|data| {
+                                json!({
+                                    "type": "image_url",
+                                    "image_url": {
+                                        "url": format!(
+                                            "data:{};base64,{}",
+                                            data.media_type,
+                                            base64::engine::general_purpose::STANDARD.encode(&data.bytes)
+                                        )
+                                    }
+                                })
+                            })
+                            .unwrap_or_else(|| json!({
+                                "type": "text",
+                                "text": format!("[Image unavailable: {}]", image.name)
+                            })),
+                    })
+                    .collect::<Vec<_>>();
+                json!({"role": "user", "content": content})
+            }
+        }
         Role::Tool => json!({
             "role": "tool",
             "tool_call_id": message.tool_call_id,

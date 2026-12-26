@@ -36,12 +36,11 @@ def cargo_target_directory() -> Path:
 
 def tui_cli() -> Path:
     name = "kl.exe" if sys.platform.startswith("win") else "kl"
-    return ROOT / "tui/Kl.Tui/bin/Debug/net10.0" / name
+    return cargo_target_directory() / "debug" / name
 
 
 def main() -> None:
     run(["cargo", "build", "--workspace"])
-    run(["dotnet", "build", "kl.sln"])
 
     target = cargo_target_directory()
     demo = (target / "e2e-demo").resolve()
@@ -49,7 +48,7 @@ def main() -> None:
         raise SystemExit(f"refusing to operate outside target/: {demo}")
     if demo.exists():
         shutil.rmtree(demo)
-    shutil.copytree(ROOT / "examples/e2e-demo-template", demo)
+    shutil.copytree(ROOT / "tests/examples/e2e-demo-template", demo)
 
     kl = tui_cli()
     config = demo / "kl.toml"

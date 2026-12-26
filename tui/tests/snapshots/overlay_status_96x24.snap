@@ -1,0 +1,28 @@
+scenario: status
+size: 96x24
+style_fnv64: 0ef5dc2f5157dfb6
+frame:
+  KL  /  Session status & cost                                                                  
+                                                                                                
+    session  session-alpha · 12 messages                                                        
+  › model  openai/gpt-5.2-codex · medium                                                        
+    context  18,240 / 272,000 tokens                                                            
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+  ↑↓ choose · enter inspect · esc close                                                         

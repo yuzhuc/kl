@@ -4,7 +4,10 @@
 //! at the home root.
 
 use chrono::{SecondsFormat, Utc};
-use kl_protocol::CoreEvent;
+use kl_protocol::{
+    AttachmentKind, AttachmentRef, CoreEvent, PromptCacheKeyPolicy, PromptHistoryEntry, QueuedTurn,
+    RequestPermissionProfile, SessionGoal, SessionKind,
+};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::HashMap;
@@ -17,6 +20,7 @@ pub const EVENT_SCHEMA_VERSION: u32 = 1;
 pub const TURN_STATE_IDLE: &str = "idle";
 pub const TURN_STATE_WORKING: &str = "working";
 pub const TURN_STATE_WAITING_APPROVAL: &str = "waiting_approval";
+pub const TURN_STATE_WAITING_INPUT: &str = "waiting_input";
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct SessionMeta {
@@ -32,6 +36,10 @@ pub struct SessionMeta {
     pub updated_at: String,
     #[serde(default)]
     pub message_count: usize,
+    #[serde(default)]
+    pub pinned: bool,
+    #[serde(default)]
+    pub hidden: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub status: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -42,13 +50,29 @@ pub struct SessionMeta {
     pub last_message: Option<String>,
     #[serde(default = "default_turn_state")]
     pub turn_state: String,
+    #[serde(default, skip_serializing_if = "SessionKind::is_main")]
+    pub kind: SessionKind,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parent_session_id: Option<String>,
+    #[serde(
+        default,
+        skip_serializing_if = "PromptCacheKeyPolicy::is_session_derived"
+    )]
+    pub prompt_cache_key: PromptCacheKeyPolicy,
 }
 
 #[derive(Debug, Clone)]
 pub struct SessionData {
     pub meta: SessionMeta,
     pub messages: Vec<Value>,
+    /// Index of the first message in the active model context window. The
+    /// messages before it remain in the session history and rollout.
+    pub context_start: usize,
     pub approval_rules: Vec<String>,
+    pub queued_turns: Vec<QueuedTurn>,
+    pub goal: Option<SessionGoal>,
+    pub discovered_tools: Vec<String>,
+    pub permission_grants: Vec<RequestPermissionProfile>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -70,6 +94,10 @@ pub enum StoreError {
     Serialization(#[from] serde_json::Error),
     #[error("invalid session name")]
     InvalidName,
+    #[error("attachment not found: {0}")]
+    AttachmentNotFound(String),
+    #[error("invalid attachment id: {0}")]
+    InvalidAttachment(String),
 }
 
 #[derive(Debug, Clone)]
@@ -77,6 +105,10 @@ pub struct SessionStore {
     root: PathBuf,
     paths: std::sync::Arc<Mutex<HashMap<String, PathBuf>>>,
     sequences: std::sync::Arc<Mutex<HashMap<String, u64>>>,
+    ephemeral: std::sync::Arc<Mutex<HashMap<String, SessionData>>>,
+    ephemeral_events: std::sync::Arc<Mutex<HashMap<String, Vec<StoredEvent>>>>,
+    ephemeral_attachments:
+        std::sync::Arc<Mutex<HashMap<(String, String), (AttachmentRef, Vec<u8>)>>>,
     // Serializes every rollout write and the read half of read-modify-write.
     // While held, nested lock order is sequences -> paths.
     lock: std::sync::Arc<Mutex<()>>,
@@ -97,7 +129,17 @@ struct RolloutState {
     #[serde(default)]
     messages: Vec<Value>,
     #[serde(default)]
+    context_start: usize,
+    #[serde(default)]
     approval_rules: Vec<String>,
+    #[serde(default)]
+    queued_turns: Vec<QueuedTurn>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    goal: Option<SessionGoal>,
+    #[serde(default)]
+    discovered_tools: Vec<String>,
+    #[serde(default)]
+    permission_grants: Vec<RequestPermissionProfile>,
 }
 
 impl SessionStore {
@@ -108,6 +150,9 @@ impl SessionStore {
             root,
             paths: std::sync::Arc::new(Mutex::new(HashMap::new())),
             sequences: std::sync::Arc::new(Mutex::new(HashMap::new())),
+            ephemeral: std::sync::Arc::new(Mutex::new(HashMap::new())),
+            ephemeral_events: std::sync::Arc::new(Mutex::new(HashMap::new())),
+            ephemeral_attachments: std::sync::Arc::new(Mutex::new(HashMap::new())),
             lock: std::sync::Arc::new(Mutex::new(())),
         };
         fs::create_dir_all(store.sessions_root())?;
@@ -147,6 +192,132 @@ impl SessionStore {
         model: &str,
         reasoning_effort: &str,
     ) -> Result<SessionData, StoreError> {
+        self.create_with_prompt_cache_key(
+            workspace,
+            provider,
+            model,
+            reasoning_effort,
+            PromptCacheKeyPolicy::SessionDerived,
+        )
+    }
+
+    pub fn create_with_prompt_cache_key(
+        &self,
+        workspace: &str,
+        provider: &str,
+        model: &str,
+        reasoning_effort: &str,
+        prompt_cache_key: PromptCacheKeyPolicy,
+    ) -> Result<SessionData, StoreError> {
+        self.create_record(
+            workspace,
+            provider,
+            model,
+            reasoning_effort,
+            SessionKind::Main,
+            None,
+            None,
+            false,
+            prompt_cache_key,
+        )
+    }
+
+    pub fn create_ephemeral(
+        &self,
+        workspace: &str,
+        provider: &str,
+        model: &str,
+        reasoning_effort: &str,
+    ) -> Result<SessionData, StoreError> {
+        self.create_ephemeral_with_prompt_cache_key(
+            workspace,
+            provider,
+            model,
+            reasoning_effort,
+            PromptCacheKeyPolicy::SessionDerived,
+        )
+    }
+
+    pub fn create_ephemeral_with_prompt_cache_key(
+        &self,
+        workspace: &str,
+        provider: &str,
+        model: &str,
+        reasoning_effort: &str,
+        prompt_cache_key: PromptCacheKeyPolicy,
+    ) -> Result<SessionData, StoreError> {
+        self.create_record(
+            workspace,
+            provider,
+            model,
+            reasoning_effort,
+            SessionKind::Main,
+            None,
+            None,
+            true,
+            prompt_cache_key,
+        )
+    }
+
+    pub fn create_subagent(
+        &self,
+        parent_session_id: &str,
+        workspace: &str,
+        provider: &str,
+        model: &str,
+        reasoning_effort: &str,
+        name: Option<&str>,
+    ) -> Result<SessionData, StoreError> {
+        let name = name.map(str::trim);
+        if name.is_some_and(|name| name.is_empty() || name.chars().count() > 160) {
+            return Err(StoreError::InvalidName);
+        }
+        self.create_record(
+            workspace,
+            provider,
+            model,
+            reasoning_effort,
+            SessionKind::Subagent,
+            Some(parent_session_id.to_owned()),
+            name,
+            false,
+            PromptCacheKeyPolicy::SessionDerived,
+        )
+    }
+
+    pub fn create_side(
+        &self,
+        parent_session_id: &str,
+        workspace: &str,
+        provider: &str,
+        model: &str,
+        reasoning_effort: &str,
+    ) -> Result<SessionData, StoreError> {
+        self.create_record(
+            workspace,
+            provider,
+            model,
+            reasoning_effort,
+            SessionKind::Side,
+            Some(parent_session_id.to_owned()),
+            None,
+            false,
+            PromptCacheKeyPolicy::SessionDerived,
+        )
+    }
+
+    fn create_record(
+        &self,
+        workspace: &str,
+        provider: &str,
+        model: &str,
+        reasoning_effort: &str,
+        kind: SessionKind,
+        parent_session_id: Option<String>,
+        name: Option<&str>,
+        ephemeral: bool,
+        prompt_cache_key: PromptCacheKeyPolicy,
+    ) -> Result<SessionData, StoreError> {
         let _guard = self.write_guard();
         let now = now();
         let data = SessionData {
@@ -156,19 +327,37 @@ impl SessionStore {
                 provider: provider.to_owned(),
                 model: model.to_owned(),
                 reasoning_effort: Some(reasoning_effort.to_owned()),
-                name: None,
+                name: name.map(str::to_owned),
                 created_at: now.clone(),
                 updated_at: now,
                 message_count: 0,
+                pinned: false,
+                hidden: false,
                 status: Some("ready".to_owned()),
                 task: None,
                 prompt: None,
                 last_message: None,
                 turn_state: default_turn_state(),
+                kind,
+                parent_session_id,
+                prompt_cache_key,
             },
             messages: Vec::new(),
+            context_start: 0,
             approval_rules: Vec::new(),
+            queued_turns: Vec::new(),
+            goal: None,
+            discovered_tools: Vec::new(),
+            permission_grants: Vec::new(),
         };
+        if ephemeral {
+            self.ephemeral
+                .lock()
+                .unwrap()
+                .insert(data.meta.id.clone(), data.clone());
+            self.remember_seq(&data.meta.id, 0);
+            return Ok(data);
+        }
         let path = self.rollout_path(&data.meta);
         if let Some(parent) = path.parent() {
             fs::create_dir_all(parent)?;
@@ -188,12 +377,27 @@ impl SessionStore {
         Ok(data)
     }
 
+    pub fn stored_path(&self, id: &str) -> Result<PathBuf, StoreError> {
+        if self.ephemeral.lock().unwrap().contains_key(id) {
+            return Err(StoreError::NotFound(id.to_owned()));
+        }
+        self.resolve_path(id)
+            .ok_or_else(|| StoreError::NotFound(id.to_owned()))
+    }
+
+    pub fn is_ephemeral(&self, id: &str) -> bool {
+        self.ephemeral.lock().unwrap().contains_key(id)
+    }
+
     pub fn load(&self, id: &str) -> Result<SessionData, StoreError> {
         let _guard = self.write_guard();
         self.load_unlocked(id)
     }
 
     fn load_unlocked(&self, id: &str) -> Result<SessionData, StoreError> {
+        if let Some(data) = self.ephemeral.lock().unwrap().get(id).cloned() {
+            return Ok(data);
+        }
         let path = self
             .resolve_path(id)
             .ok_or_else(|| StoreError::NotFound(id.to_owned()))?;
@@ -210,7 +414,15 @@ impl SessionStore {
             .meta
             .ok_or_else(|| StoreError::NotFound(id.to_owned()))?;
         // The snapshot is authoritative; only replay the events it does not cover.
-        let (messages, approval_rules) = match content.state {
+        let (
+            messages,
+            context_start,
+            approval_rules,
+            queued_turns,
+            goal,
+            discovered_tools,
+            permission_grants,
+        ) = match content.state {
             Some(state) => {
                 let newer: Vec<StoredEvent> = content
                     .events
@@ -231,14 +443,36 @@ impl SessionStore {
                     }
                     messages.push(message);
                 }
-                (messages, state.approval_rules)
+                (
+                    messages,
+                    state.context_start,
+                    state.approval_rules,
+                    state.queued_turns,
+                    state.goal,
+                    state.discovered_tools,
+                    state.permission_grants,
+                )
             }
-            None => (project_messages(&content.events), Vec::new()),
+            None => (
+                project_messages(&content.events),
+                0,
+                Vec::new(),
+                Vec::new(),
+                None,
+                Vec::new(),
+                Vec::new(),
+            ),
         };
+        let context_start = context_start.min(messages.len());
         Ok(SessionData {
             meta,
             messages,
+            context_start,
             approval_rules,
+            queued_turns,
+            goal,
+            discovered_tools,
+            permission_grants,
         })
     }
 
@@ -251,6 +485,15 @@ impl SessionStore {
 
     pub fn delete(&self, id: &str) -> Result<(), StoreError> {
         let _guard = self.write_guard();
+        if self.ephemeral.lock().unwrap().remove(id).is_some() {
+            self.ephemeral_events.lock().unwrap().remove(id);
+            self.ephemeral_attachments
+                .lock()
+                .unwrap()
+                .retain(|(session_id, _), _| session_id != id);
+            self.sequences.lock().unwrap().remove(id);
+            return Ok(());
+        }
         let id = uuid::Uuid::parse_str(id).map_err(|_| StoreError::NotFound(id.to_owned()))?;
         let id = id.to_string();
         let path = self
@@ -261,6 +504,143 @@ impl SessionStore {
         self.sequences.lock().unwrap().remove(&id);
         // Attachments belong to their session, so they go with it.
         let _ = fs::remove_dir_all(self.root.join("attachments").join(&id));
+        Ok(())
+    }
+
+    pub fn put_attachment(
+        &self,
+        session_id: &str,
+        name: &str,
+        media_type: &str,
+        kind: AttachmentKind,
+        bytes: &[u8],
+    ) -> Result<AttachmentRef, StoreError> {
+        let _guard = self.write_guard();
+        let ephemeral = self.ephemeral.lock().unwrap().contains_key(session_id);
+        if !ephemeral && self.resolve_path(session_id).is_none() {
+            return Err(StoreError::NotFound(session_id.to_owned()));
+        }
+        let attachment_id = uuid::Uuid::new_v4().to_string();
+        let attachment = AttachmentRef {
+            attachment_id: attachment_id.clone(),
+            kind,
+            name: name.to_owned(),
+            media_type: media_type.to_owned(),
+            byte_len: bytes.len() as u64,
+        };
+        if ephemeral {
+            self.ephemeral_attachments.lock().unwrap().insert(
+                (session_id.to_owned(), attachment_id),
+                (attachment.clone(), bytes.to_vec()),
+            );
+            return Ok(attachment);
+        }
+        let directory = self.root.join("attachments").join(session_id);
+        fs::create_dir_all(&directory)?;
+        fs::write(
+            directory.join(format!("{attachment_id}.json")),
+            serde_json::to_vec(&attachment)?,
+        )?;
+        fs::write(directory.join(format!("{attachment_id}.bin")), bytes)?;
+        Ok(attachment)
+    }
+
+    pub fn read_attachment(
+        &self,
+        session_id: &str,
+        attachment_id: &str,
+    ) -> Result<(AttachmentRef, Vec<u8>), StoreError> {
+        let id = uuid::Uuid::parse_str(attachment_id)
+            .map_err(|_| StoreError::InvalidAttachment(attachment_id.to_owned()))?
+            .to_string();
+        if self.ephemeral.lock().unwrap().contains_key(session_id) {
+            return self
+                .ephemeral_attachments
+                .lock()
+                .unwrap()
+                .get(&(session_id.to_owned(), id))
+                .map(|(reference, bytes)| (reference.clone(), bytes.clone()))
+                .ok_or_else(|| StoreError::AttachmentNotFound(attachment_id.to_owned()));
+        }
+        if self.resolve_path(session_id).is_none() {
+            return Err(StoreError::NotFound(session_id.to_owned()));
+        }
+        let directory = self.root.join("attachments").join(session_id);
+        let metadata_path = directory.join(format!("{id}.json"));
+        let bytes_path = directory.join(format!("{id}.bin"));
+        let metadata = fs::read(&metadata_path)
+            .map_err(|_| StoreError::AttachmentNotFound(attachment_id.to_owned()))?;
+        let attachment: AttachmentRef = serde_json::from_slice(&metadata)?;
+        let bytes = fs::read(&bytes_path)
+            .map_err(|_| StoreError::AttachmentNotFound(attachment_id.to_owned()))?;
+        Ok((attachment, bytes))
+    }
+
+    pub fn copy_attachments(
+        &self,
+        source_session: &str,
+        target_session: &str,
+    ) -> Result<(), StoreError> {
+        let target_ephemeral = self.ephemeral.lock().unwrap().contains_key(target_session);
+        let memory = self
+            .ephemeral_attachments
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|((session_id, _), _)| session_id == source_session)
+            .map(|((_, attachment_id), (reference, bytes))| {
+                (attachment_id.clone(), reference.clone(), bytes.clone())
+            })
+            .collect::<Vec<_>>();
+        if !memory.is_empty() && target_ephemeral {
+            let mut target = self.ephemeral_attachments.lock().unwrap();
+            for (attachment_id, reference, bytes) in memory.iter().cloned() {
+                target.insert(
+                    (target_session.to_owned(), attachment_id),
+                    (reference, bytes),
+                );
+            }
+        } else if !memory.is_empty() {
+            let target = self.root.join("attachments").join(target_session);
+            fs::create_dir_all(&target)?;
+            for (attachment_id, reference, bytes) in memory {
+                fs::write(
+                    target.join(format!("{attachment_id}.json")),
+                    serde_json::to_vec(&reference)?,
+                )?;
+                fs::write(target.join(format!("{attachment_id}.bin")), bytes)?;
+            }
+        }
+        let source = self.root.join("attachments").join(source_session);
+        if source.is_dir() {
+            let target = self.root.join("attachments").join(target_session);
+            if !target_ephemeral {
+                fs::create_dir_all(&target)?;
+            }
+            for entry in fs::read_dir(&source)? {
+                let entry = entry?;
+                if entry.path().extension().and_then(|value| value.to_str()) != Some("json") {
+                    continue;
+                }
+                let reference: AttachmentRef = serde_json::from_slice(&fs::read(entry.path())?)?;
+                let bytes = fs::read(source.join(format!("{}.bin", reference.attachment_id)))?;
+                if target_ephemeral {
+                    self.ephemeral_attachments.lock().unwrap().insert(
+                        (target_session.to_owned(), reference.attachment_id.clone()),
+                        (reference, bytes),
+                    );
+                } else {
+                    fs::write(
+                        target.join(format!("{}.json", reference.attachment_id)),
+                        serde_json::to_vec(&reference)?,
+                    )?;
+                    fs::write(
+                        target.join(format!("{}.bin", reference.attachment_id)),
+                        bytes,
+                    )?;
+                }
+            }
+        }
         Ok(())
     }
 
@@ -276,9 +656,36 @@ impl SessionStore {
         Ok(self.load_unlocked(id)?.meta)
     }
 
+    pub fn set_pinned(&self, id: &str, pinned: bool) -> Result<SessionMeta, StoreError> {
+        let _guard = self.write_guard();
+        let mut data = self.load_unlocked(id)?;
+        data.meta.pinned = pinned;
+        self.save_unlocked(&data)?;
+        Ok(self.load_unlocked(id)?.meta)
+    }
+
+    pub fn set_hidden(&self, id: &str, hidden: bool) -> Result<SessionMeta, StoreError> {
+        let _guard = self.write_guard();
+        let mut data = self.load_unlocked(id)?;
+        data.meta.hidden = hidden;
+        self.save_unlocked(&data)?;
+        Ok(self.load_unlocked(id)?.meta)
+    }
+
+    pub fn set_workspace(&self, id: &str, workspace: &str) -> Result<SessionMeta, StoreError> {
+        let _guard = self.write_guard();
+        let mut data = self.load_unlocked(id)?;
+        data.meta.workspace = workspace.to_owned();
+        self.save_unlocked(&data)?;
+        Ok(self.load_unlocked(id)?.meta)
+    }
+
     /// Moves a session between `sessions/` and `archived_sessions/`.
     pub fn set_archived(&self, id: &str, archived: bool) -> Result<(), StoreError> {
         let _guard = self.write_guard();
+        if self.ephemeral.lock().unwrap().contains_key(id) {
+            return Ok(());
+        }
         let path = self
             .resolve_path(id)
             .ok_or_else(|| StoreError::NotFound(id.to_owned()))?;
@@ -313,6 +720,20 @@ impl SessionStore {
     }
 
     fn save_unlocked(&self, data: &SessionData) -> Result<(), StoreError> {
+        {
+            let mut ephemeral = self.ephemeral.lock().unwrap();
+            if let Some(stored) = ephemeral.get_mut(&data.meta.id) {
+                let mut updated = data.clone();
+                updated.meta.message_count = updated.messages.len();
+                updated.meta.updated_at = now();
+                let (task, prompt, last_message) = summarize_messages(&updated.messages);
+                updated.meta.task = updated.meta.name.clone().or(task);
+                updated.meta.prompt = prompt;
+                updated.meta.last_message = last_message;
+                *stored = updated;
+                return Ok(());
+            }
+        }
         let path = self
             .resolve_path(&data.meta.id)
             .unwrap_or_else(|| self.rollout_path(&data.meta));
@@ -337,7 +758,12 @@ impl SessionStore {
             "type": "state",
             "through_seq": through_seq,
             "messages": &data.messages,
+            "context_start": data.context_start,
             "approval_rules": &data.approval_rules,
+            "queued_turns": &data.queued_turns,
+            "goal": &data.goal,
+            "discovered_tools": &data.discovered_tools,
+            "permission_grants": &data.permission_grants,
         }))?;
         bytes.push(b'\n');
         bytes.extend(serde_json::to_vec(&serde_json::json!({
@@ -371,6 +797,14 @@ impl SessionStore {
         Ok(self.load_unlocked(session_id)?.meta)
     }
 
+    pub fn set_status(&self, session_id: &str, status: &str) -> Result<SessionMeta, StoreError> {
+        let _guard = self.write_guard();
+        let mut data = self.load_unlocked(session_id)?;
+        data.meta.status = Some(status.to_owned());
+        self.save_unlocked(&data)?;
+        Ok(self.load_unlocked(session_id)?.meta)
+    }
+
     pub fn append_event(
         &self,
         session_id: &str,
@@ -378,6 +812,21 @@ impl SessionStore {
         event: &CoreEvent,
     ) -> Result<(), StoreError> {
         let _guard = self.write_guard();
+        if self.ephemeral.lock().unwrap().contains_key(session_id) {
+            self.ephemeral_events
+                .lock()
+                .unwrap()
+                .entry(session_id.to_owned())
+                .or_default()
+                .push(StoredEvent {
+                    seq,
+                    at: now(),
+                    schema_version: EVENT_SCHEMA_VERSION,
+                    event: event.clone(),
+                });
+            self.remember_seq(session_id, seq);
+            return Ok(());
+        }
         let path = self
             .resolve_path(session_id)
             .ok_or_else(|| StoreError::NotFound(session_id.to_owned()))?;
@@ -410,10 +859,72 @@ impl SessionStore {
 
     pub fn read_events(&self, session_id: &str) -> Result<Vec<StoredEvent>, StoreError> {
         let _guard = self.write_guard();
+        if let Some(events) = self
+            .ephemeral_events
+            .lock()
+            .unwrap()
+            .get(session_id)
+            .cloned()
+        {
+            return Ok(events);
+        }
         match self.resolve_path(session_id) {
             Some(path) => Ok(read_rollout(&path)?.events),
             None => Ok(Vec::new()),
         }
+    }
+
+    pub fn search_history(
+        &self,
+        query: &str,
+        cursor: usize,
+        limit: usize,
+    ) -> Result<(Vec<PromptHistoryEntry>, Option<usize>), StoreError> {
+        let _guard = self.write_guard();
+        let bytes = match fs::read(self.history_path()) {
+            Ok(bytes) => bytes,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                return Ok((Vec::new(), None));
+            }
+            Err(error) => return Err(error.into()),
+        };
+        let query = query.trim().to_lowercase();
+        let mut entries = Vec::new();
+        for line in bytes.split(|byte| *byte == b'\n') {
+            if line.is_empty() {
+                continue;
+            }
+            let Ok(value) = serde_json::from_slice::<Value>(line) else {
+                continue;
+            };
+            let Some(text) = value.get("text").and_then(Value::as_str) else {
+                continue;
+            };
+            if !query.is_empty() && !text.to_lowercase().contains(&query) {
+                continue;
+            }
+            let timestamp = value
+                .get("ts")
+                .and_then(Value::as_i64)
+                .and_then(|seconds| chrono::DateTime::from_timestamp(seconds, 0))
+                .map(|value| value.to_rfc3339_opts(SecondsFormat::Secs, true));
+            entries.push(PromptHistoryEntry {
+                session_id: value
+                    .get("session_id")
+                    .and_then(Value::as_str)
+                    .unwrap_or_default()
+                    .to_owned(),
+                text: text.to_owned(),
+                timestamp,
+            });
+        }
+        entries.reverse();
+        let start = cursor.min(entries.len());
+        let page_len = limit.max(1);
+        let end = start.saturating_add(page_len).min(entries.len());
+        let page = entries[start..end].to_vec();
+        let next_cursor = (end < entries.len()).then_some(end);
+        Ok((page, next_cursor))
     }
 
     pub fn project_messages(&self, session_id: &str) -> Result<Vec<Value>, StoreError> {
@@ -540,17 +1051,27 @@ impl SessionStore {
                     bytes.extend(serde_json::to_vec(event)?);
                     bytes.push(b'\n');
                 }
-                let (messages, approval_rules) = match &state {
-                    Some(state) if !state.messages.is_empty() => {
-                        (state.messages.clone(), state.approval_rules.clone())
-                    }
-                    _ => (project_messages(&events), Vec::new()),
+                let (messages, approval_rules, discovered_tools, permission_grants) = match &state {
+                    Some(state) if !state.messages.is_empty() => (
+                        state.messages.clone(),
+                        state.approval_rules.clone(),
+                        state.discovered_tools.clone(),
+                        state.permission_grants.clone(),
+                    ),
+                    _ => (
+                        project_messages(&events),
+                        Vec::new(),
+                        Vec::new(),
+                        Vec::new(),
+                    ),
                 };
                 bytes.extend(serde_json::to_vec(&serde_json::json!({
                     "type": "state",
                     "through_seq": through_seq,
                     "messages": messages,
                     "approval_rules": approval_rules,
+                    "discovered_tools": discovered_tools,
+                    "permission_grants": permission_grants,
                 }))?);
                 bytes.push(b'\n');
                 write_atomic(&path, &bytes)?;
@@ -746,9 +1267,11 @@ pub fn project_messages(events: &[StoredEvent]) -> Vec<Value> {
     let mut turn = None;
     for stored in events {
         match &stored.event {
-            CoreEvent::UserMessage { text, .. } => {
+            CoreEvent::UserMessage {
+                text, attachments, ..
+            } => {
                 flush_projected_turn(&mut turn, &mut messages);
-                messages.push(text_message("user", text));
+                messages.push(user_message(text, attachments));
                 turn = Some(ProjectedTurn::default());
             }
             CoreEvent::TurnStarted { .. } => {
@@ -873,12 +1396,29 @@ fn text_message(role: &str, text: &str) -> Value {
     })
 }
 
+fn user_message(text: &str, attachments: &[AttachmentRef]) -> Value {
+    let mut content = vec![serde_json::json!({"type": "text", "data": text})];
+    for attachment in attachments {
+        if attachment.kind == AttachmentKind::Image {
+            content.push(serde_json::json!({"type": "image", "data": attachment}));
+        }
+    }
+    serde_json::json!({
+        "role": "user",
+        "content": content,
+    })
+}
+
 #[derive(Debug, Serialize, Deserialize)]
 struct StateFile {
     #[serde(default)]
     messages: Vec<Value>,
     #[serde(default)]
     approval_rules: Vec<String>,
+    #[serde(default)]
+    discovered_tools: Vec<String>,
+    #[serde(default)]
+    permission_grants: Vec<RequestPermissionProfile>,
 }
 
 #[derive(Debug, Serialize)]
@@ -907,6 +1447,9 @@ fn summarize_messages(messages: &[Value]) -> (Option<String>, Option<String>, Op
     let mut prompt = None;
     let mut last_message = None;
     for message in messages {
+        if message.get("internal").and_then(Value::as_bool) == Some(true) {
+            continue;
+        }
         let text = message_text(message);
         if text.trim().is_empty() {
             continue;
@@ -940,6 +1483,129 @@ fn message_text(value: &Value) -> String {
                 .join("")
         })
         .unwrap_or_default()
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MessageSearchMatch {
+    pub message_index: usize,
+    pub role: String,
+    pub snippet: String,
+    /// UTF-8 byte range of the matched text inside `snippet`.
+    pub match_start: usize,
+    pub match_end: usize,
+}
+
+/// Searches visible user/assistant message text with case-insensitive literal
+/// matching. Internal messages and tool/system rows are excluded.
+pub fn search_messages(messages: &[Value], query: &str) -> Vec<MessageSearchMatch> {
+    let query = query.trim();
+    if query.is_empty() {
+        return Vec::new();
+    }
+    messages
+        .iter()
+        .enumerate()
+        .filter_map(|(message_index, message)| {
+            if message.get("internal").and_then(Value::as_bool) == Some(true) {
+                return None;
+            }
+            let role = message.get("role").and_then(Value::as_str)?;
+            if !matches!(role, "user" | "assistant") {
+                return None;
+            }
+            let text = message_text(message);
+            let (start, end) = find_case_insensitive(&text, query)?;
+            let (snippet, match_start, match_end) = snippet_around(&text, start, end);
+            Some(MessageSearchMatch {
+                message_index,
+                role: role.to_owned(),
+                snippet,
+                match_start,
+                match_end,
+            })
+        })
+        .collect()
+}
+
+fn find_case_insensitive(text: &str, query: &str) -> Option<(usize, usize)> {
+    let query = fold_lowercase(query);
+    if query.is_empty() {
+        return None;
+    }
+    let (folded, boundaries) = fold_lowercase_with_boundaries(text);
+    let folded_start = folded.find(&query)?;
+    let folded_end = folded_start.saturating_add(query.len());
+    let start_index = boundaries
+        .iter()
+        .rposition(|(offset, _)| *offset <= folded_start)?;
+    let end_index = boundaries
+        .iter()
+        .position(|(offset, _)| *offset >= folded_end)?;
+    Some((boundaries[start_index].1, boundaries[end_index].1))
+}
+
+fn fold_lowercase(text: &str) -> String {
+    text.chars().flat_map(char::to_lowercase).collect()
+}
+
+fn fold_lowercase_with_boundaries(text: &str) -> (String, Vec<(usize, usize)>) {
+    let mut folded = String::with_capacity(text.len());
+    let mut boundaries = Vec::with_capacity(text.len().saturating_add(1));
+    for (byte_index, character) in text.char_indices() {
+        boundaries.push((folded.len(), byte_index));
+        folded.extend(character.to_lowercase());
+    }
+    boundaries.push((folded.len(), text.len()));
+    (folded, boundaries)
+}
+
+fn snippet_around(text: &str, start: usize, end: usize) -> (String, usize, usize) {
+    const CONTEXT_CHARS: usize = 60;
+    let snippet_start = char_start_before(text, start, CONTEXT_CHARS);
+    let snippet_end = char_end_after(text, end, CONTEXT_CHARS);
+    let prefix = if snippet_start > 0 { "... " } else { "" };
+    let suffix = if snippet_end < text.len() { " ..." } else { "" };
+    let normalized = text[snippet_start..snippet_end]
+        .chars()
+        .map(|character| match character {
+            '\r' | '\n' | '\t' => ' ',
+            other => other,
+        })
+        .collect::<String>();
+    let match_start = prefix
+        .len()
+        .saturating_add(start.saturating_sub(snippet_start));
+    let match_end = match_start.saturating_add(end.saturating_sub(start));
+    (
+        format!("{prefix}{normalized}{suffix}"),
+        match_start,
+        match_end,
+    )
+}
+
+fn char_start_before(text: &str, byte_index: usize, count: usize) -> usize {
+    let mut current = byte_index.min(text.len());
+    for _ in 0..count {
+        if current == 0 {
+            break;
+        }
+        current = text[..current]
+            .char_indices()
+            .next_back()
+            .map_or(0, |(index, _)| index);
+    }
+    current
+}
+
+fn char_end_after(text: &str, byte_index: usize, count: usize) -> usize {
+    let mut current = byte_index.min(text.len());
+    for _ in 0..count {
+        if current >= text.len() {
+            break;
+        }
+        current += text[current..].chars().next().map_or(0, char::len_utf8);
+    }
+    current
 }
 
 fn summarize(text: &str) -> String {

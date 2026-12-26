@@ -34,6 +34,7 @@ kl-review = { path = "../kl-review" }
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
+chrono = { version = "0.4", features = ["serde"] }
 toml = "0.8"
 uuid = { version = "1", features = ["v4"] }
 dunce = "1"
@@ -41,6 +42,7 @@ interprocess = "2.4.6"
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 base64 = "0.22"
 sha2 = "0.10"
+ureq = "2.12"
 
 [dev-dependencies]
 tempfile = "3"

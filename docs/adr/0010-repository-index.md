@@ -30,7 +30,7 @@ server, or cross-language semantic analysis is out of scope for this stage.
   modification time.
 - Select tests by mapping each changed source file to a same-directory or
   same-module test file whose normalized stem matches. When no mapping exists,
-  fall back to the project test command (cargo test, npm test, or dotnet test).
+  fall back to the project test command (cargo test or npm test).
 - Append a bounded index summary to the deep explorer and planner prompts.
   Reviewer and verifier prompts and tool-access boundaries are unchanged.
 - Cache the index as versioned JSON outside the workspace, under

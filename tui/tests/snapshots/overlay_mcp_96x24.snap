@@ -1,0 +1,28 @@
+scenario: mcp
+size: 96x24
+style_fnv64: e720270e0551176b
+frame:
+  KL  /  MCP                                                                                    
+                                                                                                
+    docs · connected  stdio · 4 tools · 2 resources  │docs exposes search_docs and fetch_page.  
+  › repo · connected  streamable-http · 7 tools · 3  │repo exposes git_status and read_pr.      
+                                                     │                                          
+                                                     │                                          
+                                                     │                                          
+                                                     │                                          
+                                                     │                                          
+                                                     │                                          
+                                                     │                                          
+                                                     │                                          
+                                                     │                                          
+                                                     │                                          
+                                                     │                                          
+                                                     │                                          
+                                                     │                                          
+                                                     │                                          
+                                                     │                                          
+                                                     │                                          
+                                                     │                                          
+                                                     │                                          
+                                                     │                                          
+  ↑↓ browse · enter details · s subscribe/unsubscribe · r reload · esc close                    
